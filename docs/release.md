@@ -30,7 +30,7 @@ base64 -w 0 meraproti-release.jks > meraproti-release.jks.b64
 | Alias κλειδιού | `MERAPROTI_KEY_ALIAS` | `RELEASE_KEY_ALIAS` |
 | Κωδικός κλειδιού | `MERAPROTI_KEY_PASSWORD` | `RELEASE_KEY_PASSWORD` |
 
-## 3. Έλεγχος Υπογραφής APK
+## 3. Έλεγχος Υπογραφής & Checksum APK
 
 ```bash
 # Επιθεώρηση πιστοποιητικού keystore
@@ -38,6 +38,9 @@ keytool -list -v -keystore meraproti-release.jks -alias meraproti
 
 # Επαλήθευση υπογραφής release APK
 apksigner verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
+
+# Επαλήθευση SHA-256 checksum (από τον φάκελο που περιέχει app-release.apk και SHA256SUMS.txt)
+sha256sum -c SHA256SUMS.txt
 ```
 
 ## 4. Διαδικασία Release (`v*.*.*`)
@@ -52,9 +55,9 @@ apksigner verify --verbose --print-certs app/build/outputs/apk/release/app-relea
 5. Κάντε commit στον κλάδο `main`, περιμένετε πράσινο CI ([`build-apk.yml`](../.github/workflows/build-apk.yml), συμπεριλαμβανομένου του `connected-tests` job).
 6. Δημιουργήστε και στείλτε annotated tag:
    ```bash
-   git tag -a v1.0.0 -m "Μέρα Πρώτη v1.0.0"
-   git push origin v1.0.0
+   git tag -a v1.0.2 -m "Μέρα Πρώτη v1.0.2"
+   git push origin v1.0.2
    ```
-7. Επιβεβαιώστε ότι το workflow [`release.yml`](../.github/workflows/release.yml) ολοκληρώθηκε πράσινο (έλεγχος tag–`versionName`, `testDebugUnitTest`, `lintDebug`/`lintRelease`, `assembleRelease`, `apksigner verify`· τα `connectedDebugAndroidTest` καλύπτονται από το `build-apk.yml`). Κατεβάστε το `app-release.apk` από το GitHub Release, συγκρίνετε το SHA-256 fingerprint με το keystore σας και δοκιμάστε εγκατάσταση σε συσκευή.
+7. Επιβεβαιώστε ότι το workflow [`release.yml`](../.github/workflows/release.yml) ολοκληρώθηκε πράσινο (έλεγχος tag–`versionName`, `testDebugUnitTest`, `lintDebug`/`lintRelease`, `assembleRelease`, `apksigner verify`, αυτόματη δημιουργία/έλεγχος/upload του `SHA256SUMS.txt` χωρίς `--clobber`· τα `connectedDebugAndroidTest` καλύπτονται από το `build-apk.yml`). Κατεβάστε τα `app-release.apk` και `SHA256SUMS.txt` από το GitHub Release, τρέξτε `sha256sum -c SHA256SUMS.txt` (`OK`), συγκρίνετε το SHA-256 fingerprint με το keystore σας και δοκιμάστε εγκατάσταση σε συσκευή.
 
-> Για μετανάστευση από `com.dayone.app` ή επίλυση συγκρούσεων υπογραφής (`debug` vs `release`), δείτε [`docs/MIGRATION_AND_RELEASE.md`](MIGRATION_AND_RELEASE.md).
+> Η εφαρμογή διανέμεται προς το παρόν ως άμεσο APK (GitHub Releases / γνωστοί γονείς) χωρίς Play Store privacy policy URL. Για μετανάστευση από `com.dayone.app` ή επίλυση συγκρούσεων υπογραφής (`debug` vs `release`), δείτε [`docs/MIGRATION_AND_RELEASE.md`](MIGRATION_AND_RELEASE.md).

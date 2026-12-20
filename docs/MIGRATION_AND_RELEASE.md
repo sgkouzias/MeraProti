@@ -39,10 +39,10 @@
 Αν λείπουν, το `./gradlew assembleRelease` παράγει ανυπόγραφο minified APK για έλεγχο R8/ProGuard.
 
 ### GitHub Secrets για [`.github/workflows/release.yml`](../.github/workflows/release.yml)
-Σε push tag `v*.*.*` (ή `workflow_dispatch`), το workflow ελέγχει αντιστοίχιση tag–`versionName` (στα tags), τρέχει `testDebugUnitTest` + blocking `lintDebug` και `lintRelease`, υπογράφει το `app-release.apk`, εκτελεί έλεγχο ακεραιότητας υπογραφής με `apksigner verify`, ανεβάζει το artifact `meraproti-release-apk` και δημοσιεύει GitHub Release (στα tags `v*.*.*`) χρησιμοποιώντας τα εξής secrets:
+Σε push tag `v*.*.*` (ή `workflow_dispatch`), το workflow ελέγχει αντιστοίχιση tag–`versionName` (στα tags), τρέχει `testDebugUnitTest` + blocking `lintDebug` και `lintRelease`, υπογράφει το `app-release.apk`, εκτελεί έλεγχο ακεραιότητας υπογραφής με `apksigner verify`, παράγει και επαληθεύει το `SHA256SUMS.txt` (`sha256sum -c`), ανεβάζει το artifact `meraproti-release-apk` (APK + `SHA256SUMS.txt`) και δημοσιεύει GitHub Release (στα tags `v*.*.*`, χωρίς `--clobber`) χρησιμοποιώντας τα εξής secrets:
 - `RELEASE_KEYSTORE_BASE64`
 - `RELEASE_STORE_PASSWORD`
 - `RELEASE_KEY_ALIAS`
 - `RELEASE_KEY_PASSWORD`
 
-> Σημείωση: τα `connectedDebugAndroidTest` εκτελούνται στο [`build-apk.yml`](../.github/workflows/build-apk.yml) (όχι στο `release.yml`), ενώ ο έλεγχος fingerprint πιστοποιητικού και το device QA γίνονται χειροκίνητα βάσει [`docs/release.md`](release.md) και [`docs/qa-checklist.md`](qa-checklist.md).
+> Σημείωση: η εφαρμογή διανέμεται προς το παρόν ως άμεσο APK (GitHub Releases / γνωστοί γονείς) χωρίς Play Store δημοσίευση ή privacy policy URL. Τα `connectedDebugAndroidTest` εκτελούνται στο [`build-apk.yml`](../.github/workflows/build-apk.yml) (όχι στο `release.yml`), ενώ ο έλεγχος `SHA256SUMS.txt`, το fingerprint πιστοποιητικού και το device QA γίνονται βάσει [`docs/release.md`](release.md) και [`docs/qa-checklist.md`](qa-checklist.md).

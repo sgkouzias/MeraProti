@@ -4,6 +4,29 @@
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-20
+
+### Release CI & Checksums
+- **Αυτόματο `SHA256SUMS.txt` στο [`.github/workflows/release.yml`](.github/workflows/release.yml)**: αμέσως μετά το `apksigner verify`, δημιουργείται το `SHA256SUMS.txt` μέσα στον φάκελο `app/build/outputs/apk/release` (με σκέτο όνομα αρχείου `app-release.apk`), επαληθεύεται με `sha256sum -c SHA256SUMS.txt`, εκτυπώνεται στα logs και ανεβαίνει μαζί με το `app-release.apk` τόσο ως workflow artifact (`meraproti-release-apk`) όσο και ως asset στο GitHub Release (χωρίς `--clobber`).
+
+### Restore Rollback, Cancellation & Executor (P1 Hardening)
+- **Ακριβές rollback DataStore & post-commit hook**: προστέθηκε `restoreExactSettings(snapshot)` στα `BackupSettingsStore` / `DataStoreBackupSettingsStore` και αποθήκευση snapshot των προηγούμενων DataStore ρυθμίσεων πριν από κάθε επαναφορά. Σε αποτυχία ή ακύρωση μετά το DataStore edit (συμπεριλαμβανομένου του `backupScheduler.syncSchedule(...)` μέσω `onAfterSettingsCommitted`), εκτελείται rollback σε `NonCancellable` (DataStore + Room + διαγραφή staged φωτογραφίας μόνο εφόσον πέτυχε το DB rollback).
+- **Πολιτική `metadata.profile == null` & `isOnboardingCompleted`**: διατηρείται η τιμή `isOnboardingCompleted` από το backup αντί να εξαναγκάζεται σε `true`. Όταν `metadata.profile == null` με ενεργοποιημένη επαναφορά μεταδεδομένων, το `REPLACE_ALL` διαγράφει το τοπικό προφίλ και καθαρίζει την παλιά φωτογραφία μόνο μετά από επιτυχή δέσμευση DB/DataStore/hook, ενώ το `MERGE_UPSERT` διατηρεί το τοπικό προφίλ και τη φωτογραφία ανέπαφα (αντίστοιχη περιγραφή στο `ImportPreviewCard`).
+- **Ασφαλής διάδοση `CancellationException` & `AutoBackupExecutor`**: προστέθηκαν helpers `runCatchingExceptCancellation` / `rethrowIfCancellation()` ώστε να μην καταπίνεται η ακύρωση coroutine σε import, backup, restore, SAF, file manager, photo store και reset. Το `AutoBackupExecutor` ευθυγραμμίστηκε με το συμβόλαιο DataStore (`getSettings`, `recordBackupSuccess`, `setLastAutoBackupError` via `recordErrorBestEffort`) ώστε μη-cancellation σφάλματα I/O να επιστρέφουν `AutoBackupRunResult.Error` αντί να ρίχνουν exception.
+
+### CSV Round-Trip & Αυστηρότερη Επικύρωση JSON / UTF-8
+- **Lossless CSV apostrophe round-trip**: ενημερώθηκαν τα `neutralizeFormula` / `deneutralizeFormula` (`GoogleSheetsCsvCodec`) ώστε να διατηρούν ακριβώς σημειώσεις που ξεκινούν ήδη με έναν ή περισσότερους αποστρόφους πριν από formula trigger (`=foo` ↔ `'=foo` ↔ `''=foo`, `'+`, `'-`, `'@`, `'\t`, `' =`), αφήνοντας αμετάβλητα τα `'`, `''` και `'αριστερό`.
+- **Αυστηρό `BackupJsonCodec` & UTF-8**: allowlist πεδίων schema v1 (απόρριψη unknown keys σε root, `profile` και `settings`), εύρος έτους γέννησης `2000..(τρέχον έτος + 1)` με παραμετροποιήσιμο `referenceYear`, απόρριψη raw unescaped control characters (`< 0x20`) και ασύζευκτων UTF-16 surrogates (αποδεχόμενο έγκυρα ζεύγη), και αυστηρή αποκωδικοποίηση UTF-8 (`CodingErrorAction.REPORT`) για το `profile_settings.json` στο `BackupZipCodec`.
+
+### Snapshot Consistency, Non-Destructive Writes & SAF / Reset
+- **Μείωση κινδύνου μικτού backup & upfront size checks**: transactional ανάγνωση `readBackupDatabaseSnapshot()` με έως 2 προσπάθειες αν αλλάξει το `lastDataChangeEpochMs` ενδιάμεσα, έλεγχος `getPhotoSizeBytes` πριν τη φόρτωση φωτογραφίας στη μνήμη, έλεγχος ασυμπίεστου μεγέθους πριν το `BackupZipCodec.encode`, streaming `BoundedOutputStream` και έλεγχος `OpenableColumns.SIZE` πριν την ανάγνωση στο `readImportBytes`.
+- **Μη καταστροφικές εγγραφές (`NonDestructiveFileWriter`)**: μοναδικά ονόματα τοπικών αρχείων (`_2`, `_3`, …) με εγγραφή σε `.tmp` και επαλήθευση μεγέθους πριν το rename, καθώς και άρνηση εγγραφής σε μη κενό SAF προορισμό στο `writeZipToUri` (χωρίς να ανοιχτεί output stream).
+- **Επαλήθευση SAF & retry διαγραφής στο reset**: έλεγχος τελικού ονόματος (`isExpectedCommittedAutoBackupName`) μετά το rename/create και στη λίστα φακέλου, αναφορά αποτυχίας καθαρισμού temp/stale `.tmp` αρχείων στο `rotationWarning`, έλεγχος `.tmp` που απομένουν στο `deleteAutoBackupFiles`, και διατήρηση της άδειας `treeUri` σε αποτυχία εξωτερικής διαγραφής κατά το reset με επιλογή **«Επανάληψη διαγραφής»** πριν τη «Συνέχεια» (αποδέσμευση permission στο acknowledge ή στο `onCleared()`).
+
+### Τεκμηρίωση & Έκδοση
+- Ορισμός έκδοσης **`1.0.2`** (`versionCode = 3`) στο [`app/build.gradle.kts`](app/build.gradle.kts).
+- Ευθυγράμμιση των [`SECURITY.md`](SECURITY.md), [`README.md`](README.md) και `docs/` (`release.md`, `MIGRATION_AND_RELEASE.md`, `qa-checklist.md`) με το αυτόματο `SHA256SUMS.txt`, τις P1 βελτιώσεις και το εύρος διανομής APK.
+
 ## [1.0.1] - 2026-12-20
 
 ### Sharing Privacy & Μοναδικά PNG

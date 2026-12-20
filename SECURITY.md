@@ -4,7 +4,7 @@
 
 | Έκδοση | Κατάσταση υποστήριξης |
 | --- | --- |
-| `1.0.x` (τρέχουσα `1.0.1`, `main`) | Ενεργή υποστήριξη ασφάλειας |
+| `1.0.x` (τρέχουσα `1.0.2`, `main`) | Ενεργή υποστήριξη ασφάλειας |
 | Παλαιότερα builds (`com.dayone.app`) | Μη υποστηριζόμενα — συνιστάται μετάβαση σε `gr.meraproti.app` |
 
 ## Αναφορά ευπάθειας
@@ -21,13 +21,14 @@
 - **Plaintext-first backups (χωρίς κρυπτογράφηση)**: τα αρχεία `.zip`, `.xlsx` και `.csv` αποθηκεύονται συνειδητά **μη κρυπτογραφημένα** για διαφάνεια, διαλειτουργικότητα και ανάκτηση χωρίς κωδικό. Αν επιλέξετε φάκελο SAF που συγχρονίζεται σε cloud πάροχο (π.χ. Google Drive / Nextcloud), τα plaintext `.zip` ενδέχεται να ανέβουν εκτός συσκευής.
 - **Αντιγραφή στο πρόχειρο**: τα κείμενα σύνοψης επισημαίνονται ως ευαίσθητα (`EXTRA_IS_SENSITIVE` σε API 33+ / compat extra σε παλαιότερες εκδόσεις) με best-effort αυτόματη εκκαθάριση μετά από 60″ (και κατά το reset) **μόνο** εφόσον το περιεχόμενο ταυτίζεται με αυτό που αντέγραψε η εφαρμογή.
 - **`FileProvider` & κοινοποίηση PNG**: το `gr.meraproti.app.fileprovider` είναι `android:exported="false"`, `grantUriPermissions="true"` και περιορισμένο αυστηρά στους φακέλους `filesDir/exports/` και `cacheDir/share/` (`file_paths.xml`). Παράγονται μοναδικά ονόματα PNG (`timestamp` + `nonce`), τα share choosers μεταδίδουν read-only `FLAG_GRANT_READ_URI_PERMISSION` + `ClipData`, υποστηρίζεται προαιρετική εξαίρεση ονόματος και σημειώσεων (κείμενο, αντιγραφή & PNG), προεπισκόπηση/επιβεβαίωση για chart PNG και ξεχωριστή διατήρηση/εκκαθάριση για `summary_*` και `chart_*` PNGs.
-- **Σκληρή επικύρωση εισαγωγών (Import Validation)**: allowlist & απόρριψη διπλότυπων/άγνωστων/directory entries στα backup `.zip` (`profile_settings.json <= 256 KB`), απόρριψη διπλότυπων/μη ασφαλών διαδρομών στα `.xlsx` (`<= 128` entries), όριο βάθους JSON (`32`), απόρριψη διπλότυπων κλειδιών και αυστηρός ακέραιος έλεγχος `backupSchemaVersion`, έλεγχος JPEG magic bytes (`FF D8 FF`) και ασφαλών διαστάσεων/μεγέθους (`10 MB`, `16.384 px`, `64 MP`) πριν από το decode, εξουδετέρωση CSV formulas (`=`, `+`, `-`, `@`, `\t`, `\r`) και όρια πεδίων (όνομα `<= 80`, σημείωση `<= 500`, slots/ημέρα `<= 48`, βάρος `250 – 25.000 g`).
+- **Σκληρή επικύρωση εισαγωγών, rollback & μη καταστροφικές εγγραφές**: allowlist & απόρριψη διπλότυπων/άγνωστων/directory entries στα backup `.zip` (`profile_settings.json <= 256 KB` με αυστηρή αποκωδικοποίηση UTF-8 `CodingErrorAction.REPORT`), απόρριψη διπλότυπων/μη ασφαλών διαδρομών στα `.xlsx` (`<= 128` entries), allowlist πεδίων JSON schema v1 (απόρριψη unknown keys), όριο βάθους JSON (`32`), απόρριψη διπλότυπων κλειδιών, raw control chars (`< 0x20`) και ασύζευκτων UTF-16 surrogates, αυστηρός ακέραιος έλεγχος `backupSchemaVersion`, εύρος έτους γέννησης (`2000..(τρέχον έτος + 1)`), έλεγχος JPEG magic bytes (`FF D8 FF`) και ασφαλών διαστάσεων/μεγέθους (`10 MB`, `16.384 px`, `64 MP`) πριν από το decode, upfront έλεγχοι μεγέθους (φωτογραφία, ασυμπίεστο μέγεθος, `BoundedOutputStream`, `OpenableColumns.SIZE`), μη καταστροφικές εγγραφές (μοναδικό όνομα τοπικών αρχείων / άρνηση αντικατάστασης μη κενού SAF προορισμού), lossless apostrophe-safe εξουδετέρωση CSV formulas (`=`, `+`, `-`, `@`, `\t`, `\r` και προηγούμενοι απόστροφοι), exact rollback Room + DataStore + staged photo (και σε ακύρωση coroutine), διατήρηση άδειας `treeUri` για retry εξωτερικής διαγραφής στο reset και όρια πεδίων (όνομα `<= 80`, σημείωση `<= 500`, slots/ημέρα `<= 48`, βάρος `250 – 25.000 g`).
+- **Εύρος διανομής**: η εφαρμογή διανέμεται επί του παρόντος ως άμεσο APK (GitHub Releases / γνωστοί γονείς) και δεν έχει δημοσιευτεί στο Google Play Store. Δεν υπάρχει ακόμη ξεχωριστή Play Store privacy policy URL — θα προστεθεί εφόσον αποφασιστεί μελλοντική διάθεση στο Play Store.
 
 ## Επαλήθευση Release (Release Verification)
 
-- Το [`.github/workflows/release.yml`](.github/workflows/release.yml) εκτελεί στα release tags (`vX.Y.Z`): έλεγχο αντιστοίχισης **tag–`versionName`**, `testDebugUnitTest`, blocking `lintDebug` και `lintRelease`, `assembleRelease` και έλεγχο ακεραιότητας υπογραφής με **`apksigner verify --verbose --print-certs`**.
+- Το [`.github/workflows/release.yml`](.github/workflows/release.yml) εκτελεί στα release tags (`vX.Y.Z`): έλεγχο αντιστοίχισης **tag–`versionName`**, `testDebugUnitTest`, blocking `lintDebug` και `lintRelease`, `assembleRelease`, έλεγχο ακεραιότητας υπογραφής με **`apksigner verify --verbose --print-certs`**, και αυτόματη δημιουργία, έλεγχο (`sha256sum -c SHA256SUMS.txt`) και ανέβασμα του **`SHA256SUMS.txt`** δίπλα στο `app-release.apk` (τόσο ως artifact όσο και στο GitHub Release, χωρίς `--clobber`).
 - Τα instrumented tests (`connectedDebugAndroidTest`, συμπεριλαμβανομένων των `FileProvider` URI grant/revoke checks) εκτελούνται στο [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml).
-- Ο χειροκίνητος έλεγχος SHA-256 fingerprint του πιστοποιητικού release και το device QA τεκμηριώνονται στα [`docs/release.md`](docs/release.md) και [`docs/qa-checklist.md`](docs/qa-checklist.md).
+- Ο έλεγχος SHA-256 checksum (`SHA256SUMS.txt`), το SHA-256 fingerprint του πιστοποιητικού release και το device QA τεκμηριώνονται στα [`docs/release.md`](docs/release.md) και [`docs/qa-checklist.md`](docs/qa-checklist.md).
 
 ## Πολιτική GitHub Actions, Pinning & CodeQL
 
