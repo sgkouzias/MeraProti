@@ -1,8 +1,13 @@
 package com.dayone.app
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -14,6 +19,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.dayone.app.domain.formatter.DayShareSummaryInput
@@ -189,6 +196,82 @@ class ProfileHistoryAndSummaryPreviewUiTest {
         cardNode.performClick()
 
         assertEquals(1, clicks.get())
+    }
+
+    @Test
+    fun babyProfileScreen_dataManagementCard_noOverflowOnNarrowScreenWithLargeFontScale() {
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(
+                    density = baseDensity.density,
+                    fontScale = 1.25f,
+                ),
+            ) {
+                DayOneTheme {
+                    Box(modifier = Modifier.width(340.dp)) {
+                        BabyProfileScreen(
+                            uiState = BabyProfileUiState(
+                                isOnboarding = false,
+                                isLoading = false,
+                            ),
+                            isDarkTheme = false,
+                            onBack = {},
+                            onNameChange = {},
+                            onGenderSelect = {},
+                            onBirthDateSelect = {},
+                            onClearBirthDate = {},
+                            onPhotoPicked = {},
+                            onRemovePhoto = {},
+                            onToggleRecordAlerts = {},
+                            onSave = {},
+                            onSkipOnboarding = {},
+                            onOpenGoogleSheetsSync = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Διαχείριση δεδομένων & ιστορικού")
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        composeRule.onNodeWithText("Εξαγωγή & Ενημέρωση ιστορικού")
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        val titleNode = composeRule.onNodeWithText(
+            "Εξαγωγή & Ενημέρωση ιστορικού",
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        val titleLayouts = mutableListOf<TextLayoutResult>()
+        titleNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+            .action?.invoke(titleLayouts)
+        assertTrue("Expected title TextLayoutResult", titleLayouts.isNotEmpty())
+        val titleLayout = titleLayouts.first()
+        assertEquals("Εξαγωγή & Ενημέρωση ιστορικού", titleLayout.layoutInput.text.text)
+        assertTrue("Expected title <= 2 lines, got ${titleLayout.lineCount}", titleLayout.lineCount in 1..2)
+        assertTrue(
+            "Expected title without visual overflow on narrow/large font (didOverflowWidth=${titleLayout.didOverflowWidth}, didOverflowHeight=${titleLayout.didOverflowHeight})",
+            !titleLayout.hasVisualOverflow,
+        )
+
+        val subtitleNode = composeRule.onNodeWithText(
+            "Αντίγραφα, επαναφορά & διαγραφή",
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        val subtitleLayouts = mutableListOf<TextLayoutResult>()
+        subtitleNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+            .action?.invoke(subtitleLayouts)
+        assertTrue("Expected subtitle TextLayoutResult", subtitleLayouts.isNotEmpty())
+        val subtitleLayout = subtitleLayouts.first()
+        assertEquals("Αντίγραφα, επαναφορά & διαγραφή", subtitleLayout.layoutInput.text.text)
+        assertTrue("Expected subtitle <= 2 lines, got ${subtitleLayout.lineCount}", subtitleLayout.lineCount in 1..2)
+        assertTrue(
+            "Expected subtitle without visual overflow on narrow/large font (didOverflowWidth=${subtitleLayout.didOverflowWidth}, didOverflowHeight=${subtitleLayout.didOverflowHeight})",
+            !subtitleLayout.hasVisualOverflow,
+        )
     }
 
     @Test

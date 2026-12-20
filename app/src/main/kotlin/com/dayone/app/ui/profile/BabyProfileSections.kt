@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CalendarToday
@@ -39,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.dayone.app.R
 import com.dayone.app.ui.components.AutoSizeSingleLineText
@@ -527,6 +530,14 @@ internal fun BirthDateSection(
 internal fun HistoryDataManagementSection(
     onOpenGoogleSheetsSync: () -> Unit,
 ) {
+    val titleAutoSize = remember {
+        TextAutoSize.StepBased(
+            minFontSize = 11.5.sp,
+            maxFontSize = 15.sp,
+            stepSize = 0.5.sp,
+        )
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = "Διαχείριση δεδομένων & ιστορικού",
@@ -545,9 +556,9 @@ internal fun HistoryDataManagementSection(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                    .padding(horizontal = 12.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Box(
                     modifier = Modifier
@@ -573,12 +584,13 @@ internal fun HistoryDataManagementSection(
                         text = "Εξαγωγή & Ενημέρωση ιστορικού",
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontSize = 15.sp,
-                            lineHeight = 20.sp,
+                            lineHeight = 1.3.em,
                         ),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 2,
                         softWrap = true,
                         overflow = TextOverflow.Ellipsis,
+                        autoSize = titleAutoSize,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
