@@ -96,13 +96,30 @@ class BackupZipCodec {
             }
         }
 
-        val photoBytes = extracted[ENTRY_BABY_PHOTO_JPG]?.takeIf { it.isNotEmpty() }
+        val hasPhotoEntry = extracted.containsKey(ENTRY_BABY_PHOTO_JPG)
+        val rawPhotoBytes = extracted[ENTRY_BABY_PHOTO_JPG]
+        if (hasPhotoEntry && (rawPhotoBytes == null || rawPhotoBytes.isEmpty())) {
+            return BackupZipParseResult.Error(
+                "Η φωτογραφία προφίλ ($ENTRY_BABY_PHOTO_JPG) στο αντίγραφο είναι κενή.",
+            )
+        }
+
+        if (metadata?.profile?.hasPhoto == true && rawPhotoBytes == null) {
+            return BackupZipParseResult.Error(
+                "Το αντίγραφο δηλώνει φωτογραφία προφίλ, αλλά λείπει το αρχείο $ENTRY_BABY_PHOTO_JPG.",
+            )
+        }
+        if (metadata != null && rawPhotoBytes != null && metadata.profile?.hasPhoto != true) {
+            return BackupZipParseResult.Error(
+                "Ασυνεπή μεταδεδομένα αντιγράφου: περιέχεται $ENTRY_BABY_PHOTO_JPG ενώ το προφίλ δεν δηλώνει φωτογραφία.",
+            )
+        }
 
         return BackupZipParseResult.Success(
             ParsedBackupZip(
                 sheetsImport = sheetsImport,
                 metadata = metadata,
-                babyPhotoBytes = photoBytes,
+                babyPhotoBytes = rawPhotoBytes,
             ),
         )
     }

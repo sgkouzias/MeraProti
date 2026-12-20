@@ -312,6 +312,7 @@ private fun DayOneNavHost(
                                 safBackupStorage = container.safBackupStorage,
                                 autoBackupExecutor = container.autoBackupExecutor,
                                 backupScheduler = container.backupScheduler,
+                                backupMutex = container.backupMutex,
                             ),
                         )
                         val uiState by vm.uiState.collectAsStateWithLifecycle()
@@ -324,7 +325,8 @@ private fun DayOneNavHost(
                             uiState = uiState,
                             onBack = { popRoute(route) },
                             onExport = vm::onExport,
-                            onExportFullBackupZip = vm::onExportFullBackupZip,
+                            onSaveFullBackupZipToUri = vm::onSaveFullBackupZipToUri,
+                            onFullBackupZipSaveCancelled = vm::onFullBackupZipSaveCancelled,
                             buildShareIntent = container.googleSheetsFileManager::buildShareIntent,
                             onImportFileSelected = vm::onImportFileSelected,
                             onSelectStrategy = vm::onSelectStrategy,
@@ -342,8 +344,10 @@ private fun DayOneNavHost(
                             onRunAutoBackupNow = vm::onRunAutoBackupNow,
                             onDismissAutoBackupError = vm::onDismissAutoBackupError,
                             onDismissMessages = vm::onDismissMessages,
-                            onResetAllData = {
-                                vm.onResetAllData {
+                            onResetAllData = { deleteExternalAutoBackups ->
+                                vm.onResetAllData(
+                                    deleteExternalAutoBackups = deleteExternalAutoBackups,
+                                ) {
                                     clearBabyAvatarCache()
                                     backStack.clear()
                                     backStack.add(DayOneRoute.BabyProfile(isOnboarding = true))

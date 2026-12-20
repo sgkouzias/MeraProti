@@ -5,9 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.dayone.app.data.backup.AutoBackupExecutor
-import com.dayone.app.data.backup.SafBackupStorage
 import com.dayone.app.data.local.ExportedSheetsFile
-import com.dayone.app.data.local.GoogleSheetsFileManager
 import com.dayone.app.domain.backup.AutoBackupRunResult
 import com.dayone.app.domain.backup.BackupReminderPolicy
 import com.dayone.app.domain.backup.BackupScheduler
@@ -16,6 +14,8 @@ import com.dayone.app.domain.backup.BackupSettingsStore
 import com.dayone.app.domain.backup.BackupZipParseResult
 import com.dayone.app.domain.backup.DEFAULT_SNOOZE_MILLIS
 import com.dayone.app.domain.backup.ParsedBackupZip
+import com.dayone.app.domain.backup.SafBackupGateway
+import com.dayone.app.domain.backup.SheetsExportGateway
 import com.dayone.app.domain.backup.formatBackupZipFileName
 import com.dayone.app.domain.sheets.ImportStrategy
 import com.dayone.app.domain.sheets.ParsedSheetsImport
@@ -30,6 +30,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Immutable UI state for [GoogleSheetsSyncScreen] tracking export/import progress, backups, and previews. */
 data class GoogleSheetsSyncUiState(
@@ -54,13 +56,14 @@ data class GoogleSheetsSyncUiState(
  */
 class GoogleSheetsSyncViewModel(
     private val syncUseCase: SyncGoogleSheetsUseCase,
-    private val fileManager: GoogleSheetsFileManager,
+    private val fileManager: SheetsExportGateway,
     private val resetAllDataUseCase: ResetAllDataUseCase,
     private val backupSettingsStore: BackupSettingsStore,
     private val backupZipUseCase: BackupZipUseCase,
-    private val safBackupStorage: SafBackupStorage,
+    private val safBackupStorage: SafBackupGateway,
     private val autoBackupExecutor: AutoBackupExecutor,
     private val backupScheduler: BackupScheduler,
+    private val backupMutex: Mutex = Mutex(),
     private val nowEpochMsProvider: () -> Long = { System.currentTimeMillis() },
 ) : ViewModel() {
 
@@ -97,6 +100,17 @@ class GoogleSheetsSyncViewModel(
         format: SheetsFileFormat,
         onReadyToShare: (ExportedSheetsFile) -> Unit,
     ) {
+        exportSheets(format) { bytes ->
+            fileManager.writeExportFile(bytes = bytes, format = format).map { exported ->
+                exported.displayName to { onReadyToShare(exported) }
+            }
+        }
+    }
+
+    internal fun exportSheets(
+        format: SheetsFileFormat,
+        writeExport: suspend (ByteArray) -> Result<Pair<String, () -> Unit>>,
+    ) {
         if (_uiState.value.isWorking) return
 
         _uiState.update {
@@ -119,17 +133,17 @@ class GoogleSheetsSyncViewModel(
                 return@launch
             }
 
-            fileManager.writeExportFile(bytes = bytes, format = format).fold(
-                onSuccess = { exported ->
-                    backupSettingsStore.recordBackupSuccess(epochMs = nowEpochMsProvider())
+            writeExport(bytes).fold(
+                onSuccess = { (displayName, onReady) ->
+                    // Do NOT update lastBackupEpochMs for partial XLSX/CSV exports.
                     _uiState.update {
                         it.copy(
                             isWorking = false,
-                            statusMessage = "Δημιουργήθηκε το αρχείο ${exported.displayName}.",
+                            statusMessage = "Δημιουργήθηκε το αρχείο $displayName.",
                             errorMessage = null,
                         )
                     }
-                    onReadyToShare(exported)
+                    onReady()
                 },
                 onFailure = { err ->
                     _uiState.update {
@@ -143,48 +157,123 @@ class GoogleSheetsSyncViewModel(
         }
     }
 
-    fun onExportFullBackupZip(onReadyToShare: (ExportedSheetsFile) -> Unit) {
+    /**
+     * Creates a full plaintext `.zip` backup and writes it directly to the user-selected SAF
+     * document [uri]. Updates `lastBackupEpochMs` ONLY after confirmed, verified persistence.
+     */
+    fun onSaveFullBackupZipToUri(uri: Uri) {
+        saveFullBackupZip { bytes ->
+            fileManager.writeZipToUri(uri = uri, bytes = bytes)
+        }
+    }
+
+    internal fun saveFullBackupZip(writeZip: suspend (ByteArray) -> Result<String>) {
         if (_uiState.value.isWorking) return
 
         _uiState.update {
             it.copy(isWorking = true, statusMessage = null, errorMessage = null)
         }
         viewModelScope.launch {
-            val now = nowEpochMsProvider()
-            val bytes = runCatching {
-                backupZipUseCase.createBackupZip()
-            }.getOrElse { err ->
-                _uiState.update {
-                    it.copy(
-                        isWorking = false,
-                        errorMessage = "Αποτυχία δημιουργίας πακέτου .zip: ${err.message ?: "άγνωστο σφάλμα"}.",
-                    )
+            backupMutex.withLock {
+                val now = nowEpochMsProvider()
+                val bytes = runCatching {
+                    backupZipUseCase.createBackupZip()
+                }.getOrElse { err ->
+                    _uiState.update {
+                        it.copy(
+                            isWorking = false,
+                            errorMessage = "Αποτυχία δημιουργίας πακέτου .zip: ${err.message ?: "άγνωστο σφάλμα"}.",
+                        )
+                    }
+                    return@withLock
                 }
-                return@launch
-            }
 
-            val fileName = formatBackupZipFileName(now)
-            fileManager.writeBackupZipFile(bytes = bytes, fileName = fileName).fold(
-                onSuccess = { exported ->
-                    backupSettingsStore.recordBackupSuccess(epochMs = now)
+                writeZip(bytes).fold(
+                    onSuccess = { savedName ->
+                        backupSettingsStore.recordBackupSuccess(epochMs = now)
+                        _uiState.update {
+                            it.copy(
+                                isWorking = false,
+                                statusMessage = "Αποθηκεύτηκε το πλήρες αντίγραφο $savedName.",
+                                errorMessage = null,
+                            )
+                        }
+                    },
+                    onFailure = { err ->
+                        _uiState.update {
+                            it.copy(
+                                isWorking = false,
+                                errorMessage = "Αδυναμία αποθήκευσης .zip: ${err.message ?: "άγνωστο σφάλμα"}.",
+                            )
+                        }
+                    },
+                )
+            }
+        }
+    }
+
+    /** Explicitly leaves `lastBackupEpochMs` untouched when the user cancels the save dialog. */
+    fun onFullBackupZipSaveCancelled() {
+        // No-op: backup timestamp only advances after a confirmed full ZIP write.
+    }
+
+    /**
+     * Generates a temporary `.zip` for the share sheet without advancing `lastBackupEpochMs`,
+     * because Android share sheets cannot confirm whether the user actually saved the file.
+     */
+    fun onExportFullBackupZip(onReadyToShare: (ExportedSheetsFile) -> Unit) {
+        exportFullBackupZipForShare { bytes, fileName ->
+            fileManager.writeBackupZipFile(bytes = bytes, fileName = fileName).map { exported ->
+                exported.displayName to { onReadyToShare(exported) }
+            }
+        }
+    }
+
+    internal fun exportFullBackupZipForShare(
+        writeZip: suspend (ByteArray, String) -> Result<Pair<String, () -> Unit>>,
+    ) {
+        if (_uiState.value.isWorking) return
+
+        _uiState.update {
+            it.copy(isWorking = true, statusMessage = null, errorMessage = null)
+        }
+        viewModelScope.launch {
+            backupMutex.withLock {
+                val now = nowEpochMsProvider()
+                val bytes = runCatching {
+                    backupZipUseCase.createBackupZip()
+                }.getOrElse { err ->
                     _uiState.update {
                         it.copy(
                             isWorking = false,
-                            statusMessage = "Δημιουργήθηκε το πλήρες αντίγραφο ${exported.displayName}.",
-                            errorMessage = null,
+                            errorMessage = "Αποτυχία δημιουργίας πακέτου .zip: ${err.message ?: "άγνωστο σφάλμα"}.",
                         )
                     }
-                    onReadyToShare(exported)
-                },
-                onFailure = { err ->
-                    _uiState.update {
-                        it.copy(
-                            isWorking = false,
-                            errorMessage = "Αδυναμία αποθήκευσης .zip: ${err.message ?: "άγνωστο σφάλμα"}.",
-                        )
-                    }
-                },
-            )
+                    return@withLock
+                }
+
+                val fileName = formatBackupZipFileName(now)
+                writeZip(bytes, fileName).fold(
+                    onSuccess = { (displayName, onReady) ->
+                        _uiState.update {
+                            it.copy(
+                                isWorking = false,
+                                statusMessage = "Δημιουργήθηκε το πλήρες αντίγραφο $displayName.",
+                                errorMessage = null,
+                            )
+                        }
+                        onReady()
+                    },
+                    onFailure = { err ->
+                        _uiState.update {
+                            it.copy(
+                                isWorking = false,
+                                errorMessage = "Αδυναμία αποθήκευσης .zip: ${err.message ?: "άγνωστο σφάλμα"}.",
+                            )
+                        }
+                    },
+                )
+            }
         }
     }
 
@@ -395,9 +484,14 @@ class GoogleSheetsSyncViewModel(
 
     fun onAutoBackupFolderSelected(treeUri: Uri, enableAutoBackupAfterPick: Boolean = false) {
         viewModelScope.launch {
+            val previousUri = backupSettingsStore.getSettings().autoBackupTreeUri
             safBackupStorage.takePersistableTreePermission(treeUri).fold(
                 onSuccess = { displayName ->
-                    backupSettingsStore.setAutoBackupFolder(treeUri.toString(), displayName)
+                    val newUriString = treeUri.toString()
+                    backupSettingsStore.setAutoBackupFolder(newUriString, displayName)
+                    if (!previousUri.isNullOrBlank() && previousUri != newUriString) {
+                        safBackupStorage.releasePersistableTreePermission(previousUri)
+                    }
                     if (enableAutoBackupAfterPick) {
                         backupSettingsStore.setAutoBackupEnabled(true, nowEpochMsProvider())
                     }
@@ -462,42 +556,56 @@ class GoogleSheetsSyncViewModel(
         }
     }
 
-    /** Permanently deletes all local database rows, profile photos, and cached export files. */
-    fun onResetAllData(onResetCompleted: () -> Unit) {
+    /**
+     * Permanently deletes all local database rows, profile photos, cached export/share files, and
+     * backup/reminder settings; cancels scheduled auto-backup, releases persistable SAF URI
+     * permissions, and optionally removes external `meraproti_autobackup_*.zip` archives.
+     */
+    fun onResetAllData(
+        deleteExternalAutoBackups: Boolean = false,
+        onResetCompleted: () -> Unit,
+    ) {
         if (_uiState.value.isWorking) return
 
         _uiState.update { it.copy(isWorking = true, statusMessage = null, errorMessage = null) }
         viewModelScope.launch {
-            runCatching {
-                resetAllDataUseCase()
-                backupSettingsStore.onAllDataReset()
-                backupScheduler.cancelScheduledAutoBackup()
-            }.fold(
-                onSuccess = {
-                    _uiState.update {
-                        it.copy(
-                            isWorking = false,
-                            currentDaysCount = 0,
-                            currentSlotsCount = 0,
-                            pendingImport = null,
-                            pendingBackupZip = null,
-                            restoreProfileAndSettings = false,
-                            pendingFileName = null,
-                            statusMessage = null,
-                            errorMessage = null,
-                        )
+            backupMutex.withLock {
+                runCatching {
+                    val previousTreeUri = backupSettingsStore.getSettings().autoBackupTreeUri
+                    backupScheduler.cancelScheduledAutoBackup()
+                    if (deleteExternalAutoBackups && !previousTreeUri.isNullOrBlank()) {
+                        runCatching { safBackupStorage.deleteAutoBackupFiles(previousTreeUri) }
                     }
-                    onResetCompleted()
-                },
-                onFailure = { err ->
-                    _uiState.update {
-                        it.copy(
-                            isWorking = false,
-                            errorMessage = "Αποτυχία διαγραφής δεδομένων: ${err.message ?: "άγνωστο σφάλμα"}.",
-                        )
-                    }
-                },
-            )
+                    safBackupStorage.releasePersistableTreePermission(previousTreeUri)
+                    resetAllDataUseCase()
+                    backupSettingsStore.onAllDataReset()
+                }.fold(
+                    onSuccess = {
+                        _uiState.update {
+                            it.copy(
+                                isWorking = false,
+                                currentDaysCount = 0,
+                                currentSlotsCount = 0,
+                                pendingImport = null,
+                                pendingBackupZip = null,
+                                restoreProfileAndSettings = false,
+                                pendingFileName = null,
+                                statusMessage = null,
+                                errorMessage = null,
+                            )
+                        }
+                        onResetCompleted()
+                    },
+                    onFailure = { err ->
+                        _uiState.update {
+                            it.copy(
+                                isWorking = false,
+                                errorMessage = "Αποτυχία διαγραφής δεδομένων: ${err.message ?: "άγνωστο σφάλμα"}.",
+                            )
+                        }
+                    },
+                )
+            }
         }
     }
 
@@ -508,13 +616,14 @@ class GoogleSheetsSyncViewModel(
     companion object {
         fun factory(
             syncUseCase: SyncGoogleSheetsUseCase,
-            fileManager: GoogleSheetsFileManager,
+            fileManager: SheetsExportGateway,
             resetAllDataUseCase: ResetAllDataUseCase,
             backupSettingsStore: BackupSettingsStore,
             backupZipUseCase: BackupZipUseCase,
-            safBackupStorage: SafBackupStorage,
+            safBackupStorage: SafBackupGateway,
             autoBackupExecutor: AutoBackupExecutor,
             backupScheduler: BackupScheduler,
+            backupMutex: Mutex = Mutex(),
         ): ViewModelProvider.Factory = singleViewModelFactory {
             GoogleSheetsSyncViewModel(
                 syncUseCase = syncUseCase,
@@ -525,6 +634,7 @@ class GoogleSheetsSyncViewModel(
                 safBackupStorage = safBackupStorage,
                 autoBackupExecutor = autoBackupExecutor,
                 backupScheduler = backupScheduler,
+                backupMutex = backupMutex,
             )
         }
     }

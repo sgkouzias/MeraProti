@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 
-class FakeDayOneRepository : DayOneRepository {
+open class FakeDayOneRepository : DayOneRepository {
 
     private val recordsState = MutableStateFlow<Map<LocalDate, DayRecord>>(emptyMap())
     private val babyProfileState = MutableStateFlow<BabyProfile?>(null)
@@ -57,6 +57,25 @@ class FakeDayOneRepository : DayOneRepository {
             current[record.date] = record.copy(feedingSlots = assignedSlots)
         }
         recordsState.value = current
+    }
+
+    override suspend fun restoreBackupSnapshot(
+        records: List<DayRecord>,
+        strategy: ImportStrategy,
+        profile: BabyProfile?,
+    ) {
+        importDayRecords(records, strategy)
+        if (profile != null) {
+            babyProfileState.value = profile
+        }
+    }
+
+    override suspend fun restoreExactSnapshot(
+        records: List<DayRecord>,
+        profile: BabyProfile?,
+    ) {
+        importDayRecords(records, ImportStrategy.REPLACE_ALL)
+        babyProfileState.value = profile
     }
 
     override suspend fun getLatestActualWeightBefore(date: LocalDate): WeightDisplay? =

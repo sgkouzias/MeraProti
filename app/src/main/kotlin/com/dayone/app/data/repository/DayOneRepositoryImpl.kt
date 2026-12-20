@@ -52,18 +52,42 @@ class DayOneRepositoryImpl(
         dao.getAllRecordsWithSlots().map { it.toDomain() }
 
     override suspend fun importDayRecords(records: List<DayRecord>, strategy: ImportStrategy) {
-        val mapped = records.map { record ->
-            val dayEntity = record.toEntity()
-            val slotEntities = record.feedingSlots.mapIndexed { idx, slot ->
-                slot.copy(id = 0L, dayDate = record.date, orderIndex = idx).toEntity()
-            }
-            dayEntity to slotEntities
-        }
+        val mapped = mapRecordsForImport(records)
         when (strategy) {
             ImportStrategy.MERGE_UPSERT -> dao.importDayRecordsMerge(mapped)
             ImportStrategy.REPLACE_ALL -> dao.importDayRecordsReplaceAll(mapped)
         }
         onDataChanged()
+    }
+
+    override suspend fun restoreBackupSnapshot(
+        records: List<DayRecord>,
+        strategy: ImportStrategy,
+        profile: BabyProfile?,
+    ) {
+        val mapped = mapRecordsForImport(records)
+        val profileEntity = profile?.toEntity()
+        when (strategy) {
+            ImportStrategy.MERGE_UPSERT -> dao.restoreBackupMerge(mapped, profileEntity)
+            ImportStrategy.REPLACE_ALL -> dao.restoreBackupReplaceAll(mapped, profileEntity)
+        }
+        onDataChanged()
+    }
+
+    override suspend fun restoreExactSnapshot(
+        records: List<DayRecord>,
+        profile: BabyProfile?,
+    ) {
+        val mapped = mapRecordsForImport(records)
+        dao.restoreExactSnapshot(mapped, profile?.toEntity())
+    }
+
+    private fun mapRecordsForImport(records: List<DayRecord>) = records.map { record ->
+        val dayEntity = record.toEntity()
+        val slotEntities = record.feedingSlots.mapIndexed { idx, slot ->
+            slot.copy(id = 0L, dayDate = record.date, orderIndex = idx).toEntity()
+        }
+        dayEntity to slotEntities
     }
 
     override suspend fun getLatestActualWeightBefore(date: LocalDate): WeightDisplay? =
@@ -94,6 +118,5 @@ class DayOneRepositoryImpl(
 
     override suspend fun clearAllData() {
         dao.clearAllData()
-        onDataChanged()
     }
 }

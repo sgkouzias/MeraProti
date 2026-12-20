@@ -23,6 +23,9 @@ Offline-first εφαρμογή Android (Kotlin / Jetpack Compose / Material 3) �
   - Καταγραφή πανών (ουρήσεις / κενώσεις) και βάρους με carry-forward από προηγούμενη μέτρηση και υπολογισμό μεταβολής από προηγούμενη ζύγιση / γέννηση.
   - Ειδοποιήσεις νέων ιστορικών ρεκόρ κατά την αποθήκευση.
   - Γρήγορη **Αποθήκευση** (`Check`) και **Σύνοψη ημέρας** από την επάνω μπάρα.
+  - **Διπλή επιλογή κοινοποίησης σύνοψης (`DaySummaryShareFormatDialog`)**:
+    - **Κείμενο**: compact μορφή ειδικά για στενά chat bubbles (Viber / Messenger), χωρίς μακριές γραμμές `────`, με κενές γραμμές ανάμεσα σε header/bullets, απόκρυψη μηδενικών/ελλιπών πεδίων και **χωρίς περιττό `EXTRA_SUBJECT`**.
+    - **Εικόνα**: καθαρή, 100% offline κάρτα σύνοψης PNG (`1080 px`, ελληνική τυπογραφία, ημερομηνία και σύμβολο ήλιου) με **διακριτικό λογότυπο** στην αρχή (μικρό badge ~6.5% πλάτους, alpha ~0.89, με ασφαλές fallback για adaptive/vector icon), η οποία γράφεται στο `cacheDir/share/summary_YYYY-MM-DD.png` (με καθαρισμό παλιών προσωρινών `*.png` πριν από κάθε render) και κοινοποιείται μέσω `FileProvider` (`gr.meraproti.app.fileprovider`, `<cache-path name="share_images" path="share/" />` στο `res/xml/file_paths.xml`).
 - **Γραφήματα Χρονοσειρών (`TimeSeriesScreen`)**:
   - Διαδραστικά γραφήματα για θηλασμούς, βάρος, συμπλήρωμα (`ml`), `ml/θηλ.`, κενώσεις και ουρήσεις.
   - Επιλογή χρονικού εύρους (`7 ημ.`, `14 ημ.`, `30 ημ.`, `Μήνας`) και λεπτομέρειες επιλεγμένου σημείου.
@@ -32,7 +35,7 @@ Offline-first εφαρμογή Android (Kotlin / Jetpack Compose / Material 3) �
   - Χειροκίνητη, πλήρως τοπική εξαγωγή και εισαγωγή σε `.xlsx` (συμβατή με Google Sheets), `.csv` (με προστασία CSV formula injection) και πλήρες πακέτο `.zip` (`history.xlsx`, `profile_settings.json`, προαιρετικά `baby_photo.jpg`).
   - Προεπισκόπηση εισαγωγής πριν από κάθε αλλαγή, με επιλογή στρατηγικής (`Merge/Upsert` ή `Replace All`) και — για `.zip` — ξεκάθαρη επιλογή επαναφοράς προφίλ, ρυθμίσεων και φωτογραφίας.
   - Προαιρετική υπενθύμιση backup **μόνο εντός εφαρμογής** και προαιρετικό αυτόματο τοπικό `.zip` backup μέσω Storage Access Framework (`OpenDocumentTree` + `WorkManager`).
-  - **Πλήρης διαγραφή / reset δεδομένων** από το UI με διπλή επιβεβαίωση (δεύτερος διάλογος με υποχρεωτικό πλαίσιο αποδοχής), η οποία διαγράφει όλες τις ημερήσιες καταγραφές, τα διαστήματα ταΐσματος, το προφίλ νεογνού, τις τοπικές φωτογραφίες (`baby_photos/`), τη cache avatar και τα τοπικά αρχεία εξαγωγής (`exports/`), καθαρίζει τα timestamps/σφάλματα backup και ακυρώνει τυχόν προγραμματισμένο auto-backup.
+  - **Πλήρης διαγραφή / reset δεδομένων** από το UI με διπλή επιβεβαίωση (δεύτερος διάλογος με υποχρεωτικό πλαίσιο αποδοχής και προαιρετική διαγραφή εξωτερικών `meraproti_autobackup_*.zip` — με προεπιλογή τη διατήρηση), η οποία διαγράφει όλες τις ημερήσιες καταγραφές, τα διαστήματα ταΐσματος, το προφίλ νεογνού, τις τοπικές φωτογραφίες (`baby_photos/`), τη cache avatar, τα τοπικά αρχεία εξαγωγής (`exports/`) και τις προσωρινές PNG συνόψεις (`cacheDir/share/`), αποδεσμεύει την άδεια φακέλου SAF (`releasePersistableUriPermission`), καθαρίζει πλήρως τις ρυθμίσεις/timestamps backup & υπενθύμισης και ακυρώνει τυχόν προγραμματισμένο auto-backup. Συνιστάται η δημιουργία πλήρους `.zip` backup πριν τη διαγραφή.
 - **Θέμα & UX**:
   - Ζεστή οργανική παλέτα (φωτεινό & νυχτερινό θέμα με συμμόρφωση WCAG AA).
   - Ελληνική τυπογραφία με σταθερά πλάτη αριθμών (`tnum`), `DayOneMotion` και `DayOneHaptics`.
@@ -63,29 +66,32 @@ Offline-first εφαρμογή Android (Kotlin / Jetpack Compose / Material 3) �
   - Όλες τις ημερήσιες καταγραφές (`Ημερήσια_Σύνοψη`: ημερομηνία, μητρικός θηλασμός, πλήθος θηλασμών, σύνολο συμπληρώματος, πάνες, βάρος, ένδειξη πραγματικής ζύγισης, KPI `ml/θηλ.`).
   - Όλα τα χρονικά διαστήματα ταΐσματος (`Χρονικά_Διαστήματα_Ταΐσματος`: ημερομηνία, αύξων αριθμός, ώρα έναρξης, συμπλήρωμα `ml`, τύπος/σημείωση).
   - **Δεν περιλαμβάνει** προφίλ νεογνού, τοπική φωτογραφία ή ρυθμίσεις εφαρμογής.
-- **Πλήρες πακέτο `.zip` (`meraproti_backup_YYYY-MM-DD_HHmm.zip`)**:
+- **Πλήρες πακέτο `.zip` (`meraproti_backup_YYYY-MM-DD_HHmmss.zip` χειροκίνητα / `meraproti_autobackup_YYYY-MM-DD_HHmmss_<suffix>.zip` αυτόματα)**:
   - `history.xlsx` — ακριβώς το ίδιο περιεχόμενο με τη χειροκίνητη εξαγωγή `.xlsx`.
   - `profile_settings.json` — προφίλ νεογνού (χωρίς τοπικές διαδρομές συσκευής), ρυθμίσεις υπενθύμισης/auto-backup και `backupSchemaVersion: 1`.
   - `baby_photo.jpg` — περιλαμβάνεται **μόνο** όταν υπάρχει αποθηκευμένη φωτογραφία προφίλ.
-  - Διατίθεται τόσο χειροκίνητα (**«Πλήρες αντίγραφο (.zip)»**) όσο και μέσω του αυτόματου SAF backup.
+  - **Σημαντική σημείωση απορρήτου (Plaintext `.zip`)**: τα αρχεία `.zip` είναι **μη κρυπτογραφημένα (plaintext)** και περιέχουν ιστορικό, προφίλ νεογνού, ρυθμίσεις και προαιρετικά τη φωτογραφία. Αποθηκεύστε τα μόνο σε έμπιστη τοποθεσία. Η δημιουργία του `.zip` παραμένει άμεση χωρίς κωδικούς ή επιπλέον βήματα.
+  - Το `lastBackupEpochMs` ενημερώνεται **μόνο** μετά από επιβεβαιωμένη, επαληθευμένη αποθήκευση πλήρους `.zip` (όχι σε `.xlsx`/`.csv` εξαγωγή, όχι σε ακύρωση αποθήκευσης/share sheet).
 
 ### Περιοδική υπενθύμιση εντός εφαρμογής (χωρίς notifications)
 - Προαιρετική (default απενεργοποιημένη), με επιλογή διαστήματος **`7` / `14` / `30` ημερών**.
 - Εμφανίζει διακριτικό, μη-μπλοκαριστικό banner στην οθόνη **«Εξαγωγή & Ενημέρωση ιστορικού»** και ήπια στην αρχική οθόνη ημερολογίου όταν `now - lastBackupEpochMs >= reminderIntervalDays` (ή δεν υπάρχει ακόμη backup).
-- Περιλαμβάνει άμεσο κουμπί **«Εξαγωγή τώρα»** και προσωρινή απόκρυψη / snooze 24 ωρών (**«Αργότερα»**).
+- Περιλαμβάνει άμεσο κουμπί **«Backup (.zip)»** που οδηγεί σε πλήρες `.zip` αντίγραφο (όχι σε `.xlsx`) και προσωρινή απόκρυψη / snooze 24 ωρών (**«Αργότερα»**).
 - Δεν χρησιμοποιεί ειδοποιήσεις συστήματος ούτε `POST_NOTIFICATIONS`.
 
 ### Αυτόματο τοπικό backup μέσω SAF (`OpenDocumentTree` + `WorkManager`)
-- Ο χρήστης επιλέγει τοπικό φάκελο μέσω `ActivityResultContracts.OpenDocumentTree()` με μόνιμη άδεια read/write (`takePersistableUriPermission`).
-- Ένας offline περιοδικός worker (`WorkManager`, διάστημα `7` / `14` / `30` ημερών, χωρίς network constraint, με `requiresStorageNotLow = true`) δημιουργεί `meraproti_backup_YYYY-MM-DD_HHmm.zip` **μόνο όταν** `lastDataChangeEpochMs > lastBackupEpochMs` (ή δεν υπάρχει προηγούμενο backup).
+- Ο χρήστης επιλέγει τοπικό φάκελο μέσω `ActivityResultContracts.OpenDocumentTree()` με μόνιμη άδεια read/write (`takePersistableUriPermission`). **Προειδοποίηση cloud SAF**: αν επιλεγεί φάκελος που συγχρονίζεται με cloud πάροχο (π.χ. Google Drive / Nextcloud / OneDrive), τα plaintext `.zip` αντίγραφα ενδέχεται να ανέβουν εκτός συσκευής.
+- Ένας offline περιοδικός worker (`WorkManager`, διάστημα `7` / `14` / `30` ημερών, χωρίς network constraint, με `requiresStorageNotLow = true` και exponential backoff έως 3 προσπάθειες) δημιουργεί `meraproti_autobackup_YYYY-MM-DD_HHmmss_<suffix>.zip` **μόνο όταν** `lastDataChangeEpochMs > lastBackupEpochMs` (ή δεν υπάρχει προηγούμενο backup).
+- Οι χειροκίνητες πλήρεις αποθηκεύσεις `.zip` και οι εκτελέσεις του worker σειριοποιούνται με κοινό `Mutex` ώστε να μην τρέχουν ταυτόχρονα.
+- **Ασφαλής εγγραφή & Rotation**: η εγγραφή γίνεται πρώτα σε προσωρινό αρχείο `.tmp` με επαλήθευση μεγέθους/περιεχομένου (`read-back`) πριν τη μετονομασία στο τελικό `.zip`. Η rotation διατηρεί έως **5** αρχεία **αυστηρά** με το pattern `meraproti_autobackup_*.zip` (δεν διαγράφει χειροκίνητα `meraproti_backup_*.zip` ή ξένα `.zip`).
 - Υπάρχει επίσης άμεση χειροκίνητη εκτέλεση (**«Backup τώρα»**) από την κάρτα «Υπενθύμιση & Αυτόματο Backup».
-- **Rotation**: διατηρούνται έως τα **5 πιο πρόσφατα** αρχεία `meraproti_backup_*.zip` (τυχόν άσχετα αρχεία στον φάκελο αγνοούνται).
-- Σε διαγραφή φακέλου, ανάκληση άδειας ή σφάλμα I/O, το μήνυμα καταγράφεται στο `lastAutoBackupError` και εμφανίζεται ως ήπια προειδοποίηση στο UI χωρίς crash.
-- Η κατάσταση/ρυθμίσεις backup (`lastBackupEpochMs`, `lastDataChangeEpochMs`, `reminderEnabled`, `reminderIntervalDays`, `reminderSnoozedUntilEpochMs`, `autoBackupEnabled`, `autoBackupTreeUri`, `autoBackupFolderDisplayName`, `autoBackupIntervalDays`, `lastAutoBackupError`) αποθηκεύονται τοπικά μέσω **Preferences DataStore** (`backup_settings`).
+- Σε ανάκληση άδειας SAF, διαγραφή φακέλου ή μόνιμο σφάλμα, επιστρέφεται σαφές μόνιμο σφάλμα χωρίς άσκοπο retry. Σε παροδικό σφάλμα I/O, ο worker επιστρέφει `Result.retry()` με backoff.
+- Η κατάσταση/ρυθμίσεις backup αποθηκεύονται τοπικά μέσω **Preferences DataStore** (`backup_settings.preferences_pb`) με ρητό χειρισμό corruption (`ReplaceFileCorruptionHandler` + προειδοποίηση στο UI, χωρίς σιωπηλή «κανονική» απενεργοποίηση).
 
-### Επαναφορά & Πολιτική Android Auto Backup
+### Επαναφορά (Staged & Rollback) & Πολιτική Android Auto Backup
 - Η ενότητα **«Ενημέρωση ιστορικού»** υποστηρίζει επιλογή **`.zip`**, **`.xlsx`** και **`.csv`** με όριο μεγέθους εισαγωγής `25 MB` (και αυστηρούς ελέγχους αποσυμπίεσης/path traversal για `.zip`).
-- Για **`android:allowBackup="false"`**: επειδή η εφαρμογή είναι αυστηρά offline-first και διαχειρίζεται ευαίσθητα δεδομένα φροντίδας νεογνού, έχει οριστεί `android:allowBackup="false"` στο `AndroidManifest.xml`, σε συνδυασμό με τα `backup_rules.xml` (API 26–30) και `data_extraction_rules.xml` (API 31+, τόσο για `<cloud-backup>` όσο και για `<device-transfer>`). Έτσι εξαιρούνται ρητά η βάση Room (`dayone.db`), οι τοπικές φωτογραφίες (`baby_photos/`), τα εξαγόμενα αρχεία (`exports/`) και τα `sharedpref` από αυτόματα cloud backups και μεταφορές συσκευής.
+- **Μη καταστροφική επαναφορά `.zip`**: όλα τα στοιχεία (`history.xlsx`, `profile_settings.json`, `baby_photo.jpg`, `hasPhoto`) ελέγχονται και προετοιμάζονται (`staging`) πριν γίνει οποιαδήποτε αλλαγή σε βάση, φωτογραφία ή DataStore. Αν `hasPhoto == false`, διατηρείται η υπάρχουσα τοπική φωτογραφία. Αν η φωτογραφία λείπει, είναι κενή ή δεν αποκωδικοποιείται, επιστρέφεται ρητό σφάλμα χωρίς απώλεια προηγούμενης φωτογραφίας/δεδομένων. Οι εγγραφές και το προφίλ δεσμεύονται ατομικά (`@Transaction`), ενώ αποτυχία ενημέρωσης DataStore κάνει rollback της βάσης και διαγραφή μόνο του staged αρχείου.
+- Για **`android:allowBackup="false"`**: επειδή η εφαρμογή είναι αυστηρά offline-first και διαχειρίζεται ευαίσθητα δεδομένα φροντίδας νεογνού, έχει οριστεί `android:allowBackup="false"` στο `AndroidManifest.xml`, σε συνδυασμό με τα `backup_rules.xml` (API 26–30) και `data_extraction_rules.xml` (API 31+, τόσο για `<cloud-backup>` όσο και για `<device-transfer>`). Εξαιρούνται ρητά η βάση Room (`dayone.db`), οι τοπικές φωτογραφίες (`baby_photos/`), τα εξαγόμενα αρχεία (`exports/`), τα `sharedpref` και το DataStore (`datastore/backup_settings.preferences_pb`).
 
 ## Αρχιτεκτονική
 
@@ -115,6 +121,7 @@ app/src/main/kotlin/com/dayone/app/
     ├── timeseries/    # TimeSeriesScreen, καμβάς γραφήματος, ViewModel
     ├── profile/       # BabyProfileScreen, ViewModel
     ├── sheets/        # GoogleSheetsSyncScreen, BackupAutomationCard, ImportPreviewCard, ViewModel
+    ├── share/         # SummaryCardLogoLoader, DaySummaryCardRenderer (offline PNG), DaySummaryShareManager
     ├── welcome/       # WelcomeScreen (με το λογότυπο «Μέρα Πρώτη»)
     ├── components/    # Κοινά UI components (BabyAvatar, BackupReminderBanner, DayOneSectionCard κ.ά.)
     ├── navigation/    # DayOneRoute

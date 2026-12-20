@@ -25,6 +25,17 @@ interface DayOneRepository {
     fun observeLatestActualWeightBefore(date: LocalDate): Flow<WeightDisplay?>
     suspend fun getAllDayRecords(): List<DayRecord>
     suspend fun importDayRecords(records: List<DayRecord>, strategy: ImportStrategy)
+    /** Atomically commits restored records and optional baby profile in a single transaction. */
+    suspend fun restoreBackupSnapshot(
+        records: List<DayRecord>,
+        strategy: ImportStrategy,
+        profile: BabyProfile?,
+    )
+    /** Atomically rolls back records and baby profile to an exact pre-restore snapshot. */
+    suspend fun restoreExactSnapshot(
+        records: List<DayRecord>,
+        profile: BabyProfile?,
+    )
     suspend fun getLatestActualWeightBefore(date: LocalDate): WeightDisplay?
     suspend fun getSlotCountForDay(date: LocalDate): Int
     suspend fun saveDayRecord(record: DayRecord)

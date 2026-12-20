@@ -26,6 +26,7 @@ import com.dayone.app.domain.usecase.ResetAllDataUseCase
 import com.dayone.app.domain.usecase.SaveDayRecordUseCase
 import com.dayone.app.domain.usecase.SyncGoogleSheetsUseCase
 import com.dayone.app.domain.validation.DayOneValidator
+import kotlinx.coroutines.sync.Mutex
 
 /**
  * Manual dependency container wiring database DAOs, repositories, use cases, and file stores for the
@@ -106,11 +107,14 @@ class AppContainer(context: Context) {
         SafBackupStorage(appContext)
     }
 
+    val backupMutex: Mutex = Mutex()
+
     val autoBackupExecutor: AutoBackupExecutor by lazy {
         AutoBackupExecutor(
             settingsStore = backupSettingsStore,
             backupZipUseCase = backupZipUseCase,
             safBackupStorage = safBackupStorage,
+            backupMutex = backupMutex,
         )
     }
 

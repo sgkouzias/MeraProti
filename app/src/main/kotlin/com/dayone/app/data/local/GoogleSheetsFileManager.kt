@@ -6,13 +6,16 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
+import com.dayone.app.domain.backup.SheetsExportGateway
 import com.dayone.app.domain.sheets.SheetsFileFormat
 import com.dayone.app.domain.storage.ExportFileCleaner
+import com.dayone.app.ui.share.DaySummaryShareManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.time.LocalDate
 
 data class ExportedSheetsFile(
@@ -28,17 +31,17 @@ data class ExportedSheetsFile(
  */
 class GoogleSheetsFileManager(
     context: Context,
-) : ExportFileCleaner {
+) : ExportFileCleaner, SheetsExportGateway {
 
     private val appContext = context.applicationContext
     private val exportsDir: File by lazy {
         File(appContext.filesDir, EXPORTS_DIR_NAME).apply { mkdirs() }
     }
 
-    suspend fun writeExportFile(
+    override suspend fun writeExportFile(
         bytes: ByteArray,
         format: SheetsFileFormat,
-        date: LocalDate = LocalDate.now(),
+        date: LocalDate,
     ): Result<ExportedSheetsFile> = withContext(Dispatchers.IO) {
         runCatching {
             exportsDir.mkdirs()
@@ -70,7 +73,7 @@ class GoogleSheetsFileManager(
         }
     }
 
-    suspend fun writeBackupZipFile(
+    override suspend fun writeBackupZipFile(
         bytes: ByteArray,
         fileName: String,
     ): Result<ExportedSheetsFile> = withContext(Dispatchers.IO) {
@@ -109,7 +112,48 @@ class GoogleSheetsFileManager(
         }
     }
 
-    suspend fun readImportBytes(uri: Uri): Result<Pair<String, ByteArray>> = withContext(Dispatchers.IO) {
+    /**
+     * Writes a full `.zip` backup directly to a user-chosen SAF document [uri] and verifies the
+     * persisted content via read-back before returning success.
+     */
+    override suspend fun writeZipToUri(
+        uri: Uri,
+        bytes: ByteArray,
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val outputStream = appContext.contentResolver.openOutputStream(uri, "wt")
+                ?: appContext.contentResolver.openOutputStream(uri)
+                ?: throw IOException("Δεν ήταν δυνατή η εγγραφή στον επιλεγμένο προορισμό.")
+            outputStream.use { out ->
+                out.write(bytes)
+                out.flush()
+            }
+
+            val readBack = appContext.contentResolver.openInputStream(uri)?.use { input ->
+                val out = ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var total = 0L
+                var read = input.read(buffer)
+                while (read > 0) {
+                    total += read
+                    if (total > MAX_IMPORT_BYTES) {
+                        throw IOException("Το αποθηκευμένο αρχείο υπερβαίνει το επιτρεπτό όριο μεγέθους.")
+                    }
+                    out.write(buffer, 0, read)
+                    read = input.read(buffer)
+                }
+                out.toByteArray()
+            } ?: throw IOException("Δεν ήταν δυνατή η επαλήθευση του αποθηκευμένου αντιγράφου.")
+
+            if (readBack.size != bytes.size || !readBack.contentEquals(bytes)) {
+                throw IOException("Η επαλήθευση μεγέθους/περιεχομένου του αντιγράφου .zip απέτυχε.")
+            }
+
+            resolveDisplayName(uri) ?: "meraproti_backup.zip"
+        }
+    }
+
+    override suspend fun readImportBytes(uri: Uri): Result<Pair<String, ByteArray>> = withContext(Dispatchers.IO) {
         runCatching {
             val displayName = resolveDisplayName(uri) ?: "Αρχείο ιστορικού"
             val bytes = appContext.contentResolver.openInputStream(uri)?.use { input ->
@@ -143,6 +187,10 @@ class GoogleSheetsFileManager(
                         canonical.delete()
                     }
                 }
+            }
+            runCatching {
+                val shareDir = File(appContext.cacheDir, DaySummaryShareManager.SHARE_CACHE_SUBDIR)
+                DaySummaryShareManager.cleanOldSharePngs(shareDir)
             }
         }
     }

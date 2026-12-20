@@ -1,13 +1,15 @@
 package com.dayone.app.data.backup
 
 import android.content.Context
+import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.dayone.app.domain.backup.BackupAppSettingsSnapshot
@@ -22,26 +24,28 @@ import java.io.IOException
 
 private val Context.backupSettingsDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "backup_settings",
+    corruptionHandler = DataStoreBackupSettingsStore.createCorruptionHandler(),
 )
 
 /**
  * Preferences DataStore implementation of [BackupSettingsStore].
  *
- * Updates `lastDataChangeEpochMs` whenever reminder/auto-backup settings change, while keeping
+ * Updates `lastDataChangeEpochMs` whenever reminder/auto-backup settings change, keeps
  * `recordBackupSuccess`, `snoozeReminderUntil`, and `setLastAutoBackupError` free of dirty-flag
- * bumps so periodic auto-backup never enters a self-triggering loop.
+ * bumps, and surfaces corruption explicitly via `settingsCorrupted` and `lastAutoBackupError`
+ * rather than silently reverting to "normal" disabled defaults.
  */
-class DataStoreBackupSettingsStore(
-    context: Context,
+class DataStoreBackupSettingsStore internal constructor(
+    private val dataStore: DataStore<Preferences>,
 ) : BackupSettingsStore {
 
-    private val dataStore = context.applicationContext.backupSettingsDataStore
+    constructor(context: Context) : this(context.applicationContext.backupSettingsDataStore)
 
     override fun observeSettings(): Flow<BackupSettings> =
         dataStore.data
             .catch { error ->
-                if (error is IOException) {
-                    emit(emptyPreferences())
+                if (error is IOException || error is CorruptionException) {
+                    emit(corruptedPreferencesSnapshot())
                 } else {
                     throw error
                 }
@@ -63,6 +67,7 @@ class DataStoreBackupSettingsStore(
             prefs[KEY_REMINDER_SNOOZED_UNTIL] = 0L
             if (clearAutoBackupError) {
                 prefs.remove(KEY_LAST_AUTO_BACKUP_ERROR)
+                prefs.remove(KEY_SETTINGS_CORRUPTED)
             }
         }
     }
@@ -124,6 +129,7 @@ class DataStoreBackupSettingsStore(
                     prefs[KEY_AUTO_BACKUP_FOLDER_NAME] = displayName
                 }
                 prefs.remove(KEY_LAST_AUTO_BACKUP_ERROR)
+                prefs.remove(KEY_SETTINGS_CORRUPTED)
             }
         }
     }
@@ -132,6 +138,7 @@ class DataStoreBackupSettingsStore(
         dataStore.edit { prefs ->
             if (errorMessage.isNullOrBlank()) {
                 prefs.remove(KEY_LAST_AUTO_BACKUP_ERROR)
+                prefs.remove(KEY_SETTINGS_CORRUPTED)
             } else {
                 prefs[KEY_LAST_AUTO_BACKUP_ERROR] = errorMessage
             }
@@ -152,11 +159,7 @@ class DataStoreBackupSettingsStore(
 
     override suspend fun onAllDataReset() {
         dataStore.edit { prefs ->
-            prefs[KEY_LAST_BACKUP] = 0L
-            prefs[KEY_LAST_DATA_CHANGE] = 0L
-            prefs[KEY_REMINDER_SNOOZED_UNTIL] = 0L
-            prefs[KEY_AUTO_BACKUP_ENABLED] = false
-            prefs.remove(KEY_LAST_AUTO_BACKUP_ERROR)
+            prefs.clear()
         }
     }
 
@@ -175,9 +178,13 @@ class DataStoreBackupSettingsStore(
             this[KEY_AUTO_BACKUP_INTERVAL_DAYS] ?: 7,
         ),
         lastAutoBackupError = this[KEY_LAST_AUTO_BACKUP_ERROR]?.takeIf { it.isNotBlank() },
+        settingsCorrupted = this[KEY_SETTINGS_CORRUPTED] ?: false,
     )
 
     companion object {
+        const val CORRUPTION_WARNING_MESSAGE =
+            "Εντοπίστηκε φθορά στις τοπικές ρυθμίσεις backup και έγινε επαναφορά τους. Ελέγξτε την υπενθύμιση και επιλέξτε ξανά φάκελο αυτόματου backup αν χρειάζεται."
+
         private val KEY_LAST_BACKUP = longPreferencesKey("last_backup_epoch_ms")
         private val KEY_LAST_DATA_CHANGE = longPreferencesKey("last_data_change_epoch_ms")
         private val KEY_REMINDER_ENABLED = booleanPreferencesKey("reminder_enabled")
@@ -188,5 +195,16 @@ class DataStoreBackupSettingsStore(
         private val KEY_AUTO_BACKUP_FOLDER_NAME = stringPreferencesKey("auto_backup_folder_display_name")
         private val KEY_AUTO_BACKUP_INTERVAL_DAYS = intPreferencesKey("auto_backup_interval_days")
         private val KEY_LAST_AUTO_BACKUP_ERROR = stringPreferencesKey("last_auto_backup_error")
+        private val KEY_SETTINGS_CORRUPTED = booleanPreferencesKey("settings_corrupted")
+
+        internal fun corruptedPreferencesSnapshot(): Preferences = preferencesOf(
+            KEY_SETTINGS_CORRUPTED to true,
+            KEY_LAST_AUTO_BACKUP_ERROR to CORRUPTION_WARNING_MESSAGE,
+        )
+
+        internal fun createCorruptionHandler(): ReplaceFileCorruptionHandler<Preferences> =
+            ReplaceFileCorruptionHandler {
+                corruptedPreferencesSnapshot()
+            }
     }
 }

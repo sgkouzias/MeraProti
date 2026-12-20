@@ -3,105 +3,225 @@ package com.dayone.app.data.backup
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import com.dayone.app.domain.backup.BackupReminderPolicy
-import com.dayone.app.domain.backup.BackupRotationEntry
 import com.dayone.app.domain.backup.MAX_AUTO_BACKUP_FILES
+import com.dayone.app.domain.backup.SafBackupGateway
+import com.dayone.app.domain.backup.SafBackupWriteException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.IOException
 
 /**
- * Manages persisted Android Storage Access Framework (SAF) directory permissions, writing
- * `meraproti_backup_*.zip` archives, and rotating older backups to keep the latest
- * [MAX_AUTO_BACKUP_FILES] files.
+ * Manages persisted Android Storage Access Framework (SAF) directory permissions, atomic verified
+ * `meraproti_autobackup_*.zip` writes, strict auto-backup rotation, and optional cleanup on reset.
  */
 class SafBackupStorage(
     context: Context,
-) {
+) : SafBackupGateway {
     private val appContext = context.applicationContext
 
     /**
      * Takes persistable read/write permission for [treeUri] and returns a human-readable folder name.
      */
-    fun takePersistableTreePermission(treeUri: Uri): Result<String> = runCatching {
+    override fun takePersistableTreePermission(treeUri: Uri): Result<String> = runCatching {
         val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         appContext.contentResolver.takePersistableUriPermission(treeUri, flags)
         resolveFolderDisplayName(treeUri)
     }
 
+    /** Safely releases a previously persisted read/write SAF URI permission, if any. */
+    override fun releasePersistableTreePermission(treeUriString: String?) {
+        if (treeUriString.isNullOrBlank()) return
+        runCatching {
+            val treeUri = treeUriString.toUri()
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            appContext.contentResolver.releasePersistableUriPermission(treeUri, flags)
+        }
+    }
+
     /** Returns `true` when [treeUri] still holds persisted read and write permissions. */
-    fun hasPersistedReadWritePermission(treeUri: Uri): Boolean =
+    override fun hasPersistedReadWritePermission(treeUri: Uri): Boolean =
         appContext.contentResolver.persistedUriPermissions.any { permission ->
             permission.uri == treeUri && permission.isReadPermission && permission.isWritePermission
         }
 
     /**
-     * Writes [zipBytes] into [treeUriString] under [fileName] (overwriting if same-minute file
-     * already exists) and deletes older `meraproti_backup_*.zip` files beyond [maxKeep].
+     * Atomically writes [zipBytes] into [treeUriString] (temp file → read-back verify → rename)
+     * and deletes older `meraproti_autobackup_*.zip` files beyond [maxKeep].
      */
-    suspend fun writeZipWithRotation(
+    override suspend fun writeZipWithRotation(
         treeUriString: String,
         fileName: String,
         zipBytes: ByteArray,
-        maxKeep: Int = MAX_AUTO_BACKUP_FILES,
+        maxKeep: Int,
     ): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
-            val treeUri = Uri.parse(treeUriString)
+        try {
+            val treeUri = treeUriString.toUri()
             if (!hasPersistedReadWritePermission(treeUri)) {
-                error("Ανακλήθηκε η άδεια πρόσβασης στον φάκελο backup. Επιλέξτε ξανά φάκελο.")
+                return@withContext Result.failure(
+                    SafBackupWriteException(
+                        message = "Ανακλήθηκε η άδεια πρόσβασης στον φάκελο backup. Επιλέξτε ξανά φάκελο.",
+                        isRetryable = false,
+                        isPermissionRevoked = true,
+                    ),
+                )
             }
 
             val treeDir = DocumentFile.fromTreeUri(appContext, treeUri)
-                ?: error("Ο επιλεγμένος φάκελος backup δεν είναι διαθέσιμος.")
+                ?: return@withContext Result.failure(
+                    SafBackupWriteException(
+                        message = "Ο επιλεγμένος φάκελος backup δεν είναι διαθέσιμος.",
+                        isRetryable = false,
+                    ),
+                )
             if (!treeDir.exists() || !treeDir.isDirectory || !treeDir.canWrite()) {
-                error("Ο επιλεγμένος φάκελος backup διαγράφηκε ή δεν επιτρέπει εγγραφή.")
+                return@withContext Result.failure(
+                    SafBackupWriteException(
+                        message = "Ο επιλεγμένος φάκελος backup διαγράφηκε ή δεν επιτρέπει εγγραφή.",
+                        isRetryable = false,
+                    ),
+                )
             }
 
-            val existing = treeDir.listFiles().firstOrNull { it.isFile && it.name == fileName }
-            val targetDoc = if (existing != null) {
-                existing
-            } else {
-                treeDir.createFile(MIME_ZIP, fileName)
-                    ?: error("Δεν ήταν δυνατή η δημιουργία του αρχείου $fileName στον φάκελο.")
-            }
-
-            val outputStream = if (existing != null) {
-                appContext.contentResolver.openOutputStream(targetDoc.uri, "wt")
-            } else {
-                appContext.contentResolver.openOutputStream(targetDoc.uri)
-            } ?: error("Αδυναμία εγγραφής στο αρχείο $fileName.")
-
-            outputStream.use { out ->
-                out.write(zipBytes)
-                out.flush()
-            }
-
-            rotateOldBackups(treeDir, maxKeep)
-            fileName
+            val writtenName = SafAtomicZipWriter.writeAndRotate(
+                dir = DocumentFileDirectoryOps(treeDir),
+                requestedFileName = fileName,
+                zipBytes = zipBytes,
+                maxKeep = maxKeep,
+                nowEpochMs = System.currentTimeMillis(),
+            )
+            Result.success(writtenName)
+        } catch (e: SafBackupWriteException) {
+            Result.failure(e)
+        } catch (e: SecurityException) {
+            Result.failure(
+                SafBackupWriteException(
+                    message = "Ανακλήθηκε η άδεια πρόσβασης στον φάκελο backup. Επιλέξτε ξανά φάκελο.",
+                    isRetryable = false,
+                    isPermissionRevoked = true,
+                    cause = e,
+                ),
+            )
+        } catch (e: IOException) {
+            Result.failure(
+                SafBackupWriteException(
+                    message = "Παροδικό σφάλμα εγγραφής backup στον φάκελο SAF: ${e.message ?: "σφάλμα I/O"}.",
+                    isRetryable = true,
+                    cause = e,
+                ),
+            )
+        } catch (e: Exception) {
+            Result.failure(
+                SafBackupWriteException(
+                    message = e.message ?: "Αποτυχία αποθήκευσης backup στον επιλεγμένο φάκελο.",
+                    isRetryable = false,
+                    cause = e,
+                ),
+            )
         }
     }
 
-    private fun rotateOldBackups(treeDir: DocumentFile, maxKeep: Int) {
+    /**
+     * Deletes strictly auto-backup archives (`meraproti_autobackup_*.zip`) inside [treeUriString].
+     * Manual backups and unrelated files are never deleted.
+     */
+    override suspend fun deleteAutoBackupFiles(treeUriString: String): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
-            val currentFiles = treeDir.listFiles().filter { it.isFile }
-            val entries = currentFiles.mapNotNull { doc ->
+            val treeUri = treeUriString.toUri()
+            if (!hasPersistedReadWritePermission(treeUri)) {
+                return@runCatching 0
+            }
+            val treeDir = DocumentFile.fromTreeUri(appContext, treeUri) ?: return@runCatching 0
+            if (!treeDir.exists() || !treeDir.isDirectory) return@runCatching 0
+            var deletedCount = 0
+            treeDir.listFiles().forEach { doc ->
+                val name = doc.name
+                if (doc.isFile && name != null && BackupReminderPolicy.isAutoBackupZipFileName(name)) {
+                    if (runCatching { doc.delete() }.getOrDefault(false)) {
+                        deletedCount++
+                    }
+                }
+            }
+            deletedCount
+        }
+    }
+
+    private inner class DocumentFileDirectoryOps(
+        private val treeDir: DocumentFile,
+    ) : SafDirectoryOps {
+
+        private val cachedDocs = mutableMapOf<String, DocumentFile>()
+
+        override fun listFiles(): List<SafDocEntry> {
+            val docs = treeDir.listFiles().filter { it.isFile }
+            cachedDocs.clear()
+            return docs.mapNotNull { doc ->
                 val name = doc.name ?: return@mapNotNull null
-                BackupRotationEntry(
-                    id = doc.uri.toString(),
+                val id = doc.uri.toString()
+                cachedDocs[id] = doc
+                SafDocEntry(
+                    id = id,
                     name = name,
                     lastModifiedEpochMs = doc.lastModified(),
                 )
             }
-            val toDeleteIds = BackupReminderPolicy.selectBackupsToDelete(entries, maxKeep)
-                .map { it.id }
-                .toSet()
-            if (toDeleteIds.isEmpty()) return@runCatching
-            currentFiles.forEach { doc ->
-                if (doc.uri.toString() in toDeleteIds) {
-                    runCatching { doc.delete() }
-                }
+        }
+
+        override fun createFile(mimeType: String, name: String): SafDocEntry? {
+            val created = treeDir.createFile(mimeType, name) ?: return null
+            val id = created.uri.toString()
+            cachedDocs[id] = created
+            return SafDocEntry(
+                id = id,
+                name = created.name ?: name,
+                lastModifiedEpochMs = created.lastModified(),
+            )
+        }
+
+        override fun writeBytes(id: String, bytes: ByteArray) {
+            val uri = resolveUri(id)
+            val stream = appContext.contentResolver.openOutputStream(uri, "wt")
+                ?: appContext.contentResolver.openOutputStream(uri)
+                ?: throw IOException("Αδυναμία ανοίγματος ροής εγγραφής.")
+            stream.use { out ->
+                out.write(bytes)
+                out.flush()
             }
         }
+
+        override fun readBytes(id: String): ByteArray? {
+            val uri = resolveUri(id)
+            return appContext.contentResolver.openInputStream(uri)?.use { input ->
+                val out = ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var total = 0L
+                var read = input.read(buffer)
+                while (read > 0) {
+                    total += read
+                    if (total > MAX_READ_BACK_BYTES) {
+                        throw IOException("Το αρχείο επαλήθευσης υπερβαίνει το επιτρεπτό όριο.")
+                    }
+                    out.write(buffer, 0, read)
+                    read = input.read(buffer)
+                }
+                out.toByteArray()
+            }
+        }
+
+        override fun renameTo(id: String, newName: String): Boolean {
+            val doc = cachedDocs[id] ?: return false
+            return runCatching { doc.renameTo(newName) }.getOrDefault(false)
+        }
+
+        override fun delete(id: String): Boolean {
+            val doc = cachedDocs.remove(id) ?: return false
+            return runCatching { doc.delete() }.getOrDefault(false)
+        }
+
+        private fun resolveUri(id: String): Uri = cachedDocs[id]?.uri ?: id.toUri()
     }
 
     private fun resolveFolderDisplayName(treeUri: Uri): String {
@@ -116,6 +236,6 @@ class SafBackupStorage(
     }
 
     companion object {
-        private const val MIME_ZIP = "application/zip"
+        private const val MAX_READ_BACK_BYTES = 25L * 1024L * 1024L
     }
 }

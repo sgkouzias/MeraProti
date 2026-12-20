@@ -75,47 +75,98 @@ class BackupZipUseCase(
 
     /**
      * Restores history records using [strategy] and optionally restores profile, baby photo, and
-     * app backup settings from [parsed].
+     * app backup settings from [parsed] with strict staging, cross-validation, and rollback.
      *
-     * @return `true` when the baby photo was restored or changed (so UI can clear avatar caches).
+     * Never deletes the existing profile photo when `hasPhoto == false`, or when validation,
+     * image decoding, DB commit, or settings commit fails.
+     *
+     * @return `true` when a new baby photo was persisted and activated (so UI can clear avatar caches).
      */
     suspend fun restoreFromBackupZip(
         parsed: ParsedBackupZip,
         strategy: ImportStrategy,
         restoreProfileAndSettings: Boolean,
     ): Boolean {
-        repository.importDayRecords(parsed.sheetsImport.records, strategy)
-        if (!restoreProfileAndSettings || parsed.metadata == null) {
-            return false
-        }
+        val metadata = parsed.metadata
+        val shouldRestoreMeta = restoreProfileAndSettings && metadata != null
+        val profileSnapshot = if (shouldRestoreMeta) metadata.profile else null
 
-        var photoChanged = false
-        val profileSnapshot = parsed.metadata.profile
-        if (profileSnapshot != null) {
-            val previousPhotoPath = repository.getBabyProfile()?.photoPath
-            val restoredPhotoPath = if (parsed.babyPhotoBytes != null && parsed.babyPhotoBytes.isNotEmpty()) {
-                photoStore.importPhotoBytes(parsed.babyPhotoBytes).getOrNull()
-            } else {
-                null
+        // 1. Pre-flight cross-validation before ANY mutation to DB, photos, or DataStore.
+        if (shouldRestoreMeta) {
+            val hasPhotoBytes = parsed.babyPhotoBytes != null && parsed.babyPhotoBytes.isNotEmpty()
+            if (profileSnapshot?.hasPhoto == true) {
+                check(hasPhotoBytes) {
+                    "Λείπει ή είναι κενή η φωτογραφία προφίλ (baby_photo.jpg) στο αντίγραφο."
+                }
+            } else if (hasPhotoBytes) {
+                error("Ασυνεπή μεταδεδομένα αντιγράφου: περιέχεται baby_photo.jpg ενώ το προφίλ δεν δηλώνει φωτογραφία.")
             }
-            val effectivePhotoPath = restoredPhotoPath
-                ?: if (profileSnapshot.hasPhoto) null else previousPhotoPath?.takeIf { it.isBlank() }
-
-            repository.saveBabyProfile(
-                BabyProfile(
-                    name = profileSnapshot.name,
-                    gender = profileSnapshot.gender,
-                    birthDate = profileSnapshot.birthDate,
-                    isOnboardingCompleted = true,
-                    photoPath = effectivePhotoPath,
-                    recordAlertsEnabled = profileSnapshot.recordAlertsEnabled,
-                ),
-            )
-            photoStore.cleanupUnusedPhotos(effectivePhotoPath)
-            photoChanged = previousPhotoPath != effectivePhotoPath
         }
 
-        settingsStore.applyRestoredSettings(parsed.metadata.settings)
-        return photoChanged
+        // 2. Capture rollback snapshot before any mutation.
+        val previousRecords = repository.getAllDayRecords()
+        val previousProfile = repository.getBabyProfile()
+        val previousPhotoPath = previousProfile?.photoPath?.takeIf { it.isNotBlank() }
+
+        // 3. Stage the new photo file first; if decoding/saving fails, nothing else has been touched.
+        var stagedNewPhotoPath: String? = null
+        if (shouldRestoreMeta && profileSnapshot?.hasPhoto == true) {
+            val photoBytes = parsed.babyPhotoBytes
+                ?: error("Λείπει η φωτογραφία προφίλ (baby_photo.jpg) στο αντίγραφο.")
+            stagedNewPhotoPath = photoStore.importPhotoBytes(photoBytes).getOrElse { err ->
+                throw IllegalStateException(
+                    "Αποτυχία επαναφοράς φωτογραφίας προφίλ: ${err.message ?: "μη έγκυρη εικόνα"}.",
+                    err,
+                )
+            }
+        }
+
+        // 4. Preserve previousPhotoPath when hasPhoto == false (never wipe existing local photo).
+        val targetProfile = if (shouldRestoreMeta && profileSnapshot != null) {
+            val effectivePhotoPath = if (profileSnapshot.hasPhoto) {
+                stagedNewPhotoPath
+            } else {
+                previousPhotoPath
+            }
+            BabyProfile(
+                name = profileSnapshot.name,
+                gender = profileSnapshot.gender,
+                birthDate = profileSnapshot.birthDate,
+                isOnboardingCompleted = true,
+                photoPath = effectivePhotoPath,
+                recordAlertsEnabled = profileSnapshot.recordAlertsEnabled,
+            )
+        } else {
+            null
+        }
+
+        // 5. Commit records + profile atomically inside a single DB transaction.
+        try {
+            repository.restoreBackupSnapshot(
+                records = parsed.sheetsImport.records,
+                strategy = strategy,
+                profile = targetProfile,
+            )
+        } catch (err: Throwable) {
+            stagedNewPhotoPath?.let { runCatching { photoStore.deletePhoto(it) } }
+            throw err
+        }
+
+        // 6. Apply restored settings; roll back DB & staged photo if DataStore fails.
+        if (shouldRestoreMeta) {
+            try {
+                settingsStore.applyRestoredSettings(metadata.settings)
+            } catch (err: Throwable) {
+                runCatching { repository.restoreExactSnapshot(previousRecords, previousProfile) }
+                stagedNewPhotoPath?.let { runCatching { photoStore.deletePhoto(it) } }
+                throw err
+            }
+        }
+
+        // 7. Only after DB + settings succeed, clean up orphaned old photo files if replaced.
+        if (stagedNewPhotoPath != null) {
+            runCatching { photoStore.cleanupUnusedPhotos(stagedNewPhotoPath) }
+        }
+        return stagedNewPhotoPath != null && stagedNewPhotoPath != previousPhotoPath
     }
 }

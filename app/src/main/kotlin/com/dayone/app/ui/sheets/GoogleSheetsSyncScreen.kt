@@ -67,6 +67,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dayone.app.data.local.ExportedSheetsFile
+import com.dayone.app.domain.backup.formatBackupZipFileName
 import com.dayone.app.domain.sheets.ImportStrategy
 import com.dayone.app.domain.sheets.SheetsFileFormat
 import com.dayone.app.ui.components.AutoSizeSingleLineText
@@ -89,7 +90,8 @@ fun GoogleSheetsSyncScreen(
     uiState: GoogleSheetsSyncUiState,
     onBack: () -> Unit,
     onExport: (SheetsFileFormat, (ExportedSheetsFile) -> Unit) -> Unit,
-    onExportFullBackupZip: ((ExportedSheetsFile) -> Unit) -> Unit,
+    onSaveFullBackupZipToUri: (Uri) -> Unit,
+    onFullBackupZipSaveCancelled: () -> Unit = {},
     buildShareIntent: (ExportedSheetsFile) -> android.content.Intent,
     onImportFileSelected: (Uri) -> Unit,
     onSelectStrategy: (ImportStrategy) -> Unit,
@@ -105,7 +107,7 @@ fun GoogleSheetsSyncScreen(
     onRunAutoBackupNow: () -> Unit,
     onDismissAutoBackupError: () -> Unit,
     onDismissMessages: () -> Unit,
-    onResetAllData: () -> Unit,
+    onResetAllData: (deleteExternalAutoBackups: Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -113,6 +115,7 @@ fun GoogleSheetsSyncScreen(
     var showFirstResetDialog by remember { mutableStateOf(false) }
     var showSecondResetDialog by remember { mutableStateOf(false) }
     var resetAcknowledged by remember { mutableStateOf(false) }
+    var deleteExternalAutoBackups by remember { mutableStateOf(false) }
     var pendingEnableAutoBackupAfterPick by remember { mutableStateOf(false) }
 
     val openDocumentLauncher = rememberLauncherForActivityResult(
@@ -121,6 +124,20 @@ fun GoogleSheetsSyncScreen(
         if (uri != null) {
             onImportFileSelected(uri)
         }
+    }
+
+    val createBackupZipLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip"),
+    ) { uri ->
+        if (uri != null) {
+            onSaveFullBackupZipToUri(uri)
+        } else {
+            onFullBackupZipSaveCancelled()
+        }
+    }
+
+    val launchFullBackupZipSave = {
+        createBackupZipLauncher.launch(formatBackupZipFileName(System.currentTimeMillis()))
     }
 
     val openTreeLauncher = rememberLauncherForActivityResult(
@@ -194,7 +211,7 @@ fun GoogleSheetsSyncScreen(
                         daysSinceLastBackup = uiState.daysSinceLastBackup,
                         onExportNow = {
                             haptic.performConfirm()
-                            onExport(SheetsFileFormat.XLSX, launchShare)
+                            launchFullBackupZipSave()
                         },
                         onSnooze = onSnoozeReminder,
                     )
@@ -271,7 +288,7 @@ fun GoogleSheetsSyncScreen(
                         }
 
                         Text(
-                            text = "Το αρχείο εξαγωγής περιλαμβάνει τις ημερήσιες καταγραφές και τα διαστήματα ταΐσματος (δεν περιλαμβάνει το προφίλ νεογνού, τη φωτογραφία ή τις ρυθμίσεις).",
+                            text = "Τα .xlsx / .csv περιλαμβάνουν μόνο τις ημερήσιες καταγραφές και τα διαστήματα ταΐσματος. Το πλήρες .zip είναι μη κρυπτογραφημένο (plaintext) και περιέχει ιστορικό, προφίλ νεογνού, ρυθμίσεις και προαιρετικά τη φωτογραφία — αποθηκεύστε το μόνο σε έμπιστη τοποθεσία.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -337,7 +354,7 @@ fun GoogleSheetsSyncScreen(
                         OutlinedButton(
                             onClick = {
                                 haptic.performConfirm()
-                                onExportFullBackupZip(launchShare)
+                                launchFullBackupZipSave()
                             },
                             enabled = !uiState.isWorking,
                             shape = RoundedCornerShape(14.dp),
@@ -585,7 +602,7 @@ fun GoogleSheetsSyncScreen(
             title = { Text("Διαγραφή όλων των δεδομένων;") },
             text = {
                 Text(
-                    "Θα διαγραφούν οριστικά όλες οι ημερήσιες καταγραφές, τα διαστήματα ταΐσματος, το προφίλ νεογνού, η τοπική φωτογραφία και τα αρχεία εξαγωγής. Συνιστάται να κάνετε πρώτα εξαγωγή σε CSV/XLSX.",
+                    "Θα διαγραφούν οριστικά όλες οι ημερήσιες καταγραφές, τα διαστήματα ταΐσματος, το προφίλ νεογνού, η τοπική φωτογραφία, τα αρχεία εξαγωγής/cache και οι ρυθμίσεις backup/υπενθύμισης (θα ανακληθεί και η άδεια φακέλου SAF). Συνιστάται να δημιουργήσετε πρώτα ένα πλήρες αντίγραφο (.zip).",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },
@@ -594,6 +611,7 @@ fun GoogleSheetsSyncScreen(
                     onClick = {
                         showFirstResetDialog = false
                         resetAcknowledged = false
+                        deleteExternalAutoBackups = false
                         showSecondResetDialog = true
                     },
                     colors = ButtonDefaults.textButtonColors(
@@ -622,10 +640,12 @@ fun GoogleSheetsSyncScreen(
     }
 
     if (showSecondResetDialog) {
+        val hasExternalAutoBackupFolder = !uiState.backupSettings.autoBackupTreeUri.isNullOrBlank()
         AlertDialog(
             onDismissRequest = {
                 showSecondResetDialog = false
                 resetAcknowledged = false
+                deleteExternalAutoBackups = false
             },
             shape = RoundedCornerShape(24.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -636,6 +656,24 @@ fun GoogleSheetsSyncScreen(
                         "Η ενέργεια αυτή δεν μπορεί να αναιρεθεί. Επιβεβαιώστε ότι θέλετε να επαναφέρετε πλήρως την εφαρμογή.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
+                    if (hasExternalAutoBackupFolder) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { deleteExternalAutoBackups = !deleteExternalAutoBackups },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Checkbox(
+                                checked = deleteExternalAutoBackups,
+                                onCheckedChange = { deleteExternalAutoBackups = it },
+                            )
+                            Text(
+                                text = "Διαγραφή και των εξωτερικών αυτόματων backup (.zip) — από προεπιλογή διατηρούνται",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -658,9 +696,11 @@ fun GoogleSheetsSyncScreen(
                 Button(
                     onClick = {
                         haptic.performConfirm()
+                        val shouldDeleteExternal = hasExternalAutoBackupFolder && deleteExternalAutoBackups
                         showSecondResetDialog = false
                         resetAcknowledged = false
-                        onResetAllData()
+                        deleteExternalAutoBackups = false
+                        onResetAllData(shouldDeleteExternal)
                     },
                     enabled = resetAcknowledged && !uiState.isWorking,
                     colors = ButtonDefaults.buttonColors(
@@ -681,6 +721,7 @@ fun GoogleSheetsSyncScreen(
                     onClick = {
                         showSecondResetDialog = false
                         resetAcknowledged = false
+                        deleteExternalAutoBackups = false
                     },
                 ) {
                     Text(

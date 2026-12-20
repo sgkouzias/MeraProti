@@ -13,15 +13,19 @@ const val ENTRY_HISTORY_XLSX = "history.xlsx"
 const val ENTRY_PROFILE_SETTINGS_JSON = "profile_settings.json"
 const val ENTRY_BABY_PHOTO_JPG = "baby_photo.jpg"
 const val BACKUP_FILE_PREFIX = "meraproti_backup_"
+const val AUTO_BACKUP_FILE_PREFIX = "meraproti_autobackup_"
 const val BACKUP_FILE_SUFFIX = ".zip"
+const val TEMP_BACKUP_FILE_SUFFIX = ".tmp"
 const val MAX_AUTO_BACKUP_FILES = 5
 const val MILLIS_PER_DAY = 86_400_000L
 const val DEFAULT_SNOOZE_MILLIS = 24L * 60L * 60L * 1000L
 
 val ALLOWED_BACKUP_INTERVAL_DAYS = listOf(7, 14, 30)
 
-private val BACKUP_FILENAME_FORMATTER: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("yyyy-MM-dd_HHmm", Locale.US)
+private val BACKUP_TIMESTAMP_SECONDS_FORMATTER: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("yyyy-MM-dd_HHmmss", Locale.US)
+
+private val SAFE_SUFFIX_REGEX = Regex("[^a-z0-9]")
 
 /** Persisted backup reminder and SAF auto-backup configuration and runtime timestamps. */
 data class BackupSettings(
@@ -35,6 +39,7 @@ data class BackupSettings(
     val autoBackupFolderDisplayName: String? = null,
     val autoBackupIntervalDays: Int = 7,
     val lastAutoBackupError: String? = null,
+    val settingsCorrupted: Boolean = false,
 )
 
 /** Snapshot of backup-related app preferences serialized inside `profile_settings.json`. */
@@ -104,14 +109,36 @@ data class BackupRotationEntry(
 sealed interface AutoBackupRunResult {
     data class Success(val fileName: String) : AutoBackupRunResult
     data class Skipped(val reason: String) : AutoBackupRunResult
-    data class Error(val message: String) : AutoBackupRunResult
+    data class Error(
+        val message: String,
+        val isRetryable: Boolean = false,
+        val isPermissionRevoked: Boolean = false,
+    ) : AutoBackupRunResult
 }
 
-/** Formats the canonical backup filename `meraproti_backup_YYYY-MM-DD_HHmm.zip`. */
+/** Formats the canonical manual backup filename `meraproti_backup_YYYY-MM-DD_HHmmss.zip`. */
 fun formatBackupZipFileName(
     epochMs: Long,
     zoneId: ZoneId = ZoneId.systemDefault(),
 ): String {
-    val timestamp = Instant.ofEpochMilli(epochMs).atZone(zoneId).format(BACKUP_FILENAME_FORMATTER)
+    val timestamp = Instant.ofEpochMilli(epochMs).atZone(zoneId).format(BACKUP_TIMESTAMP_SECONDS_FORMATTER)
     return "$BACKUP_FILE_PREFIX$timestamp$BACKUP_FILE_SUFFIX"
+}
+
+/**
+ * Formats a collision-free auto-backup filename `meraproti_autobackup_YYYY-MM-DD_HHmmss_<suffix>.zip`
+ * so repeated runs within the same minute or second never overwrite an earlier backup.
+ */
+fun formatAutoBackupZipFileName(
+    epochMs: Long,
+    zoneId: ZoneId = ZoneId.systemDefault(),
+    uniqueSuffix: String = String.format(Locale.US, "%03d", Math.floorMod(epochMs, 1000L)),
+): String {
+    val timestamp = Instant.ofEpochMilli(epochMs).atZone(zoneId).format(BACKUP_TIMESTAMP_SECONDS_FORMATTER)
+    val sanitizedSuffix = uniqueSuffix.lowercase(Locale.US).replace(SAFE_SUFFIX_REGEX, "").take(12)
+    return if (sanitizedSuffix.isNotEmpty()) {
+        "${AUTO_BACKUP_FILE_PREFIX}${timestamp}_$sanitizedSuffix$BACKUP_FILE_SUFFIX"
+    } else {
+        "$AUTO_BACKUP_FILE_PREFIX$timestamp$BACKUP_FILE_SUFFIX"
+    }
 }

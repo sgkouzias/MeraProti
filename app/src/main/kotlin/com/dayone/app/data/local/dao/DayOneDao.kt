@@ -179,6 +179,41 @@ interface DayOneDao {
     }
 
     @Transaction
+    suspend fun restoreBackupMerge(
+        records: List<Pair<DayRecordEntity, List<FeedingSlotEntity>>>,
+        profile: BabyProfileEntity?,
+    ) {
+        importDayRecordsMerge(records)
+        if (profile != null) {
+            upsertBabyProfile(profile)
+        }
+    }
+
+    @Transaction
+    suspend fun restoreBackupReplaceAll(
+        records: List<Pair<DayRecordEntity, List<FeedingSlotEntity>>>,
+        profile: BabyProfileEntity?,
+    ) {
+        importDayRecordsReplaceAll(records)
+        if (profile != null) {
+            upsertBabyProfile(profile)
+        }
+    }
+
+    @Transaction
+    suspend fun restoreExactSnapshot(
+        records: List<Pair<DayRecordEntity, List<FeedingSlotEntity>>>,
+        profile: BabyProfileEntity?,
+    ) {
+        importDayRecordsReplaceAll(records)
+        if (profile != null) {
+            upsertBabyProfile(profile)
+        } else {
+            deleteBabyProfile()
+        }
+    }
+
+    @Transaction
     suspend fun deleteSlotAndSyncTotal(slotId: Long) {
         val dayDate = getSlotDateById(slotId)
         deleteFeedingSlot(slotId)

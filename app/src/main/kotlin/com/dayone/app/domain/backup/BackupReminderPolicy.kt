@@ -29,17 +29,23 @@ object BackupReminderPolicy {
     fun hasPendingChangesForAutoBackup(settings: BackupSettings): Boolean =
         settings.lastBackupEpochMs <= 0L || settings.lastDataChangeEpochMs > settings.lastBackupEpochMs
 
-    /** Matches canonical backup archive names (`meraproti_backup_*.zip`). */
+    private val AUTO_BACKUP_FILE_REGEX = Regex(
+        "^meraproti_autobackup_\\d{4}-\\d{2}-\\d{2}_\\d{6}(?:_[a-z0-9]{1,12})?(?:_\\d+)?\\.zip$",
+    )
+
+    /** Matches strictly auto-backup archive names created by WorkManager/SAF (`meraproti_autobackup_*.zip`). */
     fun isAutoBackupZipFileName(name: String): Boolean =
-        name.startsWith(BACKUP_FILE_PREFIX) && name.endsWith(BACKUP_FILE_SUFFIX)
+        AUTO_BACKUP_FILE_REGEX.matches(name)
 
     /**
-     * Selects older `meraproti_backup_*.zip` entries to delete so at most [maxKeep] newest
-     * backups remain. Unrelated files are ignored.
+     * Selects older `meraproti_autobackup_*.zip` entries to delete so at most [maxKeep] newest
+     * auto-backups remain. Manual backups (`meraproti_backup_*.zip`), foreign `.zip` files, `.tmp`
+     * files, and [protectedIds] are never selected for deletion.
      */
     fun selectBackupsToDelete(
         files: List<BackupRotationEntry>,
         maxKeep: Int = MAX_AUTO_BACKUP_FILES,
+        protectedIds: Set<String> = emptySet(),
     ): List<BackupRotationEntry> {
         val safeKeep = maxKeep.coerceAtLeast(1)
         return files
@@ -49,5 +55,6 @@ object BackupReminderPolicy {
                     .thenByDescending { it.name },
             )
             .drop(safeKeep)
+            .filterNot { it.id in protectedIds }
     }
 }

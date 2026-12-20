@@ -115,7 +115,7 @@ fun BackupReminderBanner(
                     modifier = Modifier.height(38.dp),
                 ) {
                     Text(
-                        text = "Εξαγωγή τώρα",
+                        text = "Backup (.zip)",
                         style = MaterialTheme.typography.labelMedium,
                         maxLines = 1,
                         softWrap = false,

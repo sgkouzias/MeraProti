@@ -393,12 +393,6 @@ private class InMemoryBackupSettingsStore(
     }
 
     override suspend fun onAllDataReset() {
-        state.value = state.value.copy(
-            lastBackupEpochMs = 0L,
-            lastDataChangeEpochMs = 0L,
-            reminderSnoozedUntilEpochMs = 0L,
-            autoBackupEnabled = false,
-            lastAutoBackupError = null,
-        )
+        state.value = BackupSettings()
     }
 }
