@@ -51,9 +51,9 @@ Offline-first εφαρμογή Android στα Ελληνικά για την κ�
 ./gradlew assembleRelease     # Minified release APK (R8/resource shrinking)
 ```
 
-- **CI ([build-apk.yml](.github/workflows/build-apk.yml))**: σε push/PR στο `main` τρέχει unit tests, compile `androidTest`, lint και παράγει artifact `meraproti-debug-apk`.
-- **Release ([release.yml](.github/workflows/release.yml))**: σε push tag `v*.*.*` τρέχει tests + lint, υπογράφει & επαληθεύει το `release` APK (`apksigner verify`) και δημοσιεύει GitHub Release.
-- **Μετανάστευση & υπογραφή**: δείτε το [docs/MIGRATION_AND_RELEASE.md](docs/MIGRATION_AND_RELEASE.md) για Room migrations, μεταφορά από `com.dayone.app`, συγκρούσεις υπογραφής και keystore/GitHub Secrets.
+- **CI ([build-apk.yml](.github/workflows/build-apk.yml))**: σε push/PR στο `main` τρέχει unit tests, compile `androidTest`, blocking `lintDebug`, παράγει `meraproti-debug-apk` και εκτελεί `connectedDebugAndroidTest` σε emulator.
+- **Release ([release.yml](.github/workflows/release.yml))**: σε push tag `v*.*.*` τρέχει tests + blocking `lintDebug` / `lintRelease`, υπογράφει & επαληθεύει το `release` APK (`apksigner verify`) και δημοσιεύει GitHub Release.
+- **Οδηγοί & Release docs**: [CHANGELOG.md](CHANGELOG.md) • [docs/release.md](docs/release.md) (keystore & tags) • [docs/qa-checklist.md](docs/qa-checklist.md) • [docs/MIGRATION_AND_RELEASE.md](docs/MIGRATION_AND_RELEASE.md).
 
 ## Άδεια & Απόδοση (License & Attribution)
 

@@ -1,0 +1,60 @@
+# Release & Keystore Runbook (`gr.meraproti.app`)
+
+Πρακτικός οδηγός φύλαξης keystore, ελέγχου υπογραφής και δημοσίευσης νέας έκδοσης με tag `v*.*.*`.
+
+## 1. Δημιουργία & Ασφαλής Φύλαξη Keystore
+
+- **Μην αποθηκεύετε ποτέ** αρχεία `.jks`, `.keystore` ή κωδικούς μέσα στο αποθετήριο Git.
+- Κρατήστε τουλάχιστον **δύο ανεξάρτητα offline αντίγραφα** του keystore και των κωδικών (π.χ. password manager + κρυπτογραφημένο εξωτερικό μέσο). Αν χαθεί το keystore, δεν επιτρέπεται αναβάθμιση επί τόπου σε υπάρχουσες εγκαταστάσεις.
+
+```bash
+# Δημιουργία νέου release keystore (μόνο μία φορά)
+keytool -genkeypair -v \
+  -keystore meraproti-release.jks \
+  -alias meraproti \
+  -keyalg RSA -keysize 4096 \
+  -validity 10000
+```
+
+```bash
+# Μετατροπή σε base64 (για GitHub Secret RELEASE_KEYSTORE_BASE64)
+base64 -w 0 meraproti-release.jks > meraproti-release.jks.b64
+```
+
+## 2. Μεταβλητές Υπογραφής (Τοπικά vs GitHub Secrets)
+
+| Σκοπός | Τοπικό env / Gradle property (`app/build.gradle.kts`) | GitHub Secret ([`release.yml`](../.github/workflows/release.yml)) |
+| --- | --- | --- |
+| Keystore | `MERAPROTI_KEYSTORE_PATH` | `RELEASE_KEYSTORE_BASE64` |
+| Κωδικός keystore | `MERAPROTI_KEYSTORE_PASSWORD` | `RELEASE_STORE_PASSWORD` |
+| Alias κλειδιού | `MERAPROTI_KEY_ALIAS` | `RELEASE_KEY_ALIAS` |
+| Κωδικός κλειδιού | `MERAPROTI_KEY_PASSWORD` | `RELEASE_KEY_PASSWORD` |
+
+## 3. Έλεγχος Υπογραφής APK
+
+```bash
+# Επιθεώρηση πιστοποιητικού keystore
+keytool -list -v -keystore meraproti-release.jks -alias meraproti
+
+# Επαλήθευση υπογραφής release APK
+apksigner verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
+```
+
+## 4. Διαδικασία Release (`v*.*.*`)
+
+1. Ενημερώστε `versionCode` (αύξηση κατά `+1`) και `versionName` (`X.Y.Z`) στο [`app/build.gradle.kts`](../app/build.gradle.kts).
+2. Ενημερώστε το [`CHANGELOG.md`](../CHANGELOG.md) (μεταφορά αλλαγών από `[Unreleased]` σε `[X.Y.Z] — YYYY-MM-DD`).
+3. Εκτελέστε τοπικά:
+   ```bash
+   ./gradlew testDebugUnitTest lintDebug lintRelease compileDebugAndroidTestKotlin assembleDebug assembleRelease
+   ```
+4. Ολοκληρώστε τους ελέγχους στο [`docs/qa-checklist.md`](qa-checklist.md) (ειδικά backup/restore, share σε Viber/Messenger και accessibility).
+5. Κάντε commit στον κλάδο `main`, περιμένετε πράσινο CI ([`build-apk.yml`](../.github/workflows/build-apk.yml), συμπεριλαμβανομένου του `connected-tests` job).
+6. Δημιουργήστε και στείλτε annotated tag:
+   ```bash
+   git tag -a v1.0.0 -m "Μέρα Πρώτη v1.0.0"
+   git push origin v1.0.0
+   ```
+7. Επιβεβαιώστε ότι το workflow [`release.yml`](../.github/workflows/release.yml) ολοκληρώθηκε πράσινο, κατεβάστε το `app-release.apk` από το GitHub Release και επαληθεύστε την υπογραφή/εγκατάσταση σε δοκιμαστική συσκευή.
+
+> Για μετανάστευση από `com.dayone.app` ή επίλυση συγκρούσεων υπογραφής (`debug` vs `release`), δείτε [`docs/MIGRATION_AND_RELEASE.md`](MIGRATION_AND_RELEASE.md).

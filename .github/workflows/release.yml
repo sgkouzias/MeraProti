@@ -50,8 +50,17 @@ jobs:
           done
           exit "$missing"
 
-      - name: Run unit tests and Android Lint
-        run: ./gradlew testDebugUnitTest lintDebug --stacktrace
+      - name: Run unit tests and blocking Android Lint (debug + release)
+        run: ./gradlew testDebugUnitTest lintDebug lintRelease --stacktrace
+
+      - name: Upload Lint reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: meraproti-release-lint-reports
+          path: app/build/reports/lint-results-*.html
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Decode release keystore
         env:

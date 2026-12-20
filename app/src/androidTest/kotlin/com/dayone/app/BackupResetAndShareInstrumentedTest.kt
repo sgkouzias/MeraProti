@@ -1,0 +1,334 @@
+package com.dayone.app
+
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.net.Uri
+import androidx.core.content.FileProvider
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.dayone.app.data.backup.DataStoreBackupSettingsStore
+import com.dayone.app.data.local.AndroidBabyPhotoStore
+import com.dayone.app.data.local.DayOneDatabase
+import com.dayone.app.data.local.GoogleSheetsFileManager
+import com.dayone.app.data.repository.DayOneRepositoryImpl
+import com.dayone.app.domain.backup.BackupAppSettingsSnapshot
+import com.dayone.app.domain.backup.BackupMetadataPayload
+import com.dayone.app.domain.backup.BackupProfileSnapshot
+import com.dayone.app.domain.backup.BackupReminderPolicy
+import com.dayone.app.domain.backup.BackupZipCodec
+import com.dayone.app.domain.backup.BackupZipParseResult
+import com.dayone.app.domain.backup.ParsedBackupZip
+import com.dayone.app.domain.formatter.DayShareSummaryInput
+import com.dayone.app.domain.formatter.PeriodShareSummaryInput
+import com.dayone.app.domain.formatter.SelectedDatesShareSummaryInput
+import com.dayone.app.domain.formatter.SummaryShareFormatter
+import com.dayone.app.domain.model.BabyGender
+import com.dayone.app.domain.model.BabyProfile
+import com.dayone.app.domain.model.DayRecord
+import com.dayone.app.domain.model.FeedingSlot
+import com.dayone.app.domain.model.FeedingType
+import com.dayone.app.domain.model.SelectedDatesSummary
+import com.dayone.app.domain.model.SummaryNoteEntry
+import com.dayone.app.domain.model.WeightDisplay
+import com.dayone.app.domain.sheets.GoogleSheetsCodec
+import com.dayone.app.domain.sheets.ImportStrategy
+import com.dayone.app.domain.sheets.SheetsParseResult
+import com.dayone.app.domain.usecase.BackupZipUseCase
+import com.dayone.app.domain.usecase.ResetAllDataUseCase
+import com.dayone.app.ui.share.DaySummaryShareManager
+import com.dayone.app.ui.share.SummarySharePayload
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.time.LocalDate
+import java.time.YearMonth
+import java.util.UUID
+
+/**
+ * Instrumented verification covering real Android Room + DataStore + `AndroidBabyPhotoStore`
+ * full `.zip` backup/restore (including photo preservation and corrupt photo rejection), full
+ * data reset, and offline PNG summary rendering + `FileProvider` share intents across Day, Month,
+ * and Selected Dates.
+ */
+@RunWith(AndroidJUnit4::class)
+class BackupResetAndShareInstrumentedTest {
+
+    private lateinit var database: DayOneDatabase
+    private lateinit var repository: DayOneRepositoryImpl
+    private lateinit var photoStore: AndroidBabyPhotoStore
+    private lateinit var fileManager: GoogleSheetsFileManager
+    private lateinit var settingsStore: DataStoreBackupSettingsStore
+    private lateinit var tempDataStoreDir: File
+    private val sheetsCodec = GoogleSheetsCodec()
+    private val zipCodec = BackupZipCodec()
+
+    private val context
+        get() = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @Before
+    fun setUp() {
+        database = Room.inMemoryDatabaseBuilder(context, DayOneDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        repository = DayOneRepositoryImpl(database.dayOneDao())
+        photoStore = AndroidBabyPhotoStore(context)
+        fileManager = GoogleSheetsFileManager(context)
+        tempDataStoreDir = File(context.cacheDir, "ds_test_${UUID.randomUUID()}").apply { mkdirs() }
+        val dataStore = PreferenceDataStoreFactory.create(
+            corruptionHandler = DataStoreBackupSettingsStore.createCorruptionHandler(),
+            produceFile = { File(tempDataStoreDir, "backup_settings.preferences_pb") },
+        )
+        settingsStore = DataStoreBackupSettingsStore(dataStore)
+    }
+
+    @After
+    fun tearDown() {
+        database.close()
+        tempDataStoreDir.deleteRecursively()
+        val shareDir = File(context.cacheDir, DaySummaryShareManager.SHARE_CACHE_SUBDIR)
+        DaySummaryShareManager.cleanOldSharePngs(shareDir)
+    }
+
+    private fun createValidJpegBytes(): ByteArray {
+        val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.rgb(246, 192, 77))
+        return try {
+            ByteArrayOutputStream().use { out ->
+                check(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out))
+                out.toByteArray()
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private fun sampleDay(date: LocalDate): DayRecord = DayRecord(
+        date = date,
+        urineCount = 5,
+        stoolCount = 2,
+        weightGrams = 3450f,
+        isActualWeightMeasurement = true,
+        feedingSlots = listOf(
+            FeedingSlot(
+                id = 0L,
+                dayDate = date,
+                timeMinutesOfDay = 9 * 60 + 15,
+                feedingType = FeedingType.MIXED,
+                amountMl = 45,
+                note = "Πρωινό",
+            ),
+        ),
+    )
+
+    @Test
+    fun fullZipBackupRestore_preservesPhotoWhenHasPhotoFalse_andRejectsCorruptPhoto() = runTest {
+        val date = LocalDate.of(2026, 12, 16)
+        val photoBytes = createValidJpegBytes()
+        val savedPhotoPath = photoStore.importPhotoBytes(photoBytes).getOrThrow()
+
+        repository.saveBabyProfile(
+            BabyProfile(
+                name = "Σοφία",
+                gender = BabyGender.GIRL,
+                birthDate = LocalDate.of(2026, 12, 1),
+                isOnboardingCompleted = true,
+                photoPath = savedPhotoPath,
+            ),
+        )
+        repository.importDayRecords(listOf(sampleDay(date)), ImportStrategy.REPLACE_ALL)
+        settingsStore.setReminderEnabled(true)
+        settingsStore.setReminderIntervalDays(14)
+
+        val useCase = BackupZipUseCase(repository, sheetsCodec, photoStore, settingsStore, zipCodec)
+        val zipBytes = useCase.createBackupZip()
+        val parsed = (useCase.parseBackupZip(zipBytes) as BackupZipParseResult.Success).data
+
+        // Wipe and restore full backup including photo
+        repository.clearAllData()
+        photoStore.deleteAllPhotos()
+        settingsStore.onAllDataReset()
+
+        val photoChanged = useCase.restoreFromBackupZip(parsed, ImportStrategy.REPLACE_ALL, restoreProfileAndSettings = true)
+        assertTrue(photoChanged)
+        val restoredProfile = repository.getBabyProfile()
+        assertNotNull(restoredProfile)
+        assertEquals("Σοφία", restoredProfile?.name)
+        val restoredPhotoPath = restoredProfile?.photoPath
+        assertNotNull(restoredPhotoPath)
+        assertTrue(File(restoredPhotoPath!!).exists())
+        assertTrue(settingsStore.getSettings().reminderEnabled)
+        assertEquals(14, settingsStore.getSettings().reminderIntervalDays)
+        assertEquals(1, repository.getAllDayRecords().size)
+
+        // Restore archive with hasPhoto=false -> existing local photo must stay intact
+        val noPhotoZip = zipCodec.encode(
+            historyXlsxBytes = sheetsCodec.exportToXlsx(listOf(sampleDay(date))),
+            metadata = BackupMetadataPayload(
+                exportedAtEpochMs = 1_000L,
+                profile = BackupProfileSnapshot(name = "Σοφία 2", gender = BabyGender.GIRL, hasPhoto = false),
+                settings = BackupAppSettingsSnapshot(reminderEnabled = true, reminderIntervalDays = 30),
+            ),
+            babyPhotoBytes = null,
+        )
+        val noPhotoParsed = (useCase.parseBackupZip(noPhotoZip) as BackupZipParseResult.Success).data
+        assertFalse(useCase.restoreFromBackupZip(noPhotoParsed, ImportStrategy.REPLACE_ALL, restoreProfileAndSettings = true))
+        assertEquals("Σοφία 2", repository.getBabyProfile()?.name)
+        assertEquals(restoredPhotoPath, repository.getBabyProfile()?.photoPath)
+        assertTrue(File(restoredPhotoPath).exists())
+
+        // Attempt restore with undecodable baby_photo.jpg -> must fail without losing existing data/photo
+        val corruptParsed = ParsedBackupZip(
+            sheetsImport = (sheetsCodec.parse(sheetsCodec.exportToXlsx(listOf(sampleDay(date.plusDays(1))))) as SheetsParseResult.Success).data,
+            metadata = BackupMetadataPayload(
+                exportedAtEpochMs = 2_000L,
+                profile = BackupProfileSnapshot(name = "Κατεστραμμένο", hasPhoto = true),
+                settings = BackupAppSettingsSnapshot(reminderEnabled = false, reminderIntervalDays = 7),
+            ),
+            babyPhotoBytes = byteArrayOf(0x00, 0x01, 0x02, 0x03),
+        )
+        val failed = runCatching {
+            useCase.restoreFromBackupZip(corruptParsed, ImportStrategy.REPLACE_ALL, restoreProfileAndSettings = true)
+        }
+        assertTrue(failed.isFailure)
+        assertEquals("Σοφία 2", repository.getBabyProfile()?.name)
+        assertEquals(restoredPhotoPath, repository.getBabyProfile()?.photoPath)
+        assertTrue(File(restoredPhotoPath).exists())
+        assertEquals(listOf(date), repository.getAllDayRecords().map { it.date })
+        assertEquals(30, settingsStore.getSettings().reminderIntervalDays)
+    }
+
+    @Test
+    fun resetAllData_clearsDatabasePhotosExportsSharePngsAndReminderState() = runTest {
+        val date = LocalDate.of(2026, 12, 16)
+        val savedPhotoPath = photoStore.importPhotoBytes(createValidJpegBytes()).getOrThrow()
+        repository.saveBabyProfile(BabyProfile(name = "Μαρία", photoPath = savedPhotoPath, isOnboardingCompleted = true))
+        repository.importDayRecords(listOf(sampleDay(date)), ImportStrategy.REPLACE_ALL)
+        settingsStore.setReminderEnabled(true)
+        settingsStore.setAutoBackupFolder("content://tree/test", "Backups")
+
+        val shareDir = File(context.cacheDir, DaySummaryShareManager.SHARE_CACHE_SUBDIR).apply { mkdirs() }
+        val tempPng = File(shareDir, "summary_day_2026-12-16.png").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+
+        ResetAllDataUseCase(repository, photoStore, fileManager)()
+        settingsStore.onAllDataReset()
+
+        assertTrue(repository.getAllDayRecords().isEmpty())
+        assertNull(repository.getBabyProfile())
+        assertFalse(File(savedPhotoPath).exists())
+        assertFalse(tempPng.exists())
+        val settingsAfterReset = settingsStore.getSettings()
+        assertFalse(settingsAfterReset.reminderEnabled)
+        assertFalse(settingsAfterReset.autoBackupEnabled)
+        assertNull(settingsAfterReset.autoBackupTreeUri)
+        assertFalse(BackupReminderPolicy.isReminderDue(settingsAfterReset, System.currentTimeMillis() + 100_000_000L))
+    }
+
+    @Test
+    fun shareIntents_andOfflinePngCards_workForDayMonthAndSelectedWithFileProvider() = runTest {
+        val d10 = LocalDate.of(2026, 12, 10)
+        val d16 = LocalDate.of(2026, 12, 16)
+        val dayInput = DayShareSummaryInput(
+            babyName = "Μαρία",
+            babyGender = BabyGender.GIRL,
+            date = d16,
+            feedingCount = 7,
+            hasBreastMilk = true,
+            totalSupplementMl = 210,
+            urineCount = 5,
+            stoolCount = 2,
+            weightDisplay = WeightDisplay(3450f, isActual = true, measuredOnDate = d16),
+            weightDelta = null,
+            notes = listOf(SummaryNoteEntry(d16, 9 * 60, "Ήρεμο πρωί")),
+        )
+
+        val compactText = SummaryShareFormatter.formatDaySummaryCompactChat(dayInput)
+        val textChooser = DaySummaryShareManager.buildCompactTextShareIntent(compactText)
+        assertEquals(Intent.ACTION_CHOOSER, textChooser.action)
+        @Suppress("DEPRECATION")
+        val innerText = textChooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+        assertNotNull(innerText)
+        assertEquals(Intent.ACTION_SEND, innerText!!.action)
+        assertEquals("text/plain", innerText.type)
+        assertFalse(innerText.hasExtra(Intent.EXTRA_SUBJECT))
+        assertEquals(compactText, innerText.getStringExtra(Intent.EXTRA_TEXT))
+        assertFalse(compactText.contains("────"))
+
+        val payloads = listOf(
+            "summary_day_2026-12-16.png" to SummarySharePayload.Day(dayInput),
+            "summary_month_2026-12.png" to SummarySharePayload.Month(
+                input = PeriodShareSummaryInput(
+                    babyName = "Μαρία",
+                    babyGender = BabyGender.GIRL,
+                    periodLabel = "Δεκέμβριος 2026",
+                    loggedDaysCount = 6,
+                    totalFeedings = 40,
+                    totalSupplementMl = 800,
+                    totalUrineCount = 30,
+                    totalStoolCount = 12,
+                    latestWeight = WeightDisplay(3450f, isActual = true, measuredOnDate = d16),
+                    latestWeightDelta = null,
+                ),
+                yearMonth = YearMonth.of(2026, 12),
+            ),
+            "summary_selected_2026-12-10_to_2026-12-16.png" to SummarySharePayload.SelectedDates(
+                SelectedDatesShareSummaryInput(
+                    babyName = "Μαρία",
+                    babyGender = BabyGender.GIRL,
+                    summary = SelectedDatesSummary(
+                        selectedDates = listOf(d10, d16),
+                        loggedDaysCount = 2,
+                        totalFeedings = 14,
+                        totalSupplementMl = 300,
+                        totalUrineCount = 10,
+                        totalStoolCount = 4,
+                        latestWeight = WeightDisplay(3450f, isActual = true, measuredOnDate = d16),
+                        latestWeightDelta = null,
+                    ),
+                ),
+            ),
+        )
+
+        val shareDir = File(context.cacheDir, DaySummaryShareManager.SHARE_CACHE_SUBDIR)
+        payloads.forEach { (expectedName, payload) ->
+            val outFile = DaySummaryShareManager.renderAndWriteSummaryPng(context, payload).getOrThrow()
+            assertEquals(expectedName, outFile.name)
+            assertTrue(outFile.exists() && outFile.length() > 0L)
+            // Previous temp PNGs must be cleaned before writing the new one.
+            val pngsInShareDir = shareDir.listFiles()?.filter { it.name.endsWith(".png", ignoreCase = true) }.orEmpty()
+            assertEquals(listOf(expectedName), pngsInShareDir.map { it.name })
+
+            val decoded = BitmapFactory.decodeFile(outFile.absolutePath)
+            assertNotNull("Expected valid PNG for $expectedName", decoded)
+            assertEquals(1080, decoded!!.width)
+            assertTrue(decoded.height >= 640)
+            decoded.recycle()
+
+            val imgChooser = DaySummaryShareManager.buildImageShareIntent(context, outFile)
+            @Suppress("DEPRECATION")
+            val innerImg = imgChooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+            assertNotNull(innerImg)
+            assertEquals(Intent.ACTION_SEND, innerImg!!.action)
+            assertEquals("image/png", innerImg.type)
+            assertTrue((innerImg.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0)
+            @Suppress("DEPRECATION")
+            val streamUri = innerImg.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+            assertNotNull(streamUri)
+            val expectedUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
+            assertEquals(expectedUri, streamUri)
+            assertEquals(DaySummaryShareManager.SHARE_CLIP_LABEL, innerImg.clipData?.description?.label)
+        }
+    }
+}

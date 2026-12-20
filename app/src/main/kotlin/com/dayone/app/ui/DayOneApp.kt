@@ -369,7 +369,7 @@ private fun DayOneNavHost(
                                 computeWeightDelta = container.computeWeightDeltaUseCase,
                             ),
                         )
-                        remember(route.sessionId) {
+                        LaunchedEffect(route.sessionId, route.date) {
                             vm.openSession(route.sessionId, route.date)
                         }
                         val uiState by vm.uiState.collectAsStateWithLifecycle()
