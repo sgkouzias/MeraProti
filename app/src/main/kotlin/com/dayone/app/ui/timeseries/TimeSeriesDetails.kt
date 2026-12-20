@@ -283,7 +283,7 @@ internal fun formatPointValue(metric: TimeSeriesMetric, value: Float?): String {
     }
 }
 
-private fun formatStatValue(metric: TimeSeriesMetric, value: Float?): String {
+internal fun formatStatValue(metric: TimeSeriesMetric, value: Float?): String {
     if (value == null) return "—"
     return when (metric) {
         TimeSeriesMetric.WEIGHT -> GreekFormatters.formatWeightGramsCompact(value)

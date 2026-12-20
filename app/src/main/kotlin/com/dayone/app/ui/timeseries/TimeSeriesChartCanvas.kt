@@ -289,7 +289,7 @@ fun TimeSeriesChartCanvas(
     }
 }
 
-private fun indexToX(
+internal fun indexToX(
     index: Int,
     totalCount: Int,
     leftPad: Float,
@@ -379,7 +379,7 @@ private fun mapXToIndex(
     return (fraction * (totalCount - 1)).roundToInt().coerceIn(0, totalCount - 1)
 }
 
-private fun computeYBounds(
+internal fun computeYBounds(
     metric: TimeSeriesMetric,
     values: List<Float>,
 ): Pair<Float, Float> {
@@ -412,7 +412,7 @@ private fun computeYBounds(
     }
 }
 
-private fun formatYAxisTick(metric: TimeSeriesMetric, value: Float): String = when (metric) {
+internal fun formatYAxisTick(metric: TimeSeriesMetric, value: Float): String = when (metric) {
     TimeSeriesMetric.WEIGHT -> "${value.roundToInt()}g"
     TimeSeriesMetric.SUPPLEMENT_ML -> "${value.roundToInt()}"
     TimeSeriesMetric.SUPPLEMENT_PER_FEEDING -> "${value.roundToInt()}"

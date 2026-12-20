@@ -1,5 +1,6 @@
 package com.dayone.app.ui.timeseries
 
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -28,20 +29,31 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -53,12 +65,16 @@ import com.dayone.app.domain.model.TimeSeriesMetric
 import com.dayone.app.domain.model.TimeSeriesRange
 import com.dayone.app.ui.components.AutoSizeSingleLineText
 import com.dayone.app.ui.components.DayOneSectionCard
+import com.dayone.app.ui.share.ChartShareInput
+import com.dayone.app.ui.share.DaySummaryShareManager
 import com.dayone.app.ui.theme.DayOneMotion
 import com.dayone.app.ui.theme.dayOneAnimateContentSize
 import com.dayone.app.ui.theme.dayOneColors
+import com.dayone.app.ui.theme.performConfirm
 import com.dayone.app.ui.theme.performSegmentSwitch
 import com.dayone.app.ui.theme.tabularNumbers
 import com.dayone.app.ui.util.GreekFormatters
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 /**
@@ -76,9 +92,16 @@ fun TimeSeriesScreen(
     onSelectPointIndex: (Int) -> Unit,
     onOpenDayEntry: (LocalDate) -> Unit,
 ) {
+    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val coroutineScope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    var isSharingChart by remember { mutableStateOf(false) }
+    var lastShareTapMs by remember { mutableLongStateOf(0L) }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -110,6 +133,66 @@ fun TimeSeriesScreen(
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,
                         )
+                    }
+                },
+                actions = {
+                    IconButton(
+                        enabled = !isSharingChart,
+                        onClick = {
+                            val now = SystemClock.elapsedRealtime()
+                            if (now - lastShareTapMs < 600L || isSharingChart) return@IconButton
+                            lastShareTapMs = now
+                            haptic.performConfirm()
+                            isSharingChart = true
+                            val shareInput = ChartShareInput(
+                                metric = uiState.selectedMetric,
+                                range = uiState.selectedRange,
+                                referenceMonth = uiState.referenceMonth,
+                                startDate = uiState.startDate,
+                                endDate = uiState.endDate,
+                                points = uiState.points,
+                                summaryStats = uiState.summaryStats,
+                            )
+                            coroutineScope.launch {
+                                try {
+                                    val renderResult = DaySummaryShareManager.renderAndWriteChartPng(
+                                        context = context,
+                                        input = shareInput,
+                                    )
+                                    renderResult
+                                        .onSuccess { file ->
+                                            val launched = runCatching {
+                                                val intent = DaySummaryShareManager.buildImageShareIntent(
+                                                    context = context,
+                                                    imageFile = file,
+                                                    chooserTitle = "Κοινοποίηση γραφήματος",
+                                                )
+                                                context.startActivity(intent)
+                                            }
+                                            if (launched.isFailure) {
+                                                snackbarHostState.showSnackbar("Δεν βρέθηκε εφαρμογή για κοινοποίηση.")
+                                            }
+                                        }
+                                        .onFailure {
+                                            snackbarHostState.showSnackbar("Δεν ήταν δυνατή η δημιουργία της εικόνας γραφήματος.")
+                                        }
+                                } finally {
+                                    isSharingChart = false
+                                }
+                            }
+                        },
+                    ) {
+                        if (isSharingChart) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Share,
+                                contentDescription = "Κοινοποίηση γραφήματος",
+                            )
+                        }
                     }
                 },
             )

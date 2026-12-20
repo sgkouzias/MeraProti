@@ -25,6 +25,8 @@ Offline-first εφαρμογή Android στα Ελληνικά για την κ�
 | **Κείμενο (Compact)** | Φιλικό για στενά chat bubbles (Viber / Messenger) | Χωρίς γραμμές `────`, χωρίς περιττό `EXTRA_SUBJECT`, απόκρυψη ελλιπών πεδίων |
 | **Εικόνα (PNG)** | Καθαρή, 100% offline κάρτα (`1080 px`) με διακριτικό λογότυπο στην αρχή | Μέσω `FileProvider` (`gr.meraproti.app.fileprovider`, [file_paths.xml](app/src/main/res/xml/file_paths.xml)) από `cacheDir/share/` (`summary_day_*.png`, `summary_month_*.png`, `summary_selected_*.png`) με καθαρισμό παλιών `*.png` |
 
+Η οθόνη **Γράφημα** υποστηρίζει επίσης κοινοποίηση του επιλεγμένου γραφήματος ως κάρτα **PNG** υψηλής αντίθεσης (σταθερή φωτεινή παλέτα, ανεξάρτητη από το νυχτερινό θέμα) στο `cacheDir/share/chart_<type>_YYYY-MM-DD.png` μέσω του ίδιου `FileProvider` pipeline.
+
 ## Backup, Επαναφορά & Ιδιωτικότητα
 
 | Μορφή | Τι περιλαμβάνει | Χρήση |

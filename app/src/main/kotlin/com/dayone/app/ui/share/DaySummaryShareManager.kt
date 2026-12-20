@@ -8,6 +8,7 @@ import androidx.core.content.FileProvider
 import com.dayone.app.domain.formatter.DayShareSummaryInput
 import com.dayone.app.domain.formatter.PeriodShareSummaryInput
 import com.dayone.app.domain.formatter.SelectedDatesShareSummaryInput
+import com.dayone.app.domain.model.TimeSeriesMetric
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -58,6 +59,20 @@ object DaySummaryShareManager {
     fun shareFileNameForDate(date: LocalDate): String =
         "summary_day_${date.format(DateTimeFormatter.ISO_LOCAL_DATE)}.png"
 
+    /** Returns the lowercase filename slug for a chart metric. */
+    fun chartMetricFileSlug(metric: TimeSeriesMetric): String = when (metric) {
+        TimeSeriesMetric.FEEDINGS -> "feedings"
+        TimeSeriesMetric.WEIGHT -> "weight"
+        TimeSeriesMetric.SUPPLEMENT_ML -> "supplement_ml"
+        TimeSeriesMetric.SUPPLEMENT_PER_FEEDING -> "supplement_per_feeding"
+        TimeSeriesMetric.URINE_COUNT -> "urine"
+        TimeSeriesMetric.STOOL_COUNT -> "stool"
+    }
+
+    /** Returns the deterministic cache filename for a chart PNG card (`chart_<type>_YYYY-MM-DD.png`). */
+    fun shareChartFileName(metric: TimeSeriesMetric, date: LocalDate): String =
+        "chart_${chartMetricFileSlug(metric)}_${date.format(DateTimeFormatter.ISO_LOCAL_DATE)}.png"
+
     /**
      * Deletes existing `*.png` files directly inside [shareDir] (verified via canonical path).
      * Non-PNG files and subdirectories are left untouched.
@@ -88,17 +103,42 @@ object DaySummaryShareManager {
     suspend fun renderAndWriteSummaryPng(
         context: Context,
         payload: SummarySharePayload,
+    ): Result<File> = writeSharePngBitmap(
+        context = context,
+        fileName = shareFileNameFor(payload),
+    ) { appContext ->
+        DaySummaryCardRenderer.renderSummaryCardBitmap(appContext, payload)
+    }
+
+    /**
+     * Cleans previous temporary PNGs from `cacheDir/share/`, renders a high-contrast offline chart
+     * card for [input] off the UI thread, and writes it to `chart_<type>_YYYY-MM-DD.png`.
+     */
+    suspend fun renderAndWriteChartPng(
+        context: Context,
+        input: ChartShareInput,
+    ): Result<File> = writeSharePngBitmap(
+        context = context,
+        fileName = shareChartFileName(input.metric, input.endDate),
+    ) { appContext ->
+        ChartShareCardRenderer.renderChartCardBitmap(appContext, input)
+    }
+
+    private suspend fun writeSharePngBitmap(
+        context: Context,
+        fileName: String,
+        renderBitmap: (Context) -> Bitmap,
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
             val appContext = context.applicationContext
             val shareDir = File(appContext.cacheDir, SHARE_CACHE_SUBDIR).apply { mkdirs() }
             cleanOldSharePngs(shareDir)
-            val outFile = File(shareDir, shareFileNameFor(payload))
-            val bitmap = DaySummaryCardRenderer.renderSummaryCardBitmap(appContext, payload)
+            val outFile = File(shareDir, fileName)
+            val bitmap = renderBitmap(appContext)
             try {
                 FileOutputStream(outFile).use { output ->
                     check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
-                        "Failed to compress summary card PNG"
+                        "Failed to compress share card PNG"
                     }
                     output.flush()
                 }
@@ -130,10 +170,14 @@ object DaySummaryShareManager {
     }
 
     /**
-     * Builds a `FileProvider`-backed `ACTION_SEND` chooser for a generated PNG summary card with
+     * Builds a `FileProvider`-backed `ACTION_SEND` chooser for a generated PNG share card with
      * `FLAG_GRANT_READ_URI_PERMISSION` and matching `ClipData`.
      */
-    fun buildImageShareIntent(context: Context, imageFile: File): Intent {
+    fun buildImageShareIntent(
+        context: Context,
+        imageFile: File,
+        chooserTitle: String = "Κοινοποίηση σύνοψης",
+    ): Intent {
         val appContext = context.applicationContext
         val uri = FileProvider.getUriForFile(
             appContext,
@@ -146,7 +190,7 @@ object DaySummaryShareManager {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             clipData = ClipData.newUri(appContext.contentResolver, SHARE_CLIP_LABEL, uri)
         }
-        return Intent.createChooser(sendIntent, "Κοινοποίηση σύνοψης").apply {
+        return Intent.createChooser(sendIntent, chooserTitle).apply {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     }

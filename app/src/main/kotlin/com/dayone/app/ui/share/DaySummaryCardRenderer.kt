@@ -720,7 +720,7 @@ object DaySummaryCardRenderer {
         }
     }
 
-    private fun drawSunSymbol(
+    internal fun drawSunSymbol(
         canvas: Canvas,
         centerX: Float,
         centerY: Float,

@@ -10,15 +10,21 @@ import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
 import com.dayone.app.domain.model.SelectedDatesSummary
 import com.dayone.app.domain.model.SummaryNoteEntry
+import com.dayone.app.domain.model.TimeSeriesMetric
+import com.dayone.app.domain.model.TimeSeriesPoint
+import com.dayone.app.domain.model.TimeSeriesRange
 import com.dayone.app.domain.model.WeightDeltaSummary
 import com.dayone.app.domain.model.WeightDisplay
 import com.dayone.app.ui.calendar.CalendarUiState
 import com.dayone.app.ui.dayentry.DayEntryUiState
+import com.dayone.app.ui.share.ChartShareCardRenderer
+import com.dayone.app.ui.share.ChartShareInput
 import com.dayone.app.ui.share.DaySummaryCardRenderer
 import com.dayone.app.ui.share.DaySummaryShareManager
 import com.dayone.app.ui.share.LogoBounds
 import com.dayone.app.ui.share.SummaryCardLogoLoader
 import com.dayone.app.ui.share.SummarySharePayload
+import com.dayone.app.ui.timeseries.MetricSummaryStats
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -713,5 +719,145 @@ class DaySummaryShareTest {
         assertEquals("χωρίς καταγραφή", selectedModel.feedingsSubtitle)
         assertEquals("χωρίς συμπλήρωμα", selectedModel.supplementSubtitle)
         assertEquals("Από 01/12/2026", selectedModel.weightStatusBadge)
+    }
+
+    @Test
+    fun `shareChartFileName maps every TimeSeriesMetric to deterministic chart PNG name`() {
+        val date = LocalDate.of(2026, 12, 16)
+        assertEquals(
+            "chart_feedings_2026-12-16.png",
+            DaySummaryShareManager.shareChartFileName(TimeSeriesMetric.FEEDINGS, date),
+        )
+        assertEquals(
+            "chart_weight_2026-12-16.png",
+            DaySummaryShareManager.shareChartFileName(TimeSeriesMetric.WEIGHT, date),
+        )
+        assertEquals(
+            "chart_supplement_ml_2026-12-16.png",
+            DaySummaryShareManager.shareChartFileName(TimeSeriesMetric.SUPPLEMENT_ML, date),
+        )
+        assertEquals(
+            "chart_supplement_per_feeding_2026-12-16.png",
+            DaySummaryShareManager.shareChartFileName(TimeSeriesMetric.SUPPLEMENT_PER_FEEDING, date),
+        )
+        assertEquals(
+            "chart_urine_2026-12-16.png",
+            DaySummaryShareManager.shareChartFileName(TimeSeriesMetric.URINE_COUNT, date),
+        )
+        assertEquals(
+            "chart_stool_2026-12-16.png",
+            DaySummaryShareManager.shareChartFileName(TimeSeriesMetric.STOOL_COUNT, date),
+        )
+    }
+
+    @Test
+    fun `buildChartShareCardModel handles weight data and empty weight state`() {
+        val start = LocalDate.of(2026, 12, 3)
+        val end = LocalDate.of(2026, 12, 16)
+        val populated = ChartShareCardRenderer.buildChartShareCardModel(
+            ChartShareInput(
+                metric = TimeSeriesMetric.WEIGHT,
+                range = TimeSeriesRange.DAYS_14,
+                referenceMonth = YearMonth.of(2026, 12),
+                startDate = start,
+                endDate = end,
+                points = listOf(
+                    TimeSeriesPoint(date = start, value = 3200f, hasRecord = true),
+                    TimeSeriesPoint(date = LocalDate.of(2026, 12, 10), value = null, hasRecord = false),
+                    TimeSeriesPoint(date = end, value = 3450f, hasRecord = true),
+                ),
+                summaryStats = MetricSummaryStats(
+                    minValue = 3200f,
+                    maxValue = 3450f,
+                    averageValue = 3325f,
+                    actualMeasurementsCount = 2,
+                ),
+            ),
+        )
+        assertEquals("Μέρα Πρώτη", populated.brandTitle)
+        assertEquals("14 ημ.", populated.rangeBadgeLabel)
+        assertEquals("Βάρος νεογνού (g)", populated.title)
+        assertEquals("03/12 – 16/12/2026", populated.dateRangeLabel)
+        assertEquals("Περιλαμβάνονται μόνο πραγματικές ζυγίσεις (χωρίς μεταφορά βάρους)", populated.subtitleNote)
+        assertTrue(populated.hasPlotData)
+        assertNull(populated.emptyStateMessage)
+        assertEquals("3.200 g", populated.minLabel)
+        assertEquals("3.325 g", populated.averageLabel)
+        assertEquals("3.450 g", populated.maxLabel)
+
+        val empty = ChartShareCardRenderer.buildChartShareCardModel(
+            ChartShareInput(
+                metric = TimeSeriesMetric.WEIGHT,
+                range = TimeSeriesRange.DAYS_7,
+                referenceMonth = YearMonth.of(2026, 12),
+                startDate = LocalDate.of(2026, 12, 10),
+                endDate = end,
+                points = listOf(TimeSeriesPoint(date = end, value = null, hasRecord = false)),
+                summaryStats = MetricSummaryStats(actualMeasurementsCount = 0),
+            ),
+        )
+        assertFalse(empty.hasPlotData)
+        assertEquals("Δεν υπάρχουν καταγεγραμμένες ζυγίσεις για αυτό το διάστημα.", empty.emptyStateMessage)
+        assertEquals("—", empty.minLabel)
+        assertEquals("—", empty.averageLabel)
+        assertEquals("—", empty.maxLabel)
+    }
+
+    @Test
+    fun `buildChartShareCardModel formats supplement KPI empty state, selected month, and cross-year ranges`() {
+        val kpiEmpty = ChartShareCardRenderer.buildChartShareCardModel(
+            ChartShareInput(
+                metric = TimeSeriesMetric.SUPPLEMENT_PER_FEEDING,
+                range = TimeSeriesRange.SELECTED_MONTH,
+                referenceMonth = YearMonth.of(2026, 12),
+                startDate = LocalDate.of(2026, 12, 1),
+                endDate = LocalDate.of(2026, 12, 31),
+                points = listOf(TimeSeriesPoint(date = LocalDate.of(2026, 12, 1), value = null, hasRecord = true)),
+                summaryStats = MetricSummaryStats(actualMeasurementsCount = 0),
+            ),
+        )
+        assertEquals("Μήνας", kpiEmpty.rangeBadgeLabel)
+        assertEquals("Δεκέμβριος 2026 (01/12 – 31/12/2026)", kpiEmpty.dateRangeLabel)
+        assertEquals("Υπολογίζεται μόνο για ημέρες με συμπλήρωμα > 0 ml", kpiEmpty.subtitleNote)
+        assertFalse(kpiEmpty.hasPlotData)
+        assertEquals(
+            "Δεν υπάρχουν ημέρες με μη μηδενικό συμπλήρωμα ανά θηλασμό σε αυτό το διάστημα.",
+            kpiEmpty.emptyStateMessage,
+        )
+
+        val crossYear = ChartShareCardRenderer.buildChartShareCardModel(
+            ChartShareInput(
+                metric = TimeSeriesMetric.FEEDINGS,
+                range = TimeSeriesRange.DAYS_14,
+                referenceMonth = YearMonth.of(2027, 1),
+                startDate = LocalDate.of(2026, 12, 25),
+                endDate = LocalDate.of(2027, 1, 7),
+                points = listOf(TimeSeriesPoint(date = LocalDate.of(2027, 1, 7), value = 8f, hasRecord = true)),
+                summaryStats = MetricSummaryStats(
+                    minValue = 8f,
+                    maxValue = 8f,
+                    averageValue = 8f,
+                    actualMeasurementsCount = 1,
+                ),
+            ),
+        )
+        assertEquals("25/12/2026 – 07/01/2027", crossYear.dateRangeLabel)
+        assertEquals("Ημερήσια εξέλιξη • 1 ημέρα με καταγραφή", crossYear.subtitleNote)
+        assertTrue(crossYear.hasPlotData)
+    }
+
+    @Test
+    fun `cleanOldSharePngs deletes stale chart PNGs alongside summary PNGs`() {
+        val shareDir = tempFolder.newFolder("share_charts")
+        val staleChart = File(shareDir, "chart_weight_2026-12-01.png").apply { writeText("chart") }
+        val staleSummary = File(shareDir, "summary_day_2026-12-01.png").apply { writeText("summary") }
+        val keepOther = File(shareDir, "notes.txt").apply { writeText("keep") }
+
+        val deleted = DaySummaryShareManager.cleanOldSharePngs(shareDir)
+
+        assertEquals(2, deleted)
+        assertFalse(staleChart.exists())
+        assertFalse(staleSummary.exists())
+        assertTrue(keepOther.exists())
     }
 }
