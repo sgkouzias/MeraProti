@@ -1,0 +1,46 @@
+# Μετανάστευση, Υπογραφή & Release (`gr.meraproti.app`)
+
+Αναλυτικές οδηγίες αναβάθμισης, μετανάστευσης δεδομένων και υπογραφής release εκδόσεων για τη **Μέρα Πρώτη**.
+
+## 1. Αυτόματη τοπική αναβάθμιση (Room Migrations)
+
+Όταν εγκαθίσταται νεότερη έκδοση με το ίδιο `applicationId` (`gr.meraproti.app`) και το **ίδιο κλειδί υπογραφής**, η βάση `dayone.db` αναβαθμίζεται αυτόματα επί τόπου μέσω των Room migrations (`v1 → v5`: `MIGRATION_1_2`, `MIGRATION_2_3`, `MIGRATION_3_4`, `MIGRATION_4_5`), διατηρώντας όλες τις καταγραφές, τα διαστήματα ταΐσματος και το προφίλ νεογνού.
+
+> Το εσωτερικό Kotlin `namespace` παραμένει `com.dayone.app` για συμβατότητα με τα εξαγόμενα Room schemas (`1.json`–`5.json`).
+
+## 2. Χειροκίνητη μετανάστευση (αλλαγή `applicationId`, συσκευής ή keystore)
+
+Επειδή η εφαρμογή δεν έχει cloud sync, η μεταφορά από την παλαιότερη έκδοση `com.dayone.app`, από άλλη συσκευή ή κατά την αλλαγή κλειδιού υπογραφής γίνεται με 4 βήματα:
+
+1. **Export**: Στην παλιά εγκατάσταση ανοίξτε **Εξαγωγή & Ενημέρωση ιστορικού** και εξάγετε **`.zip`** (από τη **Μέρα Πρώτη**, για πλήρες αντίγραφο) ή **`.xlsx` / `.csv`** (από το παλιό `com.dayone.app`, μόνο για το ιστορικό και τα ταΐσματα) εκτός φακέλου εφαρμογής.
+2. **Εγκατάσταση**: Εγκαταστήστε τη **Μέρα Πρώτη** (`gr.meraproti.app`).
+3. **Import με προεπισκόπηση**: Επιλέξτε το `.zip`, `.xlsx` ή `.csv`, ελέγξτε την προεπισκόπηση, διαλέξτε στρατηγική (`Merge/Upsert` ή `Replace All`) και — για `.zip` — αν θα επαναφερθούν προφίλ, ρυθμίσεις και φωτογραφία.
+4. **Έλεγχος**: Επαληθεύστε ημερήσιες καταγραφές, ζυγίσεις, ταΐσματα και προφίλ πριν διαγράψετε την παλιά εγκατάσταση.
+
+## 3. Σύγκρουση υπογραφής (`debug` vs `release` / διαφορετικό keystore)
+
+Το Android δεν επιτρέπει αναβάθμιση επί τόπου όταν το `applicationId` είναι ίδιο (`gr.meraproti.app`) αλλά το κλειδί υπογραφής διαφέρει (π.χ. μετάβαση από CI `debug` APK σε υπογεγραμμένο `release` APK):
+
+1. Δημιουργήστε πλήρες **`.zip` backup** (ή εξαγωγή ιστορικού).
+2. Απεγκαταστήστε την υπάρχουσα εφαρμογή.
+3. Εγκαταστήστε το νέο APK.
+4. Εισαγάγετε το backup με προεπισκόπηση και ελέγξτε τα δεδομένα.
+
+## 4. Τοπική υπογραφή Release & GitHub Actions Secrets
+
+Κανένα keystore δεν αποθηκεύεται στο αποθετήριο — κρατήστε το `.jks` / `.keystore` εκτός repo με ασφαλές αντίγραφο.
+
+### Τοπικές μεταβλητές περιβάλλοντος (`app/build.gradle.kts`)
+- `MERAPROTI_KEYSTORE_PATH`: απόλυτη διαδρομή προς το `.jks` / `.keystore`
+- `MERAPROTI_KEYSTORE_PASSWORD`: κωδικός keystore
+- `MERAPROTI_KEY_ALIAS`: alias κλειδιού
+- `MERAPROTI_KEY_PASSWORD`: κωδικός κλειδιού
+
+Αν λείπουν, το `./gradlew assembleRelease` παράγει ανυπόγραφο minified APK για έλεγχο R8/ProGuard.
+
+### GitHub Secrets για [`.github/workflows/release.yml`](../.github/workflows/release.yml)
+Σε push tag `v*.*.*` (ή `workflow_dispatch`), το workflow τρέχει `testDebugUnitTest` + `lintDebug`, υπογράφει το `app-release.apk`, το επαληθεύει με `apksigner verify`, ανεβάζει το artifact `meraproti-release-apk` και δημοσιεύει GitHub Release χρησιμοποιώντας τα εξής secrets:
+- `RELEASE_KEYSTORE_BASE64`
+- `RELEASE_STORE_PASSWORD`
+- `RELEASE_KEY_ALIAS`
+- `RELEASE_KEY_PASSWORD`
