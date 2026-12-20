@@ -577,7 +577,9 @@ internal fun HistoryDataManagementSection(
                         ),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 2,
+                        softWrap = true,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
                         text = "Αντίγραφα, επαναφορά & διαγραφή",
@@ -588,6 +590,7 @@ internal fun HistoryDataManagementSection(
                         maxLines = 2,
                         softWrap = true,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 Icon(

@@ -150,29 +150,43 @@ class ProfileHistoryAndSummaryPreviewUiTest {
             .performScrollTo()
             .assertIsDisplayed()
 
-        val subtitleNode = composeRule.onNodeWithText("Αντίγραφα, επαναφορά & διαγραφή")
+        val cardNode = composeRule.onNodeWithText("Εξαγωγή & Ενημέρωση ιστορικού")
             .performScrollTo()
             .assertIsDisplayed()
+
+        val subtitleNode = composeRule.onNodeWithText(
+            "Αντίγραφα, επαναφορά & διαγραφή",
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
         val subtitleLayouts = mutableListOf<TextLayoutResult>()
         subtitleNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
             .action?.invoke(subtitleLayouts)
         assertTrue("Expected subtitle TextLayoutResult", subtitleLayouts.isNotEmpty())
         val subtitleLayout = subtitleLayouts.first()
+        assertEquals("Αντίγραφα, επαναφορά & διαγραφή", subtitleLayout.layoutInput.text.text)
         assertTrue("Expected subtitle <= 2 lines, got ${subtitleLayout.lineCount}", subtitleLayout.lineCount in 1..2)
-        assertTrue("Expected subtitle without visual overflow", !subtitleLayout.hasVisualOverflow)
+        assertTrue(
+            "Expected subtitle without visual overflow (didOverflowWidth=${subtitleLayout.didOverflowWidth}, didOverflowHeight=${subtitleLayout.didOverflowHeight})",
+            !subtitleLayout.hasVisualOverflow,
+        )
 
-        val titleNode = composeRule.onNodeWithText("Εξαγωγή & Ενημέρωση ιστορικού")
-            .performScrollTo()
-            .assertIsDisplayed()
+        val titleNode = composeRule.onNodeWithText(
+            "Εξαγωγή & Ενημέρωση ιστορικού",
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
         val titleLayouts = mutableListOf<TextLayoutResult>()
         titleNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
             .action?.invoke(titleLayouts)
         assertTrue("Expected title TextLayoutResult", titleLayouts.isNotEmpty())
         val titleLayout = titleLayouts.first()
+        assertEquals("Εξαγωγή & Ενημέρωση ιστορικού", titleLayout.layoutInput.text.text)
         assertTrue("Expected title <= 2 lines, got ${titleLayout.lineCount}", titleLayout.lineCount in 1..2)
-        assertTrue("Expected title without visual overflow", !titleLayout.hasVisualOverflow)
+        assertTrue(
+            "Expected title without visual overflow (didOverflowWidth=${titleLayout.didOverflowWidth}, didOverflowHeight=${titleLayout.didOverflowHeight})",
+            !titleLayout.hasVisualOverflow,
+        )
 
-        titleNode.performClick()
+        cardNode.performClick()
 
         assertEquals(1, clicks.get())
     }
