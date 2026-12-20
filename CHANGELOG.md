@@ -4,22 +4,25 @@
 
 ## [Unreleased]
 
-### Κοινοποίηση, Ιδιωτικότητα & Προεπισκόπηση (Batch B)
-- Προαιρετική εξαίρεση **Ονόματος** και **Σημειώσεων** στον διάλογο κοινοποίησης (ισχύει για προεπισκόπηση, αντιγραφή, compact κείμενο και κάρτες PNG σε Ημέρα, Μήνα και Επιλεγμένες ημέρες).
-- Μοναδικά ονόματα αρχείων PNG (`timestamp` + `nonce`) ώστε γρήγορες διαδοχικές κοινοποιήσεις να μη διαγράφουν αρχεία που δεν έχουν διαβαστεί ακόμη, με ξεχωριστή διατήρηση/εκκαθάριση για `summary_*` και `chart_*` PNGs (και `cleanAllSharePngs` στο reset).
-- Διάλογος **προεπισκόπησης & επιβεβαίωσης** για το chart PNG που εμφανίζει την ίδια ακριβώς εικόνα με το τελικό αρχείο PNG (με δυναμικό left gutter για αποφυγή περικοπής μεγάλων Y-axis labels).
-- Ενιαίο helper για sensitive clipboard marking (`EXTRA_IS_SENSITIVE` / compat extra) και instrumented επαλήθευση πραγματικού `FileProvider` share intent & URI read grant.
+## [1.0.1] - 2026-12-20
 
-### Σκληρότερο Validation & Import Edge Cases
-- Backup `.zip`: αυστηρό allowlist (`history.xlsx`, `profile_settings.json`, `baby_photo.jpg`), απόρριψη unknown/duplicate (case-insensitive) και directory entries, όριο `256 KB` στο `profile_settings.json` και έλεγχος JPEG magic bytes πριν από το decode.
-- `BackupJsonCodec`: όριο βάθους JSON (`32`), απόρριψη διπλότυπων κλειδιών, αυστηρός ακέραιος έλεγχος `backupSchemaVersion` (απόρριψη π.χ. `1.9` / `1.0`), και αυστηρός έλεγχος τύπων/τιμών σε `exportedAtEpochMs`, `profile` και `settings`.
-- `GoogleSheetsXlsxCodec` & `GoogleSheetsCsvCodec`: απόρριψη διπλότυπων/μη ασφαλών `.xlsx` ZIP entries και καθαρό CSV round-trip για σημειώσεις που ξεκινούν με `=`, `+`, `-`, `@` (deneutralize μόνο όταν προηγείται formula trigger).
-- Όρια πεδίων: μείωση ελάχιστου βάρους από `500 g` σε `250 g` για εξαιρετικά πρόωρα νεογνά, όριο ονόματος (`<= 80`, χωρίς control chars), σημείωσης (`<= 500`) και διαστημάτων ανά ημέρα (`<= 48`), με counters/error states στο UI.
-- `AndroidBabyPhotoStore`: έλεγχος μεγέθους (`10 MB`), JPEG magic bytes, ασφαλών ορίων διαστάσεων/pixels και EXIF orientation πριν από την αποθήκευση.
+### Sharing Privacy & Μοναδικά PNG
+- **Προαιρετική ανωνυμοποίηση/εξαίρεση**: chips **«Όνομα»** και **«Σημειώσεις»** στον διάλογο κοινοποίησης (εφαρμόζονται σε προεπισκόπηση, αντιγραφή, compact κείμενο και κάρτες PNG για Ημέρα, Μήνα και Επιλεγμένες ημέρες).
+- **Μοναδικά ονόματα PNG & ξεχωριστός καθαρισμός**: UTC `timestamp` + `nonce` σε `summary_*` και `chart_*` PNGs ώστε γρήγορες διαδοχικές κοινοποιήσεις να μη διαγράφουν unread αρχεία, ξεχωριστή διατήρηση ανά κατηγορία (`60s` unread grace period, έως `5`/κατηγορία, hard cap `20`, `maxAge 24h`) και `cleanAllSharePngs` στο full reset.
+- **Προεπισκόπηση & επιβεβαίωση για chart PNG**: νέο `ChartSharePreviewDialog` που προβάλλει την ίδια ακριβώς εικόνα/bytes με το τελικό PNG (χωρίς όνομα ή σημειώσεις) και δυναμικό left gutter για αποφυγή περικοπής μεγάλων Y-axis labels.
+- **Clipboard & `FileProvider` grants**: ενιαίο helper `buildSensitiveClipData` (`EXTRA_IS_SENSITIVE` σε API 33+ / compat extra σε API < 33), διάδοση `ClipData` + `FLAG_GRANT_READ_URI_PERMISSION` στους share choosers (`DaySummaryShareManager` & `GoogleSheetsFileManager`) και `ClipData.newUri(...)` για spreadsheet exports.
+- **Instrumented tests**: ενημέρωση/προσθήκη tests στο [`BackupResetAndShareInstrumentedTest.kt`](app/src/androidTest/kotlin/com/dayone/app/BackupResetAndShareInstrumentedTest.kt) για πραγματικό read-only `FileProvider` URI grant/revoke (Summary PNG, Chart PNG και CSV) σε εξωτερικό UID, `EXTRA_IS_SENSITIVE` στο `ClipboardManager` και απόρριψη μη-JPEG bytes.
 
-### Docs Alignment & Repo Hygiene
-- Ευθυγράμμιση `README.md`, `CHANGELOG.md` και `docs/` ώστε να αποτυπώνουν με ακρίβεια τη best-effort φύση του SAF rotation, του reset εξωτερικών/clipboard και των αυτοματοποιημένων ελέγχων release.
-- Προσθήκη [`SECURITY.md`](SECURITY.md) (πολιτική αναφοράς ευπαθειών, plaintext-first μοντέλο, actions pinning & CodeQL policy) και [`.github/dependabot.yml`](.github/dependabot.yml) (εβδομαδιαία ενημέρωση Gradle & GitHub Actions).
+### Αυστηρότερο Validation & Import
+- **Backup `.zip`**: αυστηρό allowlist (`history.xlsx`, `profile_settings.json`, `baby_photo.jpg`), απόρριψη unknown, duplicate (και case-insensitive) και directory entries, όριο `256 KB` για `profile_settings.json`, απόρριψη null bytes και έλεγχος JPEG magic bytes (`FF D8 FF`) πριν από το decode.
+- **`BackupJsonCodec` & ασφαλές decode**: όριο βάθους JSON (`32`), όριο μεγέθους `256 KB`, απόρριψη διπλότυπων JSON keys, αυστηρός ακέραιος έλεγχος `backupSchemaVersion` (απόρριψη π.χ. `1.9` / `1.0` / `"1"`), αυστηρός έλεγχος τύπων/τιμών σε `exportedAtEpochMs`, `profile` (`name`, `gender`, `birthDate` `1900–2100`, flags) και `settings`, καθώς και pre-flight validation + ασφαλές decode στο `AndroidBabyPhotoStore` (`10 MB`, `16.384 px`, `64 MP`, MIME check, EXIF orientation).
+- **Όρια πεδίων**: μείωση ελάχιστου βάρους από `500 g` σε `250 g` για εξαιρετικά πρόωρα νεογνά, όριο ονόματος (`<= 80`, χωρίς control chars), σημείωσης (`<= 500`) και διαστημάτων ανά ημέρα (`<= 48`), με μετρητές και inline error states στο UI.
+- **CSV & XLSX**: `deneutralizeFormula` για καθαρό CSV round-trip σημειώσεων που ξεκινούν με `=`, `+`, `-`, `@` (διατηρώντας κανονικές σημειώσεις όπως `'αριστερό`), και απόρριψη διπλότυπων/μη ασφαλών `.xlsx` ZIP entries (όριο `128` entries).
+
+### Docs Alignment, Release & Repo Hygiene
+- Ευθυγράμμιση διατυπώσεων σε [`README.md`](README.md), [`CHANGELOG.md`](CHANGELOG.md) και `docs/` (`MIGRATION_AND_RELEASE.md`, `qa-checklist.md`, `release.md`) για την best-effort φύση του SAF rotation, τα όρια του reset και τους ελέγχους release verification.
+- Προσθήκη [`SECURITY.md`](SECURITY.md) (πολιτική αναφοράς ευπαθειών, plaintext-first μοντέλο, `FileProvider`, actions pinning & προαιρετικό CodeQL) και [`.github/dependabot.yml`](.github/dependabot.yml) (εβδομαδιαία updates για Gradle & GitHub Actions).
+- Ορισμός έκδοσης **`1.0.1`** (`versionCode = 2`) στο [`app/build.gradle.kts`](app/build.gradle.kts).
 
 ## [1.0.0] — 2026-12-20
 
