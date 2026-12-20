@@ -1,6 +1,9 @@
 package com.dayone.app.domain.backup
 
 import com.dayone.app.domain.model.BabyGender
+import com.dayone.app.domain.validation.DayOneValidator
+import com.dayone.app.domain.validation.ValidationError
+import com.dayone.app.domain.validation.ValidationResult
 import java.time.LocalDate
 
 /** Result of decoding `profile_settings.json` from a `.zip` backup archive. */
@@ -10,10 +13,17 @@ sealed interface BackupMetadataDecodeResult {
 }
 
 /**
- * Pure Kotlin RFC 8259 JSON encoder and recursive-descent parser for [BackupMetadataPayload]
- * so JVM unit tests run without Android `org.json` stubs.
+ * Pure Kotlin RFC 8259 JSON encoder and hardened recursive-descent parser for
+ * [BackupMetadataPayload] so JVM unit tests run without Android `org.json` stubs.
  */
 object BackupJsonCodec {
+
+    const val MAX_JSON_DEPTH = 32
+    const val MAX_JSON_LENGTH = 256 * 1024
+    internal const val MIN_SUPPORTED_BIRTH_YEAR = 1900
+    internal const val MAX_SUPPORTED_BIRTH_YEAR = 2100
+
+    private val validator = DayOneValidator()
 
     fun encode(payload: BackupMetadataPayload): String {
         val sb = StringBuilder(256)
@@ -64,6 +74,11 @@ object BackupJsonCodec {
         if (json.isBlank()) {
             return BackupMetadataDecodeResult.Error("Το αρχείο profile_settings.json είναι κενό.")
         }
+        if (json.length > MAX_JSON_LENGTH) {
+            return BackupMetadataDecodeResult.Error(
+                "Το αρχείο profile_settings.json υπερβαίνει το επιτρεπτό όριο μεγέθους.",
+            )
+        }
         val root = try {
             MiniJsonParser(json).parseRootObject()
         } catch (e: IllegalArgumentException) {
@@ -73,17 +88,32 @@ object BackupJsonCodec {
         }
 
         val versionRaw = root["backupSchemaVersion"]
-        val schemaVersion = (versionRaw as? Number)?.toLong()?.toInt()
-            ?: return BackupMetadataDecodeResult.Error(
-                "Λείπει ή δεν είναι έγκυρο το backupSchemaVersion στο profile_settings.json.",
-            )
-        if (schemaVersion != BACKUP_SCHEMA_VERSION) {
+        if (versionRaw !is Long) {
             return BackupMetadataDecodeResult.Error(
-                "Μη υποστηριζόμενη έκδοση backup ($schemaVersion). Υποστηρίζεται η έκδοση $BACKUP_SCHEMA_VERSION.",
+                "Λείπει ή δεν είναι έγκυρος ακέραιος το backupSchemaVersion στο profile_settings.json.",
             )
         }
+        if (versionRaw != BACKUP_SCHEMA_VERSION.toLong()) {
+            return BackupMetadataDecodeResult.Error(
+                "Μη υποστηριζόμενη έκδοση backup ($versionRaw). Υποστηρίζεται η έκδοση $BACKUP_SCHEMA_VERSION.",
+            )
+        }
+        val schemaVersion = versionRaw.toInt()
 
-        val exportedAtEpochMs = (root["exportedAtEpochMs"] as? Number)?.toLong() ?: 0L
+        val exportedAtRaw = root["exportedAtEpochMs"]
+        val exportedAtEpochMs = when (exportedAtRaw) {
+            null -> 0L
+            is Long -> if (exportedAtRaw >= 0L) {
+                exportedAtRaw
+            } else {
+                return BackupMetadataDecodeResult.Error(
+                    "Μη έγκυρο πεδίο exportedAtEpochMs στο profile_settings.json.",
+                )
+            }
+            else -> return BackupMetadataDecodeResult.Error(
+                "Μη έγκυρο πεδίο exportedAtEpochMs στο profile_settings.json.",
+            )
+        }
 
         val profileObj = when (val raw = root["profile"]) {
             null -> null
@@ -93,17 +123,74 @@ object BackupJsonCodec {
             )
         }
 
-        val profile = profileObj?.let { map ->
-            val name = (map["name"] as? String).orEmpty()
-            val gender = (map["gender"] as? String)?.let { rawGender ->
-                runCatching { BabyGender.valueOf(rawGender) }.getOrNull()
+        val profile = if (profileObj == null) {
+            null
+        } else {
+            val name = when (val rawName = profileObj["name"]) {
+                null -> ""
+                is String -> rawName
+                else -> return BackupMetadataDecodeResult.Error(
+                    "Μη έγκυρο πεδίο profile.name στο profile_settings.json.",
+                )
             }
-            val birthDate = (map["birthDate"] as? String)?.takeIf { it.isNotBlank() }?.let { rawDate ->
-                runCatching { LocalDate.parse(rawDate) }.getOrNull()
+            when (val nameCheck = validator.validateBabyName(name)) {
+                is ValidationResult.Valid -> Unit
+                is ValidationResult.Invalid -> {
+                    val message = when (nameCheck.reason) {
+                        ValidationError.BABY_NAME_TOO_LONG ->
+                            "Το όνομα προφίλ στο backup υπερβαίνει το όριο των ${DayOneValidator.MAX_BABY_NAME_LENGTH} χαρακτήρων."
+                        else ->
+                            "Το όνομα προφίλ στο backup περιέχει μη έγκυρους χαρακτήρες ελέγχου."
+                    }
+                    return BackupMetadataDecodeResult.Error(message)
+                }
             }
-            val isOnboardingCompleted = (map["isOnboardingCompleted"] as? Boolean) ?: true
-            val recordAlertsEnabled = (map["recordAlertsEnabled"] as? Boolean) ?: true
-            val hasPhoto = (map["hasPhoto"] as? Boolean) ?: false
+
+            val gender = when (val rawGender = profileObj["gender"]) {
+                null -> null
+                is String -> runCatching { BabyGender.valueOf(rawGender) }.getOrNull()
+                    ?: return BackupMetadataDecodeResult.Error(
+                        "Μη έγκυρο πεδίο profile.gender ($rawGender) στο profile_settings.json.",
+                    )
+                else -> return BackupMetadataDecodeResult.Error(
+                    "Μη έγκυρο πεδίο profile.gender στο profile_settings.json.",
+                )
+            }
+
+            val birthDate = when (val rawDate = profileObj["birthDate"]) {
+                null -> null
+                is String -> if (rawDate.isBlank()) {
+                    null
+                } else {
+                    val parsed = runCatching { LocalDate.parse(rawDate) }.getOrNull()
+                        ?: return BackupMetadataDecodeResult.Error(
+                            "Μη έγκυρη ημερομηνία profile.birthDate ($rawDate) στο profile_settings.json.",
+                        )
+                    if (parsed.year !in MIN_SUPPORTED_BIRTH_YEAR..MAX_SUPPORTED_BIRTH_YEAR) {
+                        return BackupMetadataDecodeResult.Error(
+                            "Η ημερομηνία γέννησης profile.birthDate ($rawDate) είναι εκτός επιτρεπτού εύρους ($MIN_SUPPORTED_BIRTH_YEAR–$MAX_SUPPORTED_BIRTH_YEAR).",
+                        )
+                    }
+                    parsed
+                }
+                else -> return BackupMetadataDecodeResult.Error(
+                    "Μη έγκυρο πεδίο profile.birthDate στο profile_settings.json.",
+                )
+            }
+
+            val isOnboardingCompleted = parseOptionalBoolean(profileObj, "isOnboardingCompleted", defaultValue = true)
+                ?: return BackupMetadataDecodeResult.Error(
+                    "Μη έγκυρο πεδίο profile.isOnboardingCompleted στο profile_settings.json.",
+                )
+            val recordAlertsEnabled = parseOptionalBoolean(profileObj, "recordAlertsEnabled", defaultValue = true)
+                ?: return BackupMetadataDecodeResult.Error(
+                    "Μη έγκυρο πεδίο profile.recordAlertsEnabled στο profile_settings.json.",
+                )
+            val hasPhoto = parseOptionalBoolean(profileObj, "hasPhoto", defaultValue = false)
+                ?: return BackupMetadataDecodeResult.Error(
+                    "Μη έγκυρο πεδίο profile.hasPhoto στο profile_settings.json.",
+                )
+
             BackupProfileSnapshot(
                 name = name,
                 gender = gender,
@@ -114,23 +201,38 @@ object BackupJsonCodec {
             )
         }
 
-        val settingsObj = root["settings"] as? Map<*, *>
+        val settingsObj = when (val rawSettings = root["settings"]) {
+            null -> null
+            is Map<*, *> -> rawSettings
+            else -> return BackupMetadataDecodeResult.Error(
+                "Μη έγκυρο πεδίο settings στο profile_settings.json.",
+            )
+        }
+
         val settings = if (settingsObj == null) {
             BackupAppSettingsSnapshot()
         } else {
-            val reminderEnabled = (settingsObj["reminderEnabled"] as? Boolean) ?: false
-            val reminderIntervalDays = BackupReminderPolicy.normalizeIntervalDays(
-                (settingsObj["reminderIntervalDays"] as? Number)?.toInt() ?: 7,
-            )
-            val autoBackupEnabled = (settingsObj["autoBackupEnabled"] as? Boolean) ?: false
-            val autoBackupIntervalDays = BackupReminderPolicy.normalizeIntervalDays(
-                (settingsObj["autoBackupIntervalDays"] as? Number)?.toInt() ?: 7,
-            )
+            val reminderEnabled = parseOptionalBoolean(settingsObj, "reminderEnabled", defaultValue = false)
+                ?: return BackupMetadataDecodeResult.Error(
+                    "Μη έγκυρο πεδίο settings.reminderEnabled στο profile_settings.json.",
+                )
+            val reminderIntervalRaw = parseOptionalPositiveInt(settingsObj, "reminderIntervalDays", defaultValue = 7)
+                ?: return BackupMetadataDecodeResult.Error(
+                    "Μη έγκυρο πεδίο settings.reminderIntervalDays στο profile_settings.json.",
+                )
+            val autoBackupEnabled = parseOptionalBoolean(settingsObj, "autoBackupEnabled", defaultValue = false)
+                ?: return BackupMetadataDecodeResult.Error(
+                    "Μη έγκυρο πεδίο settings.autoBackupEnabled στο profile_settings.json.",
+                )
+            val autoBackupIntervalRaw = parseOptionalPositiveInt(settingsObj, "autoBackupIntervalDays", defaultValue = 7)
+                ?: return BackupMetadataDecodeResult.Error(
+                    "Μη έγκυρο πεδίο settings.autoBackupIntervalDays στο profile_settings.json.",
+                )
             BackupAppSettingsSnapshot(
                 reminderEnabled = reminderEnabled,
-                reminderIntervalDays = reminderIntervalDays,
+                reminderIntervalDays = BackupReminderPolicy.normalizeIntervalDays(reminderIntervalRaw),
                 autoBackupEnabled = autoBackupEnabled,
-                autoBackupIntervalDays = autoBackupIntervalDays,
+                autoBackupIntervalDays = BackupReminderPolicy.normalizeIntervalDays(autoBackupIntervalRaw),
             )
         }
 
@@ -142,6 +244,18 @@ object BackupJsonCodec {
                 settings = settings,
             ),
         )
+    }
+
+    private fun parseOptionalBoolean(map: Map<*, *>, key: String, defaultValue: Boolean): Boolean? {
+        if (!map.containsKey(key) || map[key] == null) return defaultValue
+        return map[key] as? Boolean
+    }
+
+    private fun parseOptionalPositiveInt(map: Map<*, *>, key: String, defaultValue: Int): Int? {
+        if (!map.containsKey(key) || map[key] == null) return defaultValue
+        val raw = map[key] as? Long ?: return null
+        if (raw <= 0L || raw > Int.MAX_VALUE.toLong()) return null
+        return raw.toInt()
     }
 
     private fun quoteString(value: String): String {
@@ -170,6 +284,7 @@ object BackupJsonCodec {
 
     private class MiniJsonParser(private val input: String) {
         private var pos = 0
+        private var depth = 0
 
         fun parseRootObject(): Map<String, Any?> {
             skipWhitespace()
@@ -196,52 +311,76 @@ object BackupJsonCodec {
             }
         }
 
+        private fun enterContainer() {
+            depth++
+            if (depth > MAX_JSON_DEPTH) {
+                throw IllegalArgumentException("υπέρβαση μέγιστου βάθους JSON ($MAX_JSON_DEPTH)")
+            }
+        }
+
+        private fun exitContainer() {
+            depth--
+        }
+
         private fun parseObject(): Map<String, Any?> {
             expect('{')
-            val map = linkedMapOf<String, Any?>()
-            skipWhitespace()
-            if (peek() == '}') {
-                pos++
-                return map
-            }
-            while (true) {
+            enterContainer()
+            try {
+                val map = linkedMapOf<String, Any?>()
                 skipWhitespace()
-                val key = parseString()
-                skipWhitespace()
-                expect(':')
-                val value = parseValue()
-                map[key] = value
-                skipWhitespace()
-                when (peek()) {
-                    ',' -> pos++
-                    '}' -> {
-                        pos++
-                        return map
-                    }
-                    else -> throw IllegalArgumentException("αναμενόταν ',' ή '}'")
+                if (peek() == '}') {
+                    pos++
+                    return map
                 }
+                while (true) {
+                    skipWhitespace()
+                    val key = parseString()
+                    if (map.containsKey(key)) {
+                        throw IllegalArgumentException("διπλότυπο κλειδί JSON '$key'")
+                    }
+                    skipWhitespace()
+                    expect(':')
+                    val value = parseValue()
+                    map[key] = value
+                    skipWhitespace()
+                    when (peek()) {
+                        ',' -> pos++
+                        '}' -> {
+                            pos++
+                            return map
+                        }
+                        else -> throw IllegalArgumentException("αναμενόταν ',' ή '}'")
+                    }
+                }
+            } finally {
+                exitContainer()
             }
         }
 
         private fun parseArray(): List<Any?> {
             expect('[')
-            val list = mutableListOf<Any?>()
-            skipWhitespace()
-            if (peek() == ']') {
-                pos++
-                return list
-            }
-            while (true) {
-                list.add(parseValue())
+            enterContainer()
+            try {
+                val list = mutableListOf<Any?>()
                 skipWhitespace()
-                when (peek()) {
-                    ',' -> pos++
-                    ']' -> {
-                        pos++
-                        return list
-                    }
-                    else -> throw IllegalArgumentException("αναμενόταν ',' ή ']'")
+                if (peek() == ']') {
+                    pos++
+                    return list
                 }
+                while (true) {
+                    list.add(parseValue())
+                    skipWhitespace()
+                    when (peek()) {
+                        ',' -> pos++
+                        ']' -> {
+                            pos++
+                            return list
+                        }
+                        else -> throw IllegalArgumentException("αναμενόταν ',' ή ']'")
+                    }
+                }
+            } finally {
+                exitContainer()
             }
         }
 

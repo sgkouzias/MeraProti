@@ -17,6 +17,9 @@ import com.dayone.app.domain.repository.DayOneRepository
 import com.dayone.app.domain.sheets.GoogleSheetsCodec
 import com.dayone.app.domain.sheets.ImportStrategy
 import com.dayone.app.domain.storage.BabyPhotoStore
+import com.dayone.app.domain.validation.DayOneValidator
+import com.dayone.app.domain.validation.ValidationError
+import com.dayone.app.domain.validation.ValidationResult
 import java.nio.charset.StandardCharsets
 
 /**
@@ -123,10 +126,34 @@ class BackupZipUseCase(
 
         // 1. Pre-flight cross-validation before ANY mutation to DB, photos, or DataStore.
         if (shouldRestoreMeta) {
-            val hasPhotoBytes = parsed.babyPhotoBytes != null && parsed.babyPhotoBytes.isNotEmpty()
+            if (profileSnapshot != null) {
+                when (val nameCheck = DayOneValidator().validateBabyName(profileSnapshot.name)) {
+                    is ValidationResult.Valid -> Unit
+                    is ValidationResult.Invalid -> {
+                        val message = when (nameCheck.reason) {
+                            ValidationError.BABY_NAME_TOO_LONG ->
+                                "Το όνομα προφίλ στο backup υπερβαίνει το όριο των ${DayOneValidator.MAX_BABY_NAME_LENGTH} χαρακτήρων."
+                            else ->
+                                "Το όνομα προφίλ στο backup περιέχει μη έγκυρους χαρακτήρες ελέγχου."
+                        }
+                        error(message)
+                    }
+                }
+                val birthDate = profileSnapshot.birthDate
+                if (birthDate != null &&
+                    birthDate.year !in BackupJsonCodec.MIN_SUPPORTED_BIRTH_YEAR..BackupJsonCodec.MAX_SUPPORTED_BIRTH_YEAR
+                ) {
+                    error("Η ημερομηνία γέννησης στο backup είναι εκτός επιτρεπτού εύρους.")
+                }
+            }
+            val photoBytes = parsed.babyPhotoBytes
+            val hasPhotoBytes = photoBytes != null && photoBytes.isNotEmpty()
             if (profileSnapshot?.hasPhoto == true) {
                 check(hasPhotoBytes) {
                     "Λείπει ή είναι κενή η φωτογραφία προφίλ (baby_photo.jpg) στο αντίγραφο."
+                }
+                check(BackupZipCodec.isValidJpegHeader(photoBytes)) {
+                    "Η φωτογραφία προφίλ (baby_photo.jpg) δεν έχει έγκυρη επικεφαλίδα JPEG."
                 }
             } else if (hasPhotoBytes) {
                 error("Ασυνεπή μεταδεδομένα αντιγράφου: περιέχεται baby_photo.jpg ενώ το προφίλ δεν δηλώνει φωτογραφία.")

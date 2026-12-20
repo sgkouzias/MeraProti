@@ -262,7 +262,7 @@ class BackupP0HardeningTest {
                 profile = BackupProfileSnapshot(name = "Νέο", hasPhoto = true),
                 settings = BackupAppSettingsSnapshot(reminderEnabled = true, reminderIntervalDays = 14),
             ),
-            babyPhotoBytes = byteArrayOf(10, 20, 30, 40),
+            babyPhotoBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 10, 20, 30, 40),
         )
 
         // Case A: DB commit fails -> staged photo deleted, previous photo preserved
@@ -594,7 +594,7 @@ class BackupP0HardeningTest {
                 profile = BackupProfileSnapshot(name = "Νέο", hasPhoto = true),
                 settings = BackupAppSettingsSnapshot(reminderEnabled = true, reminderIntervalDays = 14),
             ),
-            babyPhotoBytes = byteArrayOf(10, 20, 30, 40),
+            babyPhotoBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 10, 20, 30, 40),
         )
 
         val repo = object : FakeDayOneRepository() {
@@ -660,7 +660,7 @@ class BackupP0HardeningTest {
                 profile = BackupProfileSnapshot(name = "Νέο", hasPhoto = true),
                 settings = BackupAppSettingsSnapshot(reminderEnabled = true, reminderIntervalDays = 30),
             ),
-            babyPhotoBytes = byteArrayOf(9, 8, 7, 6),
+            babyPhotoBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 9, 8, 7, 6),
         )
 
         vm.importFromSource { Result.success("backup.zip" to backupBytes) }

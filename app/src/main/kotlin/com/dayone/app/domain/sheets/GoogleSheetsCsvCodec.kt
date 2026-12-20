@@ -92,22 +92,33 @@ internal object GoogleSheetsCsvCodec {
         return CsvDecodeResult.Success(dailyRows = dailyRows, slotRows = slotsRows)
     }
 
+    /** Returns `true` when [value] starts with a spreadsheet formula trigger (ignoring leading spaces). */
+    private fun startsWithFormulaTrigger(value: String): Boolean {
+        if (value.isEmpty()) return false
+        val first = value[0]
+        if (first in FORMULA_TRIGGER_CHARS) return true
+        val trimmedLeadingSpaces = value.trimStart(' ')
+        return trimmedLeadingSpaces.isNotEmpty() && trimmedLeadingSpaces[0] in FORMULA_TRIGGER_CHARS
+    }
+
     /**
      * Prefixes values starting with spreadsheet formula trigger characters (`=`, `+`, `-`, `@`,
      * `\t`, `\r`, or leading spaces followed by a trigger) with a single apostrophe (`'`).
      */
-    fun neutralizeFormula(value: String): String {
-        if (value.isEmpty()) return value
-        val first = value[0]
-        if (first in FORMULA_TRIGGER_CHARS) {
-            return "'$value"
+    fun neutralizeFormula(value: String): String =
+        if (startsWithFormulaTrigger(value)) "'$value" else value
+
+    /**
+     * Removes a single leading apostrophe inserted exclusively to neutralize a formula trigger
+     * (`=`, `+`, `-`, `@`, `\t`, `\r`, or leading spaces before one), leaving ordinary apostrophe
+     * text untouched (e.g. `"'αριστερό"` stays `"'αριστερό"`).
+     */
+    fun deneutralizeFormula(value: String): String =
+        if (value.length >= 2 && value[0] == '\'' && startsWithFormulaTrigger(value.substring(1))) {
+            value.substring(1)
+        } else {
+            value
         }
-        val trimmedLeadingSpaces = value.trimStart(' ')
-        if (trimmedLeadingSpaces.isNotEmpty() && trimmedLeadingSpaces[0] in FORMULA_TRIGGER_CHARS) {
-            return "'$value"
-        }
-        return value
-    }
 
     /**
      * Formats a single CSV cell using RFC 4180 quoting and optional formula neutralization.

@@ -8,6 +8,12 @@ import com.dayone.app.domain.model.WeightDisplay
 import com.dayone.app.domain.model.computeSupplementPerFeedingMl
 import java.time.LocalDate
 
+/** Privacy controls for excluding identifying or free-text details from shared summaries. */
+data class SummarySharePrivacyOptions(
+    val includeBabyName: Boolean = true,
+    val includeNotes: Boolean = true,
+)
+
 /** Input payload used to build a single-day shareable summary. */
 data class DayShareSummaryInput(
     val babyName: String?,
@@ -21,7 +27,18 @@ data class DayShareSummaryInput(
     val weightDisplay: WeightDisplay?,
     val weightDelta: WeightDeltaSummary?,
     val notes: List<SummaryNoteEntry> = emptyList(),
-)
+) {
+    fun applyPrivacy(options: SummarySharePrivacyOptions): DayShareSummaryInput =
+        if (options.includeBabyName && options.includeNotes) {
+            this
+        } else {
+            copy(
+                babyName = if (options.includeBabyName) babyName else null,
+                babyGender = if (options.includeBabyName) babyGender else null,
+                notes = if (options.includeNotes) notes else emptyList(),
+            )
+        }
+}
 
 /** Input payload used to build a monthly/period shareable summary. */
 data class PeriodShareSummaryInput(
@@ -36,14 +53,36 @@ data class PeriodShareSummaryInput(
     val latestWeight: WeightDisplay?,
     val latestWeightDelta: WeightDeltaSummary?,
     val notes: List<SummaryNoteEntry> = emptyList(),
-)
+) {
+    fun applyPrivacy(options: SummarySharePrivacyOptions): PeriodShareSummaryInput =
+        if (options.includeBabyName && options.includeNotes) {
+            this
+        } else {
+            copy(
+                babyName = if (options.includeBabyName) babyName else null,
+                babyGender = if (options.includeBabyName) babyGender else null,
+                notes = if (options.includeNotes) notes else emptyList(),
+            )
+        }
+}
 
 /** Input payload used to build a multi-day selected-dates shareable summary. */
 data class SelectedDatesShareSummaryInput(
     val babyName: String?,
     val babyGender: BabyGender? = null,
     val summary: SelectedDatesSummary,
-)
+) {
+    fun applyPrivacy(options: SummarySharePrivacyOptions): SelectedDatesShareSummaryInput =
+        if (options.includeBabyName && options.includeNotes) {
+            this
+        } else {
+            copy(
+                babyName = if (options.includeBabyName) babyName else null,
+                babyGender = if (options.includeBabyName) babyGender else null,
+                summary = if (options.includeNotes) summary else summary.copy(notes = emptyList()),
+            )
+        }
+}
 
 /**
  * Formats factual Greek plain-text summaries for clipboard copying and `Intent.ACTION_SEND` sharing.
@@ -60,31 +99,35 @@ object SummaryShareFormatter {
      * Formats a single-day summary starting with an uppercase Greek title (`ΣΥΝΟΨΗ ΗΜΕΡΑΣ ...`),
      * numeric date line, and horizontal divider.
      */
-    fun formatDaySummary(input: DayShareSummaryInput): String {
+    fun formatDaySummary(
+        input: DayShareSummaryInput,
+        privacyOptions: SummarySharePrivacyOptions = SummarySharePrivacyOptions(),
+    ): String {
+        val effective = input.applyPrivacy(privacyOptions)
         val lines = mutableListOf<String>()
         lines += formatSummaryHeaderTitle(
             prefix = "Σύνοψη ημέρας",
-            babyName = input.babyName,
-            babyGender = input.babyGender,
+            babyName = effective.babyName,
+            babyGender = effective.babyGender,
         )
-        lines += "Ημερομηνία: ${DATE_NUMERIC_FORMATTER.format(input.date)}"
+        lines += "Ημερομηνία: ${DATE_NUMERIC_FORMATTER.format(effective.date)}"
         lines += SUMMARY_DIVIDER
 
-        val breastMilkSuffix = if (input.hasBreastMilk) " (με μητρικό γάλα)" else ""
-        lines += "• Θηλασμοί: ${input.feedingCount}$breastMilkSuffix"
+        val breastMilkSuffix = if (effective.hasBreastMilk) " (με μητρικό γάλα)" else ""
+        lines += "• Θηλασμοί: ${effective.feedingCount}$breastMilkSuffix"
 
-        val kpi = computeSupplementPerFeedingMl(input.totalSupplementMl, input.feedingCount)
-        lines += formatSupplementLine(input.totalSupplementMl, kpi)
+        val kpi = computeSupplementPerFeedingMl(effective.totalSupplementMl, effective.feedingCount)
+        lines += formatSupplementLine(effective.totalSupplementMl, kpi)
 
-        lines += "• Πάνες: Ούρηση ${input.urineCount} • Κένωση ${input.stoolCount}"
+        lines += "• Πάνες: Ούρηση ${effective.urineCount} • Κένωση ${effective.stoolCount}"
 
         lines += formatWeightLine(
-            weight = input.weightDisplay,
-            delta = input.weightDelta,
+            weight = effective.weightDisplay,
+            delta = effective.weightDelta,
             includeActualDate = false,
         )
 
-        appendNotesSection(lines, input.notes, includeDate = false)
+        appendNotesSection(lines, effective.notes, includeDate = false)
 
         return lines.joinToString("\n")
     }
@@ -95,51 +138,55 @@ object SummaryShareFormatter {
      * Omits horizontal dividers and empty/zero fields, separates header and bullets with blank
      * lines, and keeps lines short and scannable without Markdown markup.
      */
-    fun formatDaySummaryCompactChat(input: DayShareSummaryInput): String {
+    fun formatDaySummaryCompactChat(
+        input: DayShareSummaryInput,
+        privacyOptions: SummarySharePrivacyOptions = SummarySharePrivacyOptions(),
+    ): String {
+        val effective = input.applyPrivacy(privacyOptions)
         val lines = mutableListOf<String>()
 
-        val cleanName = normalizeWhitespace(input.babyName)
+        val cleanName = normalizeWhitespace(effective.babyName)
         lines += if (cleanName != null) {
-            val genitiveName = BabyTitleFormatter.inflectGreekNameToGenitive(cleanName, input.babyGender)
+            val genitiveName = BabyTitleFormatter.inflectGreekNameToGenitive(cleanName, effective.babyGender)
             "☀️ Σύνοψη ημέρας $genitiveName"
         } else {
             "☀️ Σύνοψη ημέρας"
         }
-        lines += DATE_NUMERIC_FORMATTER.format(input.date)
+        lines += DATE_NUMERIC_FORMATTER.format(effective.date)
         lines += ""
 
         val metricLines = mutableListOf<String>()
-        if (input.feedingCount > 0) {
-            val breastMilkSuffix = if (input.hasBreastMilk) " (μητρικό)" else ""
-            metricLines += "• Θηλασμοί: ${input.feedingCount}$breastMilkSuffix"
+        if (effective.feedingCount > 0) {
+            val breastMilkSuffix = if (effective.hasBreastMilk) " (μητρικό)" else ""
+            metricLines += "• Θηλασμοί: ${effective.feedingCount}$breastMilkSuffix"
         }
 
-        if (input.totalSupplementMl > 0) {
-            val kpi = computeSupplementPerFeedingMl(input.totalSupplementMl, input.feedingCount)
+        if (effective.totalSupplementMl > 0) {
+            val kpi = computeSupplementPerFeedingMl(effective.totalSupplementMl, effective.feedingCount)
             metricLines += if (kpi != null) {
-                "• Συμπλήρωμα: ${input.totalSupplementMl} ml (${SupplementKpiFormatter.formatCompact(kpi)})"
+                "• Συμπλήρωμα: ${effective.totalSupplementMl} ml (${SupplementKpiFormatter.formatCompact(kpi)})"
             } else {
-                "• Συμπλήρωμα: ${input.totalSupplementMl} ml"
+                "• Συμπλήρωμα: ${effective.totalSupplementMl} ml"
             }
         }
 
         when {
-            input.urineCount > 0 && input.stoolCount > 0 ->
-                metricLines += "• Πάνες: Ούρηση ${input.urineCount} • Κένωση ${input.stoolCount}"
-            input.urineCount > 0 ->
-                metricLines += "• Πάνες: Ούρηση ${input.urineCount}"
-            input.stoolCount > 0 ->
-                metricLines += "• Πάνες: Κένωση ${input.stoolCount}"
+            effective.urineCount > 0 && effective.stoolCount > 0 ->
+                metricLines += "• Πάνες: Ούρηση ${effective.urineCount} • Κένωση ${effective.stoolCount}"
+            effective.urineCount > 0 ->
+                metricLines += "• Πάνες: Ούρηση ${effective.urineCount}"
+            effective.stoolCount > 0 ->
+                metricLines += "• Πάνες: Κένωση ${effective.stoolCount}"
         }
 
-        input.weightDisplay?.let { weight ->
+        effective.weightDisplay?.let { weight ->
             if (weight.isActual) {
                 metricLines += "• Βάρος: ${formatWeightGramsAndKg(weight.grams)}"
-                input.weightDelta?.takeIf { it.hasAnyDelta }?.let { delta ->
+                effective.weightDelta?.takeIf { it.hasAnyDelta }?.let { delta ->
                     metricLines += "  ${WeightDeltaFormatter.formatCompact(delta)}"
                 }
             } else {
-                val dateRef = if (weight.measuredOnDate.year == input.date.year) {
+                val dateRef = if (weight.measuredOnDate.year == effective.date.year) {
                     DAY_MONTH_SHORT_FORMATTER.format(weight.measuredOnDate)
                 } else {
                     DATE_NUMERIC_FORMATTER.format(weight.measuredOnDate)
@@ -154,7 +201,7 @@ object SummaryShareFormatter {
             lines += metricLines
         }
 
-        val normalizedNotes = normalizeSortedNotes(input.notes)
+        val normalizedNotes = normalizeSortedNotes(effective.notes)
         if (normalizedNotes.isNotEmpty()) {
             lines += ""
             lines += "Σημειώσεις:"
@@ -172,35 +219,39 @@ object SummaryShareFormatter {
      * and optional `(N ημέρα/ημέρες)` on its own line) followed by [SUMMARY_DIVIDER] so the day
      * count never wraps mid-phrase on narrow viewports.
      */
-    fun formatPeriodSummary(input: PeriodShareSummaryInput): String {
+    fun formatPeriodSummary(
+        input: PeriodShareSummaryInput,
+        privacyOptions: SummarySharePrivacyOptions = SummarySharePrivacyOptions(),
+    ): String {
+        val effective = input.applyPrivacy(privacyOptions)
         val lines = mutableListOf<String>()
         lines += formatSummaryHeaderTitle(
             prefix = "Σύνοψη μήνα",
-            babyName = input.babyName,
-            babyGender = input.babyGender,
+            babyName = effective.babyName,
+            babyGender = effective.babyGender,
         )
 
-        lines += "Μήνας: ${input.periodLabel}"
-        if (input.loggedDaysCount > 0) {
-            val unit = if (input.loggedDaysCount == 1) "ημέρα" else "ημέρες"
-            lines += "(${input.loggedDaysCount} $unit)"
+        lines += "Μήνας: ${effective.periodLabel}"
+        if (effective.loggedDaysCount > 0) {
+            val unit = if (effective.loggedDaysCount == 1) "ημέρα" else "ημέρες"
+            lines += "(${effective.loggedDaysCount} $unit)"
         }
         lines += SUMMARY_DIVIDER
 
-        lines += "• Θηλασμοί: ${input.totalFeedings}"
+        lines += "• Θηλασμοί: ${effective.totalFeedings}"
 
-        val kpi = computeSupplementPerFeedingMl(input.totalSupplementMl, input.totalFeedings)
-        lines += formatSupplementLine(input.totalSupplementMl, kpi)
+        val kpi = computeSupplementPerFeedingMl(effective.totalSupplementMl, effective.totalFeedings)
+        lines += formatSupplementLine(effective.totalSupplementMl, kpi)
 
-        lines += "• Πάνες: Ούρηση ${input.totalUrineCount} • Κένωση ${input.totalStoolCount}"
+        lines += "• Πάνες: Ούρηση ${effective.totalUrineCount} • Κένωση ${effective.totalStoolCount}"
 
         lines += formatWeightLine(
-            weight = input.latestWeight,
-            delta = input.latestWeightDelta,
+            weight = effective.latestWeight,
+            delta = effective.latestWeightDelta,
             includeActualDate = true,
         )
 
-        appendNotesSection(lines, input.notes, includeDate = true)
+        appendNotesSection(lines, effective.notes, includeDate = true)
 
         return lines.joinToString("\n")
     }
@@ -211,33 +262,37 @@ object SummaryShareFormatter {
      * Omits horizontal dividers and empty/zero fields, separates header and bullets with blank
      * lines, and keeps lines concise without Markdown markup.
      */
-    fun formatPeriodSummaryCompactChat(input: PeriodShareSummaryInput): String {
+    fun formatPeriodSummaryCompactChat(
+        input: PeriodShareSummaryInput,
+        privacyOptions: SummarySharePrivacyOptions = SummarySharePrivacyOptions(),
+    ): String {
+        val effective = input.applyPrivacy(privacyOptions)
         val lines = mutableListOf<String>()
 
-        val cleanName = normalizeWhitespace(input.babyName)
+        val cleanName = normalizeWhitespace(effective.babyName)
         lines += if (cleanName != null) {
-            val genitiveName = BabyTitleFormatter.inflectGreekNameToGenitive(cleanName, input.babyGender)
+            val genitiveName = BabyTitleFormatter.inflectGreekNameToGenitive(cleanName, effective.babyGender)
             "☀️ Σύνοψη μήνα $genitiveName"
         } else {
             "☀️ Σύνοψη μήνα"
         }
-        lines += if (input.loggedDaysCount > 0) {
-            val unit = if (input.loggedDaysCount == 1) "ημέρα" else "ημέρες"
-            "${input.periodLabel} (${input.loggedDaysCount} $unit)"
+        lines += if (effective.loggedDaysCount > 0) {
+            val unit = if (effective.loggedDaysCount == 1) "ημέρα" else "ημέρες"
+            "${effective.periodLabel} (${effective.loggedDaysCount} $unit)"
         } else {
-            input.periodLabel
+            effective.periodLabel
         }
         lines += ""
 
-        val periodYear = PERIOD_YEAR_REGEX.find(input.periodLabel)?.groupValues?.get(1)?.toIntOrNull()
+        val periodYear = PERIOD_YEAR_REGEX.find(effective.periodLabel)?.groupValues?.get(1)?.toIntOrNull()
         val metricLines = buildAggregateCompactMetricLines(
-            totalFeedings = input.totalFeedings,
-            totalSupplementMl = input.totalSupplementMl,
-            supplementPerFeedingMl = computeSupplementPerFeedingMl(input.totalSupplementMl, input.totalFeedings),
-            totalUrineCount = input.totalUrineCount,
-            totalStoolCount = input.totalStoolCount,
-            latestWeight = input.latestWeight,
-            latestWeightDelta = input.latestWeightDelta,
+            totalFeedings = effective.totalFeedings,
+            totalSupplementMl = effective.totalSupplementMl,
+            supplementPerFeedingMl = computeSupplementPerFeedingMl(effective.totalSupplementMl, effective.totalFeedings),
+            totalUrineCount = effective.totalUrineCount,
+            totalStoolCount = effective.totalStoolCount,
+            latestWeight = effective.latestWeight,
+            latestWeightDelta = effective.latestWeightDelta,
             referenceYear = periodYear,
         )
 
@@ -247,7 +302,7 @@ object SummaryShareFormatter {
             lines += metricLines
         }
 
-        appendDatedCompactNotes(lines, input.notes)
+        appendDatedCompactNotes(lines, effective.notes)
         return lines.joinToString("\n")
     }
 
@@ -308,13 +363,17 @@ object SummaryShareFormatter {
     /**
      * Formats a multi-day selection summary aligned with the daily and monthly header structure.
      */
-    fun formatSelectedDatesSummary(input: SelectedDatesShareSummaryInput): String {
-        val summary = input.summary
+    fun formatSelectedDatesSummary(
+        input: SelectedDatesShareSummaryInput,
+        privacyOptions: SummarySharePrivacyOptions = SummarySharePrivacyOptions(),
+    ): String {
+        val effective = input.applyPrivacy(privacyOptions)
+        val summary = effective.summary
         val lines = mutableListOf<String>()
         lines += formatSummaryHeaderTitle(
             prefix = "Σύνοψη επιλεγμένων ημερών",
-            babyName = input.babyName,
-            babyGender = input.babyGender,
+            babyName = effective.babyName,
+            babyGender = effective.babyGender,
         )
 
         val datesLabel = formatSelectedDatesLabel(summary.selectedDates)
@@ -352,13 +411,17 @@ object SummaryShareFormatter {
      * Omits horizontal dividers and empty/zero fields, separates header and bullets with blank
      * lines, and keeps lines concise without Markdown markup.
      */
-    fun formatSelectedDatesSummaryCompactChat(input: SelectedDatesShareSummaryInput): String {
-        val summary = input.summary
+    fun formatSelectedDatesSummaryCompactChat(
+        input: SelectedDatesShareSummaryInput,
+        privacyOptions: SummarySharePrivacyOptions = SummarySharePrivacyOptions(),
+    ): String {
+        val effective = input.applyPrivacy(privacyOptions)
+        val summary = effective.summary
         val lines = mutableListOf<String>()
 
-        val cleanName = normalizeWhitespace(input.babyName)
+        val cleanName = normalizeWhitespace(effective.babyName)
         lines += if (cleanName != null) {
-            val genitiveName = BabyTitleFormatter.inflectGreekNameToGenitive(cleanName, input.babyGender)
+            val genitiveName = BabyTitleFormatter.inflectGreekNameToGenitive(cleanName, effective.babyGender)
             "☀️ Σύνοψη επιλεγμένων $genitiveName"
         } else {
             "☀️ Σύνοψη επιλεγμένων"

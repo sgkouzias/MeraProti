@@ -129,7 +129,7 @@ object GreekFormatters {
         ValidationError.STOOL_COUNT_TOO_HIGH ->
             "Ο αριθμός κενώσεων δεν μπορεί να υπερβαίνει τις ${DayOneValidator.MAX_DIAPER_COUNT} ανά ημέρα."
         ValidationError.INVALID_WEIGHT_GRAMS ->
-            "Το βάρος πρέπει να είναι μεταξύ 500 g και 25.000 g (0,5 – 25 kg)."
+            "Το βάρος πρέπει να είναι μεταξύ 250 g και 25.000 g (0,25 – 25 kg)."
         ValidationError.NEGATIVE_SLOT_AMOUNT_ML ->
             "Τα ml του διαστήματος δεν μπορούν να είναι αρνητικά."
         ValidationError.SLOT_AMOUNT_ML_TOO_HIGH ->
@@ -138,5 +138,13 @@ object GreekFormatters {
             "Το ημερήσιο σύνολο συμπληρώματος δεν μπορεί να υπερβαίνει τα ${DayOneValidator.MAX_DAILY_SUPPLEMENT_ML} ml."
         ValidationError.INVALID_TIME_MINUTES ->
             "Η ώρα ταΐσματος δεν είναι έγκυρη."
+        ValidationError.SLOT_NOTE_TOO_LONG ->
+            "Η σημείωση δεν μπορεί να υπερβαίνει τους ${DayOneValidator.MAX_SLOT_NOTE_LENGTH} χαρακτήρες."
+        ValidationError.TOO_MANY_SLOTS_PER_DAY ->
+            "Δεν μπορούν να καταχωρηθούν περισσότερα από ${DayOneValidator.MAX_SLOTS_PER_DAY} διαστήματα ταΐσματος την ημέρα."
+        ValidationError.BABY_NAME_TOO_LONG ->
+            "Το όνομα δεν μπορεί να υπερβαίνει τους ${DayOneValidator.MAX_BABY_NAME_LENGTH} χαρακτήρες."
+        ValidationError.INVALID_BABY_NAME ->
+            "Το όνομα περιέχει μη έγκυρους χαρακτήρες ελέγχου."
     }
 }

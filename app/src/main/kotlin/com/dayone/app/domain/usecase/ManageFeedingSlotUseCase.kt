@@ -36,6 +36,9 @@ class ManageFeedingSlotUseCase(
         }
 
         val currentCount = repository.getSlotCountForDay(slot.dayDate)
+        if (currentCount >= DayOneValidator.MAX_SLOTS_PER_DAY) {
+            return SlotResult.Error(ValidationError.TOO_MANY_SLOTS_PER_DAY)
+        }
 
         repository.addFeedingSlot(
             slot.copy(

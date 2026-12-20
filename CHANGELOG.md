@@ -4,6 +4,23 @@
 
 ## [Unreleased]
 
+### Κοινοποίηση, Ιδιωτικότητα & Προεπισκόπηση (Batch B)
+- Προαιρετική εξαίρεση **Ονόματος** και **Σημειώσεων** στον διάλογο κοινοποίησης (ισχύει για προεπισκόπηση, αντιγραφή, compact κείμενο και κάρτες PNG σε Ημέρα, Μήνα και Επιλεγμένες ημέρες).
+- Μοναδικά ονόματα αρχείων PNG (`timestamp` + `nonce`) ώστε γρήγορες διαδοχικές κοινοποιήσεις να μη διαγράφουν αρχεία που δεν έχουν διαβαστεί ακόμη, με ξεχωριστή διατήρηση/εκκαθάριση για `summary_*` και `chart_*` PNGs (και `cleanAllSharePngs` στο reset).
+- Διάλογος **προεπισκόπησης & επιβεβαίωσης** για το chart PNG που εμφανίζει την ίδια ακριβώς εικόνα με το τελικό αρχείο PNG (με δυναμικό left gutter για αποφυγή περικοπής μεγάλων Y-axis labels).
+- Ενιαίο helper για sensitive clipboard marking (`EXTRA_IS_SENSITIVE` / compat extra) και instrumented επαλήθευση πραγματικού `FileProvider` share intent & URI read grant.
+
+### Σκληρότερο Validation & Import Edge Cases
+- Backup `.zip`: αυστηρό allowlist (`history.xlsx`, `profile_settings.json`, `baby_photo.jpg`), απόρριψη unknown/duplicate (case-insensitive) και directory entries, όριο `256 KB` στο `profile_settings.json` και έλεγχος JPEG magic bytes πριν από το decode.
+- `BackupJsonCodec`: όριο βάθους JSON (`32`), απόρριψη διπλότυπων κλειδιών, αυστηρός ακέραιος έλεγχος `backupSchemaVersion` (απόρριψη π.χ. `1.9` / `1.0`), και αυστηρός έλεγχος τύπων/τιμών σε `exportedAtEpochMs`, `profile` και `settings`.
+- `GoogleSheetsXlsxCodec` & `GoogleSheetsCsvCodec`: απόρριψη διπλότυπων/μη ασφαλών `.xlsx` ZIP entries και καθαρό CSV round-trip για σημειώσεις που ξεκινούν με `=`, `+`, `-`, `@` (deneutralize μόνο όταν προηγείται formula trigger).
+- Όρια πεδίων: μείωση ελάχιστου βάρους από `500 g` σε `250 g` για εξαιρετικά πρόωρα νεογνά, όριο ονόματος (`<= 80`, χωρίς control chars), σημείωσης (`<= 500`) και διαστημάτων ανά ημέρα (`<= 48`), με counters/error states στο UI.
+- `AndroidBabyPhotoStore`: έλεγχος μεγέθους (`10 MB`), JPEG magic bytes, ασφαλών ορίων διαστάσεων/pixels και EXIF orientation πριν από την αποθήκευση.
+
+### Docs Alignment & Repo Hygiene
+- Ευθυγράμμιση `README.md`, `CHANGELOG.md` και `docs/` ώστε να αποτυπώνουν με ακρίβεια τη best-effort φύση του SAF rotation, του reset εξωτερικών/clipboard και των αυτοματοποιημένων ελέγχων release.
+- Προσθήκη [`SECURITY.md`](SECURITY.md) (πολιτική αναφοράς ευπαθειών, plaintext-first μοντέλο, actions pinning & CodeQL policy) και [`.github/dependabot.yml`](.github/dependabot.yml) (εβδομαδιαία ενημέρωση Gradle & GitHub Actions).
+
 ## [1.0.0] — 2026-12-20
 
 ### Ακεραιότητα Δεδομένων, Backup & Επαναφορά (P0)

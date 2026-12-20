@@ -22,6 +22,7 @@ import com.dayone.app.domain.formatter.DayShareSummaryInput
 import com.dayone.app.domain.formatter.PeriodShareSummaryInput
 import com.dayone.app.domain.formatter.SelectedDatesShareSummaryInput
 import com.dayone.app.domain.formatter.SummaryShareFormatter
+import com.dayone.app.domain.formatter.SummarySharePrivacyOptions
 import com.dayone.app.domain.formatter.SupplementKpiFormatter
 import com.dayone.app.domain.formatter.WeightDeltaFormatter
 import com.dayone.app.domain.formatter.formatTimeMinutes
@@ -99,29 +100,33 @@ object DaySummaryCardRenderer {
     private const val TILE_PADDING_V = 26f
 
     /** Maps a [DayShareSummaryInput] into display-ready Greek strings for the summary PNG card. */
-    fun buildDaySummaryCardModel(input: DayShareSummaryInput): DaySummaryCardModel {
-        val cleanName = normalizeWhitespace(input.babyName)
+    fun buildDaySummaryCardModel(
+        input: DayShareSummaryInput,
+        privacyOptions: SummarySharePrivacyOptions = SummarySharePrivacyOptions(),
+    ): DaySummaryCardModel {
+        val effective = input.applyPrivacy(privacyOptions)
+        val cleanName = normalizeWhitespace(effective.babyName)
         val headerTitle = if (cleanName != null) {
-            val genitiveName = BabyTitleFormatter.inflectGreekNameToGenitive(cleanName, input.babyGender)
+            val genitiveName = BabyTitleFormatter.inflectGreekNameToGenitive(cleanName, effective.babyGender)
             "Σύνοψη ημέρας $genitiveName"
         } else {
             "Σύνοψη ημέρας"
         }
 
         val feedingsSubtitle = when {
-            input.hasBreastMilk -> "με μητρικό γάλα"
-            input.feedingCount == 0 -> "χωρίς καταγραφή"
+            effective.hasBreastMilk -> "με μητρικό γάλα"
+            effective.feedingCount == 0 -> "χωρίς καταγραφή"
             else -> null
         }
 
-        val kpi = computeSupplementPerFeedingMl(input.totalSupplementMl, input.feedingCount)
+        val kpi = computeSupplementPerFeedingMl(effective.totalSupplementMl, effective.feedingCount)
         val supplementSubtitle = when {
             kpi != null -> SupplementKpiFormatter.formatCompact(kpi)
-            input.totalSupplementMl == 0 -> "χωρίς συμπλήρωμα"
+            effective.totalSupplementMl == 0 -> "χωρίς συμπλήρωμα"
             else -> null
         }
 
-        val weight = input.weightDisplay
+        val weight = effective.weightDisplay
         val weightValue = if (weight != null) {
             formatWeightGramsAndKg(weight.grams)
         } else {
@@ -132,28 +137,28 @@ object DaySummaryCardRenderer {
             weight.isActual -> "Πραγματική ζύγιση"
             else -> "Από ${DATE_NUMERIC_FORMATTER.format(weight.measuredOnDate)}"
         }
-        val weightDeltaLabel = if (weight?.isActual == true && input.weightDelta?.hasAnyDelta == true) {
-            WeightDeltaFormatter.formatCompact(input.weightDelta)
+        val weightDeltaLabel = if (weight?.isActual == true && effective.weightDelta?.hasAnyDelta == true) {
+            WeightDeltaFormatter.formatCompact(effective.weightDelta)
         } else {
             null
         }
 
-        val sortedNotes = SummaryShareFormatter.normalizeSortedNotes(input.notes)
+        val sortedNotes = SummaryShareFormatter.normalizeSortedNotes(effective.notes)
         val visibleNotes = sortedNotes
             .take(MAX_RENDERED_NOTES)
             .map { entry -> "• ${formatTimeMinutes(entry.timeMinutesOfDay)} — ${entry.note}" }
         val overflowNotesCount = (sortedNotes.size - visibleNotes.size).coerceAtLeast(0)
 
         return DaySummaryCardModel(
-            numericDateLabel = DATE_NUMERIC_FORMATTER.format(input.date),
-            fullDateLabel = GreekFormatters.formatFullDate(input.date),
+            numericDateLabel = DATE_NUMERIC_FORMATTER.format(effective.date),
+            fullDateLabel = GreekFormatters.formatFullDate(effective.date),
             headerTitle = headerTitle,
-            feedingsValue = input.feedingCount.toString(),
+            feedingsValue = effective.feedingCount.toString(),
             feedingsSubtitle = feedingsSubtitle,
-            supplementValue = "${input.totalSupplementMl} ml",
+            supplementValue = "${effective.totalSupplementMl} ml",
             supplementSubtitle = supplementSubtitle,
-            urineValue = input.urineCount.toString(),
-            stoolValue = input.stoolCount.toString(),
+            urineValue = effective.urineCount.toString(),
+            stoolValue = effective.stoolCount.toString(),
             weightValue = weightValue,
             weightStatusBadge = weightStatusBadge,
             weightDeltaLabel = weightDeltaLabel,
@@ -164,42 +169,53 @@ object DaySummaryCardRenderer {
     }
 
     /** Maps any [SummarySharePayload] into display-ready Greek strings for the PNG card. */
-    fun buildSummaryCardModel(payload: SummarySharePayload): DaySummaryCardModel = when (payload) {
-        is SummarySharePayload.Day -> buildDaySummaryCardModel(payload.input)
-        is SummarySharePayload.Month -> buildPeriodSummaryCardModel(payload.input)
-        is SummarySharePayload.SelectedDates -> buildSelectedDatesSummaryCardModel(payload.input)
+    fun buildSummaryCardModel(
+        payload: SummarySharePayload,
+        privacyOptions: SummarySharePrivacyOptions = SummarySharePrivacyOptions(),
+    ): DaySummaryCardModel = when (payload) {
+        is SummarySharePayload.Day -> buildDaySummaryCardModel(payload.input, privacyOptions)
+        is SummarySharePayload.Month -> buildPeriodSummaryCardModel(payload.input, privacyOptions)
+        is SummarySharePayload.SelectedDates -> buildSelectedDatesSummaryCardModel(payload.input, privacyOptions)
     }
 
     /** Maps a [PeriodShareSummaryInput] into display-ready Greek strings for the monthly PNG card. */
-    fun buildPeriodSummaryCardModel(input: PeriodShareSummaryInput): DaySummaryCardModel {
-        val headerTitle = formatCardTitle("Σύνοψη μήνα", input.babyName, input.babyGender)
-        val pillLabel = if (input.loggedDaysCount > 0) {
-            val unit = if (input.loggedDaysCount == 1) "ημέρα" else "ημέρες"
-            "${input.loggedDaysCount} $unit"
+    fun buildPeriodSummaryCardModel(
+        input: PeriodShareSummaryInput,
+        privacyOptions: SummarySharePrivacyOptions = SummarySharePrivacyOptions(),
+    ): DaySummaryCardModel {
+        val effective = input.applyPrivacy(privacyOptions)
+        val headerTitle = formatCardTitle("Σύνοψη μήνα", effective.babyName, effective.babyGender)
+        val pillLabel = if (effective.loggedDaysCount > 0) {
+            val unit = if (effective.loggedDaysCount == 1) "ημέρα" else "ημέρες"
+            "${effective.loggedDaysCount} $unit"
         } else {
             "Μήνας"
         }
-        val (visibleNotes, overflowCount) = formatCardNotes(input.notes, includeDate = true)
+        val (visibleNotes, overflowCount) = formatCardNotes(effective.notes, includeDate = true)
         return buildAggregateCardModel(
             headerTitle = headerTitle,
             pillLabel = pillLabel,
-            subtitleLabel = input.periodLabel,
-            totalFeedings = input.totalFeedings,
-            totalSupplementMl = input.totalSupplementMl,
-            supplementPerFeedingMl = computeSupplementPerFeedingMl(input.totalSupplementMl, input.totalFeedings),
-            totalUrineCount = input.totalUrineCount,
-            totalStoolCount = input.totalStoolCount,
-            latestWeight = input.latestWeight,
-            latestWeightDelta = input.latestWeightDelta,
+            subtitleLabel = effective.periodLabel,
+            totalFeedings = effective.totalFeedings,
+            totalSupplementMl = effective.totalSupplementMl,
+            supplementPerFeedingMl = computeSupplementPerFeedingMl(effective.totalSupplementMl, effective.totalFeedings),
+            totalUrineCount = effective.totalUrineCount,
+            totalStoolCount = effective.totalStoolCount,
+            latestWeight = effective.latestWeight,
+            latestWeightDelta = effective.latestWeightDelta,
             visibleNotes = visibleNotes,
             overflowNotesCount = overflowCount,
         )
     }
 
     /** Maps a [SelectedDatesShareSummaryInput] into display-ready Greek strings for the selected-dates PNG card. */
-    fun buildSelectedDatesSummaryCardModel(input: SelectedDatesShareSummaryInput): DaySummaryCardModel {
-        val summary = input.summary
-        val headerTitle = formatCardTitle("Σύνοψη επιλεγμένων", input.babyName, input.babyGender)
+    fun buildSelectedDatesSummaryCardModel(
+        input: SelectedDatesShareSummaryInput,
+        privacyOptions: SummarySharePrivacyOptions = SummarySharePrivacyOptions(),
+    ): DaySummaryCardModel {
+        val effective = input.applyPrivacy(privacyOptions)
+        val summary = effective.summary
+        val headerTitle = formatCardTitle("Σύνοψη επιλεγμένων", effective.babyName, effective.babyGender)
         val pillLabel = if (summary.selectedDaysCount > 0) {
             val unit = if (summary.selectedDaysCount == 1) "ημέρα" else "ημέρες"
             "${summary.selectedDaysCount} $unit"
@@ -323,7 +339,8 @@ object DaySummaryCardRenderer {
         context: Context,
         input: DayShareSummaryInput,
         cardWidthPx: Int = DEFAULT_CARD_WIDTH_PX,
-    ): Bitmap = renderSummaryCardBitmap(context, SummarySharePayload.Day(input), cardWidthPx)
+        privacyOptions: SummarySharePrivacyOptions = SummarySharePrivacyOptions(),
+    ): Bitmap = renderSummaryCardBitmap(context, SummarySharePayload.Day(input), cardWidthPx, privacyOptions)
 
     /**
      * Renders any [SummarySharePayload] (Day, Month, or Selected Dates) onto an `ARGB_8888` [Bitmap]
@@ -334,8 +351,9 @@ object DaySummaryCardRenderer {
         context: Context,
         payload: SummarySharePayload,
         cardWidthPx: Int = DEFAULT_CARD_WIDTH_PX,
+        privacyOptions: SummarySharePrivacyOptions = SummarySharePrivacyOptions(),
     ): Bitmap {
-        val model = buildSummaryCardModel(payload)
+        val model = buildSummaryCardModel(payload, privacyOptions)
         val width = cardWidthPx.coerceAtLeast(480)
         val logoSpec = SummaryCardLogoLoader.computeSubtleLogoSpec(width)
         val contentLeft = OUTER_MARGIN + CARD_PADDING

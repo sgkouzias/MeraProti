@@ -1,10 +1,16 @@
 package com.dayone.app
 
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
+import android.os.Process
 import androidx.core.content.FileProvider
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
@@ -26,6 +32,7 @@ import com.dayone.app.domain.formatter.DayShareSummaryInput
 import com.dayone.app.domain.formatter.PeriodShareSummaryInput
 import com.dayone.app.domain.formatter.SelectedDatesShareSummaryInput
 import com.dayone.app.domain.formatter.SummaryShareFormatter
+import com.dayone.app.domain.formatter.SummarySharePrivacyOptions
 import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.domain.model.BabyProfile
 import com.dayone.app.domain.model.DayRecord
@@ -33,14 +40,21 @@ import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
 import com.dayone.app.domain.model.SelectedDatesSummary
 import com.dayone.app.domain.model.SummaryNoteEntry
+import com.dayone.app.domain.model.TimeSeriesMetric
+import com.dayone.app.domain.model.TimeSeriesPoint
+import com.dayone.app.domain.model.TimeSeriesRange
 import com.dayone.app.domain.model.WeightDisplay
 import com.dayone.app.domain.sheets.GoogleSheetsCodec
 import com.dayone.app.domain.sheets.ImportStrategy
+import com.dayone.app.domain.sheets.SheetsFileFormat
 import com.dayone.app.domain.sheets.SheetsParseResult
 import com.dayone.app.domain.usecase.BackupZipUseCase
 import com.dayone.app.domain.usecase.ResetAllDataUseCase
+import com.dayone.app.ui.share.ChartShareInput
 import com.dayone.app.ui.share.DaySummaryShareManager
+import com.dayone.app.ui.share.SummaryClipboardHelper
 import com.dayone.app.ui.share.SummarySharePayload
+import com.dayone.app.ui.timeseries.MetricSummaryStats
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -99,7 +113,7 @@ class BackupResetAndShareInstrumentedTest {
         database.close()
         tempDataStoreDir.deleteRecursively()
         val shareDir = File(context.cacheDir, DaySummaryShareManager.SHARE_CACHE_SUBDIR)
-        DaySummaryShareManager.cleanOldSharePngs(shareDir)
+        DaySummaryShareManager.cleanAllSharePngs(shareDir)
     }
 
     private fun createValidJpegBytes(): ByteArray {
@@ -267,8 +281,8 @@ class BackupResetAndShareInstrumentedTest {
         assertFalse(compactText.contains("────"))
 
         val payloads = listOf(
-            "summary_day_2026-12-16.png" to SummarySharePayload.Day(dayInput),
-            "summary_month_2026-12.png" to SummarySharePayload.Month(
+            "summary_day_2026-12-16_" to SummarySharePayload.Day(dayInput),
+            "summary_month_2026-12_" to SummarySharePayload.Month(
                 input = PeriodShareSummaryInput(
                     babyName = "Μαρία",
                     babyGender = BabyGender.GIRL,
@@ -283,7 +297,7 @@ class BackupResetAndShareInstrumentedTest {
                 ),
                 yearMonth = YearMonth.of(2026, 12),
             ),
-            "summary_selected_2026-12-10_to_2026-12-16.png" to SummarySharePayload.SelectedDates(
+            "summary_selected_2026-12-10_to_2026-12-16_" to SummarySharePayload.SelectedDates(
                 SelectedDatesShareSummaryInput(
                     babyName = "Μαρία",
                     babyGender = BabyGender.GIRL,
@@ -301,17 +315,20 @@ class BackupResetAndShareInstrumentedTest {
             ),
         )
 
-        val shareDir = File(context.cacheDir, DaySummaryShareManager.SHARE_CACHE_SUBDIR)
-        payloads.forEach { (expectedName, payload) ->
-            val outFile = DaySummaryShareManager.renderAndWriteSummaryPng(context, payload).getOrThrow()
-            assertEquals(expectedName, outFile.name)
+        val generatedNames = mutableListOf<String>()
+        payloads.forEach { (expectedPrefix, payload) ->
+            val outFile = DaySummaryShareManager.renderAndWriteSummaryPng(
+                context = context,
+                payload = payload,
+                privacyOptions = SummarySharePrivacyOptions(includeBabyName = false, includeNotes = false),
+            ).getOrThrow()
+            assertTrue("Expected prefix $expectedPrefix for ${outFile.name}", outFile.name.startsWith(expectedPrefix))
+            assertTrue(outFile.name.endsWith(".png"))
             assertTrue(outFile.exists() && outFile.length() > 0L)
-            // Previous temp PNGs must be cleaned before writing the new one.
-            val pngsInShareDir = shareDir.listFiles()?.filter { it.name.endsWith(".png", ignoreCase = true) }.orEmpty()
-            assertEquals(listOf(expectedName), pngsInShareDir.map { it.name })
+            generatedNames += outFile.name
 
             val decoded = BitmapFactory.decodeFile(outFile.absolutePath)
-            assertNotNull("Expected valid PNG for $expectedName", decoded)
+            assertNotNull("Expected valid PNG for ${outFile.name}", decoded)
             assertEquals(1080, decoded!!.width)
             assertTrue(decoded.height >= 640)
             decoded.recycle()
@@ -330,5 +347,133 @@ class BackupResetAndShareInstrumentedTest {
             assertEquals(expectedUri, streamUri)
             assertEquals(DaySummaryShareManager.SHARE_CLIP_LABEL, innerImg.clipData?.description?.label)
         }
+
+        // Rapid consecutive shares must produce unique files and keep all unread PNGs intact.
+        assertEquals(3, generatedNames.distinct().size)
+        val shareDir = File(context.cacheDir, DaySummaryShareManager.SHARE_CACHE_SUBDIR)
+        generatedNames.forEach { name ->
+            assertTrue("Expected rapid share file $name to remain readable", File(shareDir, name).exists())
+        }
+    }
+
+    @Test
+    fun fileProviderShareIntent_grantsReadableUriForChartPreviewSummaryAndSpreadsheet() = runTest {
+        val d10 = LocalDate.of(2026, 12, 10)
+        val d16 = LocalDate.of(2026, 12, 16)
+        val pngMagic = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+
+        // 1. Summary PNG (rapid consecutive writes remain readable independently)
+        val dayInput = DayShareSummaryInput(
+            babyName = "Μαρία",
+            babyGender = BabyGender.GIRL,
+            date = d16,
+            feedingCount = 5,
+            hasBreastMilk = true,
+            totalSupplementMl = 100,
+            urineCount = 4,
+            stoolCount = 2,
+            weightDisplay = WeightDisplay(3450f, isActual = true, measuredOnDate = d16),
+            weightDelta = null,
+            notes = listOf(SummaryNoteEntry(d16, 10 * 60, "Ιδιωτική σημείωση")),
+        )
+        val summaryFile1 = DaySummaryShareManager.renderAndWriteSummaryPng(context, dayInput).getOrThrow()
+        val summaryFile2 = DaySummaryShareManager.renderAndWriteSummaryPng(
+            context = context,
+            input = dayInput,
+            privacyOptions = SummarySharePrivacyOptions(includeBabyName = false, includeNotes = false),
+        ).getOrThrow()
+        assertTrue(summaryFile1.name != summaryFile2.name)
+        assertTrue(summaryFile1.exists() && summaryFile2.exists())
+
+        // 2. Chart preview -> exact written bytes (and does not delete summary PNGs)
+        val chartInput = ChartShareInput(
+            metric = TimeSeriesMetric.WEIGHT,
+            range = TimeSeriesRange.DAYS_14,
+            referenceMonth = YearMonth.of(2026, 12),
+            startDate = d10,
+            endDate = d16,
+            points = listOf(
+                TimeSeriesPoint(date = d10, value = 3200f, hasRecord = true),
+                TimeSeriesPoint(date = d16, value = 25000f, hasRecord = true),
+            ),
+            summaryStats = MetricSummaryStats(
+                minValue = 3200f,
+                maxValue = 25000f,
+                averageValue = 14100f,
+                actualMeasurementsCount = 2,
+            ),
+        )
+        val preview = DaySummaryShareManager.renderChartSharePreview(context, chartInput).getOrThrow()
+        val chartFile = try {
+            DaySummaryShareManager.writeChartPngBytes(
+                context = context,
+                pngBytes = preview.pngBytes,
+                metric = chartInput.metric,
+                date = chartInput.endDate,
+            ).getOrThrow()
+        } finally {
+            if (!preview.bitmap.isRecycled) {
+                preview.bitmap.recycle()
+            }
+        }
+        assertTrue(summaryFile1.exists() && summaryFile2.exists())
+        assertTrue(chartFile.readBytes().contentEquals(preview.pngBytes))
+
+        val chartChooser = DaySummaryShareManager.buildImageShareIntent(context, chartFile, "Κοινοποίηση γραφήματος")
+        @Suppress("DEPRECATION")
+        val chartInner = chartChooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+        @Suppress("DEPRECATION")
+        val chartUri = chartInner.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)!!
+        assertEquals("image/png", context.contentResolver.getType(chartUri))
+        assertTrue((chartInner.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0)
+        context.grantUriPermission(context.packageName, chartUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        assertEquals(
+            PackageManager.PERMISSION_GRANTED,
+            context.checkUriPermission(chartUri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION),
+        )
+        val readChartBytes = context.contentResolver.openInputStream(chartUri)?.use { it.readBytes() }
+        assertNotNull(readChartBytes)
+        assertTrue(readChartBytes!!.take(8).toByteArray().contentEquals(pngMagic))
+        assertTrue(readChartBytes.contentEquals(preview.pngBytes))
+
+        // 3. Spreadsheet export share intent via FileProvider
+        val csvBytes = sheetsCodec.exportToCsv(listOf(sampleDay(d16)))
+        val exported = fileManager.writeExportFile(csvBytes, SheetsFileFormat.CSV, d16).getOrThrow()
+        val sheetChooser = fileManager.buildShareIntent(exported)
+        @Suppress("DEPRECATION")
+        val sheetInner = sheetChooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+        @Suppress("DEPRECATION")
+        val sheetUri = sheetInner.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)!!
+        assertTrue((sheetInner.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0)
+        assertNotNull(sheetInner.clipData)
+        val readCsvBytes = context.contentResolver.openInputStream(sheetUri)?.use { it.readBytes() }
+        assertTrue(readCsvBytes != null && readCsvBytes.contentEquals(csvBytes))
+    }
+
+    @Test
+    fun clipboardHelper_marksSensitiveExtra_andPhotoStoreRejectsNonJpegBytes() = runTest {
+        val label = "Μέρα Πρώτη"
+        val secretText = "Σύνοψη δοκιμής"
+        val clipData = SummaryClipboardHelper.buildSensitiveClipData(label, secretText)
+        val expectedKey = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ClipDescription.EXTRA_IS_SENSITIVE
+        } else {
+            SummaryClipboardHelper.EXTRA_IS_SENSITIVE_COMPAT
+        }
+        assertTrue(clipData.description.extras?.getBoolean(expectedKey, false) == true)
+
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            SummaryClipboardHelper.copySummary(context, label, secretText)
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val primary = cm.primaryClip
+            if (primary != null && primary.itemCount > 0) {
+                assertTrue(primary.description.extras?.getBoolean(expectedKey, false) == true)
+            }
+            SummaryClipboardHelper.clearIfAppSummary(context)
+        }
+
+        val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0)
+        assertTrue(photoStore.importPhotoBytes(pngBytes).isFailure)
+        assertTrue(photoStore.importPhotoBytes(byteArrayOf(1, 2, 3, 4)).isFailure)
     }
 }

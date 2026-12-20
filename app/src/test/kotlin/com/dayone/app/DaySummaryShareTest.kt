@@ -4,6 +4,7 @@ import com.dayone.app.domain.formatter.DayShareSummaryInput
 import com.dayone.app.domain.formatter.PeriodShareSummaryInput
 import com.dayone.app.domain.formatter.SelectedDatesShareSummaryInput
 import com.dayone.app.domain.formatter.SummaryShareFormatter
+import com.dayone.app.domain.formatter.SummarySharePrivacyOptions
 import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.domain.model.BabyProfile
 import com.dayone.app.domain.model.FeedingSlot
@@ -22,6 +23,7 @@ import com.dayone.app.ui.share.ChartShareInput
 import com.dayone.app.ui.share.DaySummaryCardRenderer
 import com.dayone.app.ui.share.DaySummaryShareManager
 import com.dayone.app.ui.share.LogoBounds
+import com.dayone.app.ui.share.SharePngCategory
 import com.dayone.app.ui.share.SummaryCardLogoLoader
 import com.dayone.app.ui.share.SummarySharePayload
 import com.dayone.app.ui.timeseries.MetricSummaryStats
@@ -342,14 +344,16 @@ class DaySummaryShareTest {
     }
 
     @Test
-    fun `DaySummaryShareManager formats date filename and cleans only old png files`() {
+    fun `DaySummaryShareManager formats unique timestamped filenames and cleans categories separately`() {
         val dec16 = LocalDate.of(2026, 12, 16)
+        val ts = 1_765_886_400_123L // 2025-12-16T12:00:00.123Z
+        val expectedSuffix = "20251216_120000_123_abc12345.png"
         assertEquals(
-            "summary_day_2026-12-16.png",
-            DaySummaryShareManager.shareFileNameForDate(dec16),
+            "summary_day_2026-12-16_$expectedSuffix",
+            DaySummaryShareManager.shareFileNameForDate(dec16, nowEpochMs = ts, nonce = "abc12345"),
         )
         assertEquals(
-            "summary_day_2026-12-16.png",
+            "summary_day_2026-12-16_$expectedSuffix",
             DaySummaryShareManager.shareFileNameFor(
                 SummarySharePayload.Day(
                     DayShareSummaryInput(
@@ -364,10 +368,12 @@ class DaySummaryShareTest {
                         weightDelta = null,
                     ),
                 ),
+                nowEpochMs = ts,
+                nonce = "abc12345",
             ),
         )
         assertEquals(
-            "summary_month_2026-12.png",
+            "summary_month_2026-12_$expectedSuffix",
             DaySummaryShareManager.shareFileNameFor(
                 SummarySharePayload.Month(
                     input = PeriodShareSummaryInput(
@@ -383,6 +389,8 @@ class DaySummaryShareTest {
                     ),
                     yearMonth = YearMonth.of(2026, 12),
                 ),
+                nowEpochMs = ts,
+                nonce = "abc12345",
             ),
         )
         val multiSelectedInput = SelectedDatesShareSummaryInput(
@@ -399,43 +407,81 @@ class DaySummaryShareTest {
             ),
         )
         assertEquals(
-            "summary_selected_2026-12-10_to_2026-12-14.png",
-            DaySummaryShareManager.shareFileNameFor(SummarySharePayload.SelectedDates(multiSelectedInput)),
+            "summary_selected_2026-12-10_to_2026-12-14_$expectedSuffix",
+            DaySummaryShareManager.shareFileNameFor(
+                SummarySharePayload.SelectedDates(multiSelectedInput),
+                nowEpochMs = ts,
+                nonce = "abc12345",
+            ),
         )
         assertEquals(
-            "summary_selected_2026-12-16.png",
+            "summary_selected_2026-12-16_$expectedSuffix",
             DaySummaryShareManager.shareFileNameFor(
                 SummarySharePayload.SelectedDates(
                     multiSelectedInput.copy(
                         summary = multiSelectedInput.summary.copy(selectedDates = listOf(dec16)),
                     ),
                 ),
+                nowEpochMs = ts,
+                nonce = "abc12345",
             ),
         )
         assertEquals(
-            "summary_selected.png",
+            "summary_selected_$expectedSuffix",
             DaySummaryShareManager.shareFileNameFor(
                 SummarySharePayload.SelectedDates(
                     multiSelectedInput.copy(
                         summary = multiSelectedInput.summary.copy(selectedDates = emptyList()),
                     ),
                 ),
+                nowEpochMs = ts,
+                nonce = "abc12345",
             ),
         )
 
+        // Rapid consecutive calls generate distinct filenames
+        val n1 = DaySummaryShareManager.shareFileNameForDate(dec16, nowEpochMs = ts)
+        val n2 = DaySummaryShareManager.shareFileNameForDate(dec16, nowEpochMs = ts)
+        assertTrue(n1 != n2)
+
         val shareDir = tempFolder.newFolder("share")
-        val oldPng1 = File(shareDir, "summary_day_2026-12-14.png").apply { writeText("old1") }
-        val oldPng2 = File(shareDir, "OLD.PNG").apply { writeText("old2") }
+        val now = 200_000_000L
+        val oldSummary = File(shareDir, "summary_day_2026-12-14_old.png").apply {
+            writeText("old1")
+            setLastModified(now - DaySummaryShareManager.MAX_SHARE_PNG_AGE_MS - 5_000L)
+        }
+        val recentSummary = File(shareDir, "summary_day_2026-12-16_new.png").apply {
+            writeText("recent")
+            setLastModified(now - 5_000L)
+        }
+        val oldChart = File(shareDir, "chart_weight_2026-12-14_old.png").apply {
+            writeText("chart")
+            setLastModified(now - DaySummaryShareManager.MAX_SHARE_PNG_AGE_MS - 5_000L)
+        }
         val keepTxt = File(shareDir, "notes.txt").apply { writeText("keep") }
         val subDir = File(shareDir, "nested").apply { mkdirs() }
-        val nestedPng = File(subDir, "nested.png").apply { writeText("keep-nested") }
+        val nestedPng = File(subDir, "summary_nested.png").apply { writeText("keep-nested") }
 
-        val deletedCount = DaySummaryShareManager.cleanOldSharePngs(shareDir)
-        assertEquals(2, deletedCount)
-        assertFalse(oldPng1.exists())
-        assertFalse(oldPng2.exists())
+        val deletedSummary = DaySummaryShareManager.cleanOldSharePngs(
+            shareDir = shareDir,
+            category = SharePngCategory.SUMMARY,
+            nowEpochMs = now,
+        )
+        assertEquals(1, deletedSummary)
+        assertFalse(oldSummary.exists())
+        assertTrue(recentSummary.exists())
+        assertTrue("Chart PNG must not be touched by SUMMARY cleanup", oldChart.exists())
         assertTrue(keepTxt.exists())
         assertTrue(nestedPng.exists())
+
+        val deletedChart = DaySummaryShareManager.cleanOldSharePngs(
+            shareDir = shareDir,
+            category = SharePngCategory.CHART,
+            nowEpochMs = now,
+        )
+        assertEquals(1, deletedChart)
+        assertFalse(oldChart.exists())
+        assertTrue(recentSummary.exists())
     }
 
     @Test
@@ -722,31 +768,33 @@ class DaySummaryShareTest {
     }
 
     @Test
-    fun `shareChartFileName maps every TimeSeriesMetric to deterministic chart PNG name`() {
+    fun `shareChartFileName maps every TimeSeriesMetric to unique chart PNG name`() {
         val date = LocalDate.of(2026, 12, 16)
+        val ts = 1_765_886_400_123L
+        val suffix = "20251216_120000_123_deadbeef.png"
         assertEquals(
-            "chart_feedings_2026-12-16.png",
-            DaySummaryShareManager.shareChartFileName(TimeSeriesMetric.FEEDINGS, date),
+            "chart_feedings_2026-12-16_$suffix",
+            DaySummaryShareManager.shareChartFileName(TimeSeriesMetric.FEEDINGS, date, nowEpochMs = ts, nonce = "deadbeef"),
         )
         assertEquals(
-            "chart_weight_2026-12-16.png",
-            DaySummaryShareManager.shareChartFileName(TimeSeriesMetric.WEIGHT, date),
+            "chart_weight_2026-12-16_$suffix",
+            DaySummaryShareManager.shareChartFileName(TimeSeriesMetric.WEIGHT, date, nowEpochMs = ts, nonce = "deadbeef"),
         )
         assertEquals(
-            "chart_supplement_ml_2026-12-16.png",
-            DaySummaryShareManager.shareChartFileName(TimeSeriesMetric.SUPPLEMENT_ML, date),
+            "chart_supplement_ml_2026-12-16_$suffix",
+            DaySummaryShareManager.shareChartFileName(TimeSeriesMetric.SUPPLEMENT_ML, date, nowEpochMs = ts, nonce = "deadbeef"),
         )
         assertEquals(
-            "chart_supplement_per_feeding_2026-12-16.png",
-            DaySummaryShareManager.shareChartFileName(TimeSeriesMetric.SUPPLEMENT_PER_FEEDING, date),
+            "chart_supplement_per_feeding_2026-12-16_$suffix",
+            DaySummaryShareManager.shareChartFileName(TimeSeriesMetric.SUPPLEMENT_PER_FEEDING, date, nowEpochMs = ts, nonce = "deadbeef"),
         )
         assertEquals(
-            "chart_urine_2026-12-16.png",
-            DaySummaryShareManager.shareChartFileName(TimeSeriesMetric.URINE_COUNT, date),
+            "chart_urine_2026-12-16_$suffix",
+            DaySummaryShareManager.shareChartFileName(TimeSeriesMetric.URINE_COUNT, date, nowEpochMs = ts, nonce = "deadbeef"),
         )
         assertEquals(
-            "chart_stool_2026-12-16.png",
-            DaySummaryShareManager.shareChartFileName(TimeSeriesMetric.STOOL_COUNT, date),
+            "chart_stool_2026-12-16_$suffix",
+            DaySummaryShareManager.shareChartFileName(TimeSeriesMetric.STOOL_COUNT, date, nowEpochMs = ts, nonce = "deadbeef"),
         )
     }
 
@@ -847,17 +895,140 @@ class DaySummaryShareTest {
     }
 
     @Test
-    fun `cleanOldSharePngs deletes stale chart PNGs alongside summary PNGs`() {
+    fun `cleanAllSharePngs deletes chart and summary PNGs while cleanOldSharePngs respects grace period and hard cap`() {
         val shareDir = tempFolder.newFolder("share_charts")
-        val staleChart = File(shareDir, "chart_weight_2026-12-01.png").apply { writeText("chart") }
-        val staleSummary = File(shareDir, "summary_day_2026-12-01.png").apply { writeText("summary") }
+        val now = 20_000_000L
+
+        // Within unread grace window (< 60s): kept even past normal maxRetainCount
+        val recentFiles = (1..7).map { idx ->
+            File(shareDir, "summary_day_2026-12-16_recent_$idx.png").apply {
+                writeText("recent$idx")
+                setLastModified(now - idx * 1_000L)
+            }
+        }
+        val deletedWithinGrace = DaySummaryShareManager.cleanOldSharePngs(
+            shareDir = shareDir,
+            category = SharePngCategory.SUMMARY,
+            nowEpochMs = now,
+            maxRetainCount = 5,
+            minAgeToDeleteMs = 60_000L,
+            hardMaxCount = 20,
+        )
+        assertEquals(0, deletedWithinGrace)
+        assertTrue(recentFiles.all { it.exists() })
+
+        // Past unread grace window (> 60s): keeps only maxRetainCount newest
+        recentFiles.forEachIndexed { idx, file ->
+            file.setLastModified(now - 120_000L - idx * 1_000L)
+        }
+        val deletedAfterGrace = DaySummaryShareManager.cleanOldSharePngs(
+            shareDir = shareDir,
+            category = SharePngCategory.SUMMARY,
+            nowEpochMs = now,
+            maxRetainCount = 5,
+            minAgeToDeleteMs = 60_000L,
+            hardMaxCount = 20,
+        )
+        assertEquals(2, deletedAfterGrace)
+        assertEquals(5, shareDir.listFiles()?.count { it.name.endsWith(".png") })
+
+        // Full reset cleanup removes both summary and chart PNGs, keeping non-PNGs
+        val staleChart = File(shareDir, "chart_weight_2026-12-01_a.png").apply { writeText("chart") }
         val keepOther = File(shareDir, "notes.txt").apply { writeText("keep") }
-
-        val deleted = DaySummaryShareManager.cleanOldSharePngs(shareDir)
-
-        assertEquals(2, deleted)
+        val deletedAll = DaySummaryShareManager.cleanAllSharePngs(shareDir)
+        assertEquals(6, deletedAll)
         assertFalse(staleChart.exists())
-        assertFalse(staleSummary.exists())
         assertTrue(keepOther.exists())
+    }
+
+    @Test
+    fun `SummarySharePrivacyOptions excludes baby name and notes from text, compact chat, and card models`() {
+        val dec10 = LocalDate.of(2026, 12, 10)
+        val dec16 = LocalDate.of(2026, 12, 16)
+        val notes = listOf(SummaryNoteEntry(dec16, 9 * 60, "Μυστική σημείωση"))
+
+        val dayInput = DayShareSummaryInput(
+            babyName = "Μαρία",
+            babyGender = BabyGender.GIRL,
+            date = dec16,
+            feedingCount = 6,
+            hasBreastMilk = true,
+            totalSupplementMl = 120,
+            urineCount = 5,
+            stoolCount = 2,
+            weightDisplay = WeightDisplay(3450f, isActual = true, measuredOnDate = dec16),
+            weightDelta = null,
+            notes = notes,
+        )
+        val monthInput = PeriodShareSummaryInput(
+            babyName = "Μαρία",
+            babyGender = BabyGender.GIRL,
+            periodLabel = "Δεκέμβριος 2026",
+            loggedDaysCount = 5,
+            totalFeedings = 30,
+            totalSupplementMl = 500,
+            totalUrineCount = 25,
+            totalStoolCount = 10,
+            latestWeight = WeightDisplay(3450f, isActual = true, measuredOnDate = dec16),
+            latestWeightDelta = null,
+            notes = notes,
+        )
+        val selectedInput = SelectedDatesShareSummaryInput(
+            babyName = "Μαρία",
+            babyGender = BabyGender.GIRL,
+            summary = SelectedDatesSummary(
+                selectedDates = listOf(dec10, dec16),
+                loggedDaysCount = 2,
+                totalFeedings = 12,
+                totalSupplementMl = 240,
+                totalUrineCount = 10,
+                totalStoolCount = 4,
+                latestWeight = WeightDisplay(3450f, isActual = true, measuredOnDate = dec16),
+                latestWeightDelta = null,
+                notes = notes,
+            ),
+        )
+
+        val noNameNoNotes = SummarySharePrivacyOptions(includeBabyName = false, includeNotes = false)
+
+        // Day
+        val dayFull = SummaryShareFormatter.formatDaySummary(dayInput, noNameNoNotes)
+        val dayCompact = SummaryShareFormatter.formatDaySummaryCompactChat(dayInput, noNameNoNotes)
+        val dayCard = DaySummaryCardRenderer.buildDaySummaryCardModel(dayInput, noNameNoNotes)
+        assertFalse(dayFull.contains("ΜΑΡΙΑ"))
+        assertFalse(dayFull.contains("Μυστική σημείωση"))
+        assertFalse(dayFull.contains("Σημειώσεις:"))
+        assertFalse(dayCompact.contains("Μαρία"))
+        assertFalse(dayCompact.contains("Μυστική σημείωση"))
+        assertEquals("Σύνοψη ημέρας", dayCard.headerTitle)
+        assertTrue(dayCard.notes.isEmpty())
+
+        // Month
+        val monthFull = SummaryShareFormatter.formatPeriodSummary(monthInput, noNameNoNotes)
+        val monthCompact = SummaryShareFormatter.formatPeriodSummaryCompactChat(monthInput, noNameNoNotes)
+        val monthCard = DaySummaryCardRenderer.buildPeriodSummaryCardModel(monthInput, noNameNoNotes)
+        assertFalse(monthFull.contains("ΜΑΡΙΑ"))
+        assertFalse(monthFull.contains("Μυστική σημείωση"))
+        assertFalse(monthCompact.contains("Μαρία"))
+        assertFalse(monthCompact.contains("Μυστική σημείωση"))
+        assertEquals("Σύνοψη μήνα", monthCard.headerTitle)
+        assertTrue(monthCard.notes.isEmpty())
+
+        // Selected Dates (exclude name only, keep notes)
+        val noNameOnly = SummarySharePrivacyOptions(includeBabyName = false, includeNotes = true)
+        val selCompact = SummaryShareFormatter.formatSelectedDatesSummaryCompactChat(selectedInput, noNameOnly)
+        val selCard = DaySummaryCardRenderer.buildSelectedDatesSummaryCardModel(selectedInput, noNameOnly)
+        assertFalse(selCompact.contains("Μαρία"))
+        assertTrue(selCompact.contains("Μυστική σημείωση"))
+        assertEquals("Σύνοψη επιλεγμένων", selCard.headerTitle)
+        assertEquals(1, selCard.notes.size)
+
+        // Payload helpers
+        val payload = SummarySharePayload.Day(dayInput)
+        assertTrue(payload.hasBabyName())
+        assertTrue(payload.hasNotes())
+        val anonymized = payload.applyPrivacy(noNameNoNotes)
+        assertFalse(anonymized.hasBabyName())
+        assertFalse(anonymized.hasNotes())
     }
 }

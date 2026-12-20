@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
+import com.dayone.app.domain.validation.DayOneValidator
 import com.dayone.app.ui.components.AutoSizeSingleLineText
 import com.dayone.app.ui.components.DayOneCancelIconButton
 import com.dayone.app.ui.components.DayOneConfirmIconButton
@@ -101,6 +102,7 @@ internal fun FeedingSlotDialog(
     val parsedHour = hourText.toIntOrNull()?.takeIf { it in 0..23 }
     val parsedMinute = minuteText.toIntOrNull()?.takeIf { it in 0..59 }
     val isTimeValid = parsedHour != null && parsedMinute != null
+    val isNoteTooLong = note.trim().length > DayOneValidator.MAX_SLOT_NOTE_LENGTH
     val hasUnsavedChanges = hasFeedingSlotUnsavedChanges(
         initialSlot = initialSlot,
         hourText = hourText,
@@ -278,6 +280,17 @@ internal fun FeedingSlotDialog(
                     onValueChange = { note = it },
                     label = { Text("Σημείωση (προαιρετικό)") },
                     placeholder = { Text("π.χ. Αριστερό / Δεξί, ήρεμο") },
+                    isError = isNoteTooLong,
+                    supportingText = {
+                        Text(
+                            text = if (isNoteTooLong) {
+                                "Έως ${DayOneValidator.MAX_SLOT_NOTE_LENGTH} χαρακτήρες (${note.trim().length}/${DayOneValidator.MAX_SLOT_NOTE_LENGTH})"
+                            } else {
+                                "${note.trim().length}/${DayOneValidator.MAX_SLOT_NOTE_LENGTH}"
+                            },
+                            style = MaterialTheme.typography.labelSmall.tabularNumbers(),
+                        )
+                    },
                     singleLine = false,
                     minLines = 2,
                     maxLines = 4,
@@ -291,7 +304,7 @@ internal fun FeedingSlotDialog(
         },
         confirmButton = {
             DayOneConfirmIconButton(
-                enabled = isTimeValid,
+                enabled = isTimeValid && !isNoteTooLong,
                 hasUnsavedChanges = hasUnsavedChanges,
                 contentDescription = "Αποθήκευση",
                 iconSize = 22.dp,

@@ -184,6 +184,30 @@ class BabyProfilePhotoTest {
 
         assertNull(withoutPhoto.babyProfile?.photoPath)
     }
+
+    @Test
+    fun `saving baby profile rejects names over 80 chars or with control characters`() = runTest {
+        val repo = FakeDayOneRepository()
+        val store = FakeBabyPhotoStore()
+        val vm = BabyProfileViewModel(isOnboarding = true, repository = repo, photoStore = store)
+
+        vm.onGenderSelect(BabyGender.GIRL)
+        vm.onNameChange("Μ".repeat(81))
+        var saved = false
+        vm.onSave { saved = true }
+        assertFalse(saved)
+        assertNotNull(vm.uiState.value.validationError)
+
+        vm.onNameChange("Μαρία\nTest")
+        vm.onSave { saved = true }
+        assertFalse(saved)
+        assertNotNull(vm.uiState.value.validationError)
+
+        vm.onNameChange("Μ".repeat(80))
+        vm.onSave { saved = true }
+        assertTrue(saved)
+        assertEquals("Μ".repeat(80), repo.getBabyProfile()?.name)
+    }
 }
 
 private class FakeBabyPhotoStore(

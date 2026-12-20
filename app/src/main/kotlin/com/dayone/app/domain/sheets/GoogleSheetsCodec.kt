@@ -65,6 +65,10 @@ class GoogleSheetsCodec(
         internal fun neutralizeCsvFormula(value: String): String =
             GoogleSheetsCsvCodec.neutralizeFormula(value)
 
+        /** Delegates CSV formula un-escaping on import to [GoogleSheetsCsvCodec.deneutralizeFormula]. */
+        internal fun deneutralizeCsvFormula(value: String): String =
+            GoogleSheetsCsvCodec.deneutralizeFormula(value)
+
         /** Delegates RFC 4180 CSV cell formatting to [GoogleSheetsCsvCodec.formatCell]. */
         internal fun formatCsvCell(value: String, neutralizeFormulas: Boolean = true): String =
             GoogleSheetsCsvCodec.formatCell(value, neutralizeFormulas)

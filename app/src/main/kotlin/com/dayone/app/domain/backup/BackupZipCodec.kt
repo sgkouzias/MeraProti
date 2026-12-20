@@ -6,15 +6,16 @@ import com.dayone.app.domain.sheets.SheetsParseResult
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
+import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 /**
- * Encodes and decodes full offline backup `.zip` archives containing:
+ * Encodes and decodes full offline backup `.zip` archives containing strictly:
  * - `history.xlsx` (exact existing XLSX export)
  * - `profile_settings.json` (profile, settings, and `backupSchemaVersion: 1`)
- * - `baby_photo.jpg` (included only when a saved profile photo exists)
+ * - `baby_photo.jpg` (optional; included only when a saved profile photo exists)
  */
 class BackupZipCodec {
 
@@ -60,8 +61,9 @@ class BackupZipCodec {
     }
 
     /**
-     * Extracts and validates a backup `.zip` archive with strict entry count, size, and path-traversal
-     * guards, delegating `history.xlsx` validation to [sheetsCodec].
+     * Extracts and validates a backup `.zip` archive with strict allowlist, duplicate-entry,
+     * entry-count, size, JPEG-header, and path-traversal guards, delegating `history.xlsx`
+     * validation to [sheetsCodec].
      */
     fun decode(bytes: ByteArray, sheetsCodec: GoogleSheetsCodec): BackupZipParseResult {
         if (!GoogleSheetsXlsxCodec.isZipArchive(bytes)) {
@@ -103,6 +105,11 @@ class BackupZipCodec {
                 "Η φωτογραφία προφίλ ($ENTRY_BABY_PHOTO_JPG) στο αντίγραφο είναι κενή.",
             )
         }
+        if (rawPhotoBytes != null && !isValidJpegHeader(rawPhotoBytes)) {
+            return BackupZipParseResult.Error(
+                "Η φωτογραφία προφίλ ($ENTRY_BABY_PHOTO_JPG) δεν έχει έγκυρη επικεφαλίδα JPEG.",
+            )
+        }
 
         if (metadata?.profile?.hasPhoto == true && rawPhotoBytes == null) {
             return BackupZipParseResult.Error(
@@ -133,6 +140,7 @@ class BackupZipCodec {
 
     private fun readBoundedEntries(bytes: ByteArray): Map<String, ByteArray> {
         val result = linkedMapOf<String, ByteArray>()
+        val seenLowerNames = hashSetOf<String>()
         var totalBytes = 0L
         var entryCount = 0
         val buffer = ByteArray(8192)
@@ -148,28 +156,36 @@ class BackupZipCodec {
                 if (!isSafeEntryName(name)) {
                     error("μη ασφαλής διαδρομή αρχείου στο .zip")
                 }
-                if (!entry.isDirectory) {
-                    val out = ByteArrayOutputStream()
-                    var entryBytes = 0L
-                    var read = zip.read(buffer)
-                    while (read > 0) {
-                        entryBytes += read
-                        totalBytes += read
-                        if (totalBytes > MAX_TOTAL_UNCOMPRESSED_BYTES) {
-                            error("το αποσυμπιεσμένο μέγεθος υπερβαίνει τα 25 MB")
-                        }
-                        if (name == ENTRY_BABY_PHOTO_JPG && entryBytes > MAX_PHOTO_BYTES) {
-                            error("η φωτογραφία προφίλ υπερβαίνει τα 10 MB")
-                        }
-                        if (name == ENTRY_HISTORY_XLSX || name == ENTRY_PROFILE_SETTINGS_JSON || name == ENTRY_BABY_PHOTO_JPG) {
-                            out.write(buffer, 0, read)
-                        }
-                        read = zip.read(buffer)
-                    }
-                    if (name == ENTRY_HISTORY_XLSX || name == ENTRY_PROFILE_SETTINGS_JSON || name == ENTRY_BABY_PHOTO_JPG) {
-                        result[name] = out.toByteArray()
-                    }
+                if (entry.isDirectory) {
+                    error("μη επιτρεπτός φάκελος '$name' στο .zip")
                 }
+                val lowerName = name.lowercase(Locale.ROOT)
+                if (!seenLowerNames.add(lowerName)) {
+                    error("διπλότυπο αρχείο '$name' στο .zip")
+                }
+                if (name !in ALLOWED_ENTRIES) {
+                    error("μη επιτρεπτό αρχείο '$name' στο .zip")
+                }
+
+                val out = ByteArrayOutputStream()
+                var entryBytes = 0L
+                var read = zip.read(buffer)
+                while (read > 0) {
+                    entryBytes += read
+                    totalBytes += read
+                    if (totalBytes > MAX_TOTAL_UNCOMPRESSED_BYTES) {
+                        error("το αποσυμπιεσμένο μέγεθος υπερβαίνει τα 25 MB")
+                    }
+                    if (name == ENTRY_PROFILE_SETTINGS_JSON && entryBytes > MAX_METADATA_JSON_BYTES) {
+                        error("το αρχείο $ENTRY_PROFILE_SETTINGS_JSON υπερβαίνει το επιτρεπτό όριο (256 KB)")
+                    }
+                    if (name == ENTRY_BABY_PHOTO_JPG && entryBytes > MAX_PHOTO_BYTES) {
+                        error("η φωτογραφία προφίλ υπερβαίνει τα 10 MB")
+                    }
+                    out.write(buffer, 0, read)
+                    read = zip.read(buffer)
+                }
+                result[name] = out.toByteArray()
                 zip.closeEntry()
                 entry = zip.nextEntry
             }
@@ -179,6 +195,7 @@ class BackupZipCodec {
 
     private fun isSafeEntryName(name: String): Boolean {
         if (name.isBlank()) return false
+        if (name.contains('\u0000')) return false
         if (name.startsWith("/") || name.startsWith("\\")) return false
         if (name.contains("\\")) return false
         val segments = name.split('/')
@@ -186,8 +203,21 @@ class BackupZipCodec {
     }
 
     companion object {
+        private val ALLOWED_ENTRIES = setOf(
+            ENTRY_HISTORY_XLSX,
+            ENTRY_PROFILE_SETTINGS_JSON,
+            ENTRY_BABY_PHOTO_JPG,
+        )
         private const val MAX_ZIP_ENTRIES = 32
         private const val MAX_TOTAL_UNCOMPRESSED_BYTES = MAX_BACKUP_ZIP_BYTES
-        private const val MAX_PHOTO_BYTES = 10L * 1024L * 1024L
+        internal const val MAX_METADATA_JSON_BYTES = 256L * 1024L
+        internal const val MAX_PHOTO_BYTES = 10L * 1024L * 1024L
+
+        /** Returns `true` when [bytes] begins with the standard JPEG magic header (`FF D8 FF`). */
+        fun isValidJpegHeader(bytes: ByteArray): Boolean =
+            bytes.size >= 4 &&
+                bytes[0] == 0xFF.toByte() &&
+                bytes[1] == 0xD8.toByte() &&
+                bytes[2] == 0xFF.toByte()
     }
 }

@@ -127,7 +127,12 @@ internal class GoogleSheetsValidationHelpers(
             val seqStr = row.getOrElse(1) { "" }.trim()
             val timeStr = row.getOrElse(2) { "" }.trim()
             val amountStr = row.getOrElse(3) { "" }.trim()
-            val noteRaw = row.getOrElse(4) { "" }.trim()
+            val rawNoteCell = row.getOrElse(4) { "" }.trim()
+            val noteRaw = if (format == SheetsFileFormat.CSV) {
+                GoogleSheetsCsvCodec.deneutralizeFormula(rawNoteCell)
+            } else {
+                rawNoteCell
+            }
 
             val date = parseFlexibleDate(dateStr)
                 ?: return SheetsParseResult.Error("Μη έγκυρη ημερομηνία «$dateStr» στον πίνακα «${GoogleSheetsSchema.SHEET_FEEDING_SLOTS}» (γραμμή $rowNum).")
@@ -242,7 +247,7 @@ internal class GoogleSheetsValidationHelpers(
                 (parsedWeight < DayOneValidator.MIN_WEIGHT_GRAMS || parsedWeight > DayOneValidator.MAX_WEIGHT_GRAMS)
             ) {
                 return SheetsParseResult.Error(
-                    "Το Βάρος_g «$weightStr» είναι εκτός επιτρεπτού εύρους 500 – 25.000 g (γραμμή $rowNum).",
+                    "Το Βάρος_g «$weightStr» είναι εκτός επιτρεπτού εύρους 250 – 25.000 g (γραμμή $rowNum).",
                 )
             }
 
@@ -428,7 +433,7 @@ internal class GoogleSheetsValidationHelpers(
         ValidationError.STOOL_COUNT_TOO_HIGH ->
             "Η τιμή Κένωση υπερβαίνει το όριο των ${DayOneValidator.MAX_DIAPER_COUNT} ανά ημέρα ($context)."
         ValidationError.INVALID_WEIGHT_GRAMS ->
-            "Το Βάρος_g είναι εκτός επιτρεπτού εύρους 500 – 25.000 g ($context)."
+            "Το Βάρος_g είναι εκτός επιτρεπτού εύρους 250 – 25.000 g ($context)."
         ValidationError.NEGATIVE_SLOT_AMOUNT_ML ->
             "Τα ml συμπληρώματος δεν μπορούν να είναι αρνητικά ($context)."
         ValidationError.SLOT_AMOUNT_ML_TOO_HIGH ->
@@ -437,6 +442,14 @@ internal class GoogleSheetsValidationHelpers(
             "Το ημερήσιο σύνολο συμπληρώματος υπερβαίνει το όριο των ${DayOneValidator.MAX_DAILY_SUPPLEMENT_ML} ml ($context)."
         ValidationError.INVALID_TIME_MINUTES ->
             "Μη έγκυρη ώρα έναρξης στον πίνακα διαστημάτων ($context)."
+        ValidationError.SLOT_NOTE_TOO_LONG ->
+            "Η σημείωση στον πίνακα διαστημάτων υπερβαίνει τους ${DayOneValidator.MAX_SLOT_NOTE_LENGTH} χαρακτήρες ($context)."
+        ValidationError.TOO_MANY_SLOTS_PER_DAY ->
+            "Υπερβολικά πολλά διαστήματα ταΐσματος την ίδια ημέρα (έως ${DayOneValidator.MAX_SLOTS_PER_DAY}) ($context)."
+        ValidationError.BABY_NAME_TOO_LONG ->
+            "Το όνομα νεογνού υπερβαίνει τους ${DayOneValidator.MAX_BABY_NAME_LENGTH} χαρακτήρες ($context)."
+        ValidationError.INVALID_BABY_NAME ->
+            "Το όνομα νεογνού περιέχει μη έγκυρους χαρακτήρες ελέγχου ($context)."
     }
 
     companion object {

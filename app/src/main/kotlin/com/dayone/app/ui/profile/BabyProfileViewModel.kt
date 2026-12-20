@@ -9,6 +9,9 @@ import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.domain.model.BabyProfile
 import com.dayone.app.domain.repository.DayOneRepository
 import com.dayone.app.domain.storage.BabyPhotoStore
+import com.dayone.app.domain.validation.DayOneValidator
+import com.dayone.app.domain.validation.ValidationResult
+import com.dayone.app.ui.util.GreekFormatters
 import com.dayone.app.ui.util.singleViewModelFactory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -190,6 +193,16 @@ class BabyProfileViewModel(
     fun onSave(onSaved: () -> Unit) {
         val current = _uiState.value
         if (current.isSaving || current.isProcessingPhoto) return
+
+        val nameValidation = DayOneValidator().validateBabyName(current.nameInput)
+        if (nameValidation is ValidationResult.Invalid) {
+            _uiState.update {
+                it.copy(
+                    validationError = GreekFormatters.validationErrorMessage(nameValidation.reason),
+                )
+            }
+            return
+        }
 
         val trimmedName = normalizeWhitespace(current.nameInput).orEmpty()
         if (trimmedName.isNotBlank() && current.selectedGender == null) {

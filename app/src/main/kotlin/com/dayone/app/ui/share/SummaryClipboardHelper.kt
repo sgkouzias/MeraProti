@@ -95,6 +95,19 @@ object SummaryClipboardHelper {
         }
     }
 
+    internal fun buildSensitiveClipData(label: String, text: String): ClipData =
+        ClipData.newPlainText(label, text).apply {
+            val extras = PersistableBundle().apply {
+                val key = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    ClipDescription.EXTRA_IS_SENSITIVE
+                } else {
+                    EXTRA_IS_SENSITIVE_COMPAT
+                }
+                putBoolean(key, true)
+            }
+            description.extras = extras
+        }
+
     private class AndroidClipboardOps(
         private val appContext: Context,
     ) : ClipboardOps {
@@ -102,17 +115,7 @@ object SummaryClipboardHelper {
             get() = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
 
         override fun setSensitivePlainText(label: String, text: String) {
-            val clip = ClipData.newPlainText(label, text).apply {
-                val extras = PersistableBundle().apply {
-                    val key = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        ClipDescription.EXTRA_IS_SENSITIVE
-                    } else {
-                        EXTRA_IS_SENSITIVE_COMPAT
-                    }
-                    putBoolean(key, true)
-                }
-                description.extras = extras
-            }
+            val clip = buildSensitiveClipData(label, text)
             runCatching { clipboard?.setPrimaryClip(clip) }
         }
 

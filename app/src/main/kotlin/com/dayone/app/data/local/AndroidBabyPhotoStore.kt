@@ -8,9 +8,11 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
+import com.dayone.app.domain.backup.BackupZipCodec
 import com.dayone.app.domain.storage.BabyPhotoStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
@@ -119,6 +121,12 @@ class AndroidBabyPhotoStore(
             if (bytes.isEmpty()) {
                 error("Η εικόνα προφίλ είναι κενή.")
             }
+            if (bytes.size.toLong() > BackupZipCodec.MAX_PHOTO_BYTES) {
+                error("Η εικόνα προφίλ υπερβαίνει το επιτρεπτό όριο (10 MB).")
+            }
+            if (!BackupZipCodec.isValidJpegHeader(bytes)) {
+                error("Η εικόνα προφίλ δεν έχει έγκυρη επικεφαλίδα JPEG.")
+            }
             val boundsOptions = BitmapFactory.Options().apply {
                 inJustDecodeBounds = true
             }
@@ -127,6 +135,15 @@ class AndroidBabyPhotoStore(
             val rawH = boundsOptions.outHeight
             if (rawW <= 0 || rawH <= 0) {
                 error("Δεν ήταν δυνατή η αποκωδικοποίηση της εικόνας προφίλ.")
+            }
+            if (rawW > MAX_SOURCE_DIMENSION_PX || rawH > MAX_SOURCE_DIMENSION_PX ||
+                rawW.toLong() * rawH.toLong() > MAX_SOURCE_PIXELS
+            ) {
+                error("Οι διαστάσεις της εικόνας προφίλ υπερβαίνουν το ασφαλές όριο.")
+            }
+            val mimeType = boundsOptions.outMimeType
+            if (mimeType != null && !mimeType.equals("image/jpeg", ignoreCase = true)) {
+                error("Η εικόνα προφίλ πρέπει να είναι σε μορφή JPEG.")
             }
 
             var sampleSize = 1
@@ -140,18 +157,30 @@ class AndroidBabyPhotoStore(
             val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOptions)
                 ?: error("Δεν ήταν δυνατή η αποκωδικοποίηση της εικόνας προφίλ.")
 
-            val maxDim = maxOf(decoded.width, decoded.height)
+            val orientation = runCatching {
+                ExifInterface(ByteArrayInputStream(bytes)).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL,
+                )
+            }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+
+            val oriented = applyExifOrientation(decoded, orientation)
+            if (oriented !== decoded && !decoded.isRecycled) {
+                decoded.recycle()
+            }
+
+            val maxDim = maxOf(oriented.width, oriented.height)
             val bitmapToSave = if (maxDim > MAX_DIMENSION_PX) {
                 val scale = MAX_DIMENSION_PX.toFloat() / maxDim.toFloat()
-                val targetW = (decoded.width * scale).roundToInt().coerceAtLeast(1)
-                val targetH = (decoded.height * scale).roundToInt().coerceAtLeast(1)
-                Bitmap.createScaledBitmap(decoded, targetW, targetH, true).also { scaled ->
-                    if (scaled !== decoded && !decoded.isRecycled) {
-                        decoded.recycle()
+                val targetW = (oriented.width * scale).roundToInt().coerceAtLeast(1)
+                val targetH = (oriented.height * scale).roundToInt().coerceAtLeast(1)
+                Bitmap.createScaledBitmap(oriented, targetW, targetH, true).also { scaled ->
+                    if (scaled !== oriented && !oriented.isRecycled) {
+                        oriented.recycle()
                     }
                 }
             } else {
-                decoded
+                oriented
             }
 
             try {
@@ -180,6 +209,12 @@ class AndroidBabyPhotoStore(
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 val width = info.size.width
                 val height = info.size.height
+                if (width <= 0 || height <= 0 ||
+                    width > MAX_SOURCE_DIMENSION_PX || height > MAX_SOURCE_DIMENSION_PX ||
+                    width.toLong() * height.toLong() > MAX_SOURCE_PIXELS
+                ) {
+                    error("Οι διαστάσεις της εικόνας υπερβαίνουν το ασφαλές όριο.")
+                }
                 val maxDim = maxOf(width, height)
                 if (maxDim > MAX_DIMENSION_PX && width > 0 && height > 0) {
                     val scale = MAX_DIMENSION_PX.toFloat() / maxDim.toFloat()
@@ -200,6 +235,11 @@ class AndroidBabyPhotoStore(
         val rawW = boundsOptions.outWidth
         val rawH = boundsOptions.outHeight
         if (rawW <= 0 || rawH <= 0) return null
+        if (rawW > MAX_SOURCE_DIMENSION_PX || rawH > MAX_SOURCE_DIMENSION_PX ||
+            rawW.toLong() * rawH.toLong() > MAX_SOURCE_PIXELS
+        ) {
+            return null
+        }
 
         var sampleSize = 1
         while (maxOf(rawW / sampleSize, rawH / sampleSize) > MAX_DIMENSION_PX * 2) {
@@ -267,6 +307,8 @@ class AndroidBabyPhotoStore(
     companion object {
         private const val PHOTOS_DIR_NAME = "baby_photos"
         private const val MAX_DIMENSION_PX = 512
+        private const val MAX_SOURCE_DIMENSION_PX = 16_384
+        private const val MAX_SOURCE_PIXELS = 64_000_000L
         private const val JPEG_QUALITY = 90
     }
 }

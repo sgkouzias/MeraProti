@@ -13,6 +13,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -35,6 +38,7 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -64,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.dayone.app.domain.formatter.SummarySharePrivacyOptions
 import com.dayone.app.ui.share.DaySummaryShareManager
 import com.dayone.app.ui.share.SummaryClipboardHelper
 import com.dayone.app.ui.share.SummarySharePayload
@@ -90,6 +95,7 @@ import kotlinx.coroutines.launch
  * @param imageSharePayload Optional payload used to render the offline PNG card in the chooser.
  * @param onShareClick Optional override for the share button (takes precedence over the built-in chooser).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SummaryShareDialog(
     title: String,
@@ -105,13 +111,43 @@ fun SummaryShareDialog(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
-    var copiedFeedback by remember(summaryText) { mutableStateOf(false) }
+
+    val hasBabyName = remember(imageSharePayload) { imageSharePayload?.hasBabyName() == true }
+    val hasNotes = remember(imageSharePayload) { imageSharePayload?.hasNotes() == true }
+    var includeBabyName by remember(imageSharePayload) { mutableStateOf(true) }
+    var includeNotes by remember(imageSharePayload) { mutableStateOf(true) }
+
+    val privacyOptions = remember(includeBabyName, includeNotes) {
+        SummarySharePrivacyOptions(
+            includeBabyName = includeBabyName,
+            includeNotes = includeNotes,
+        )
+    }
+    val effectivePayload = remember(imageSharePayload, privacyOptions) {
+        imageSharePayload?.applyPrivacy(privacyOptions)
+    }
+    val effectiveSummaryText = remember(summaryText, effectivePayload, privacyOptions) {
+        if (effectivePayload == null || (privacyOptions.includeBabyName && privacyOptions.includeNotes)) {
+            summaryText
+        } else {
+            effectivePayload.formatFullSummary()
+        }
+    }
+    val effectiveCompactShareText = remember(compactShareText, effectivePayload, privacyOptions) {
+        when {
+            compactShareText == null -> null
+            effectivePayload == null || (privacyOptions.includeBabyName && privacyOptions.includeNotes) -> compactShareText
+            else -> effectivePayload.formatCompactSummary()
+        }
+    }
+
+    var copiedFeedback by remember(effectiveSummaryText) { mutableStateOf(false) }
     var lastShareClickMs by remember { mutableLongStateOf(0L) }
     var showShareFormatDialog by remember { mutableStateOf(false) }
     var isRenderingShareImage by remember { mutableStateOf(false) }
     var shareImageError by remember { mutableStateOf<String?>(null) }
-    val displayText = remember(summaryText, boldLineCount) {
-        buildStyledSummaryText(summaryText, boldLineCount)
+    val displayText = remember(effectiveSummaryText, boldLineCount) {
+        buildStyledSummaryText(effectiveSummaryText, boldLineCount)
     }
 
     AlertDialog(
@@ -148,6 +184,72 @@ fun SummaryShareDialog(
                 modifier = Modifier.dayOneAnimateContentSize(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                if (imageSharePayload != null && (hasBabyName || hasNotes)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            if (hasBabyName) {
+                                FilterChip(
+                                    selected = includeBabyName,
+                                    onClick = { includeBabyName = !includeBabyName },
+                                    label = {
+                                        Text(
+                                            text = "Όνομα",
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    },
+                                    leadingIcon = if (includeBabyName) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                )
+                            }
+                            if (hasNotes) {
+                                FilterChip(
+                                    selected = includeNotes,
+                                    onClick = { includeNotes = !includeNotes },
+                                    label = {
+                                        Text(
+                                            text = "Σημειώσεις",
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    },
+                                    leadingIcon = if (includeNotes) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                )
+                            }
+                        }
+                        if (!includeBabyName || !includeNotes) {
+                            Text(
+                                text = "Εξαιρούνται από κείμενο, αντιγραφή και PNG",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -166,7 +268,7 @@ fun SummaryShareDialog(
                                 .padding(14.dp),
                         )
                     } else {
-                        val lines = remember(summaryText) { summaryText.split("\n") }
+                        val lines = remember(effectiveSummaryText) { effectiveSummaryText.split("\n") }
                         val lastSingleLineIndex = remember(lines, singleLineIndices) {
                             singleLineIndices.filter { it in lines.indices }.maxOrNull() ?: -1
                         }
@@ -267,7 +369,7 @@ fun SummaryShareDialog(
             ) {
                 OutlinedButton(
                     onClick = {
-                        SummaryClipboardHelper.copySummary(context, shareSubject, summaryText)
+                        SummaryClipboardHelper.copySummary(context, shareSubject, effectiveSummaryText)
                         haptic.performConfirm()
                         copiedFeedback = true
                     },
@@ -296,7 +398,7 @@ fun SummaryShareDialog(
                         haptic.performConfirm()
                         when {
                             onShareClick != null -> onShareClick()
-                            compactShareText != null && imageSharePayload != null -> {
+                            compactShareText != null && effectivePayload != null -> {
                                 shareImageError = null
                                 showShareFormatDialog = true
                             }
@@ -304,7 +406,7 @@ fun SummaryShareDialog(
                                 val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
                                     putExtra(Intent.EXTRA_SUBJECT, shareSubject)
-                                    putExtra(Intent.EXTRA_TEXT, summaryText)
+                                    putExtra(Intent.EXTRA_TEXT, effectiveSummaryText)
                                 }
                                 runCatching {
                                     context.startActivity(Intent.createChooser(sendIntent, "Κοινοποίηση σύνοψης"))
@@ -333,12 +435,12 @@ fun SummaryShareDialog(
         },
     )
 
-    if (showShareFormatDialog && compactShareText != null && imageSharePayload != null) {
+    if (showShareFormatDialog && effectiveCompactShareText != null && effectivePayload != null) {
         DaySummaryShareFormatDialog(
             isRenderingImage = isRenderingShareImage,
             errorMessage = shareImageError,
             onShareText = {
-                val intent = DaySummaryShareManager.buildCompactTextShareIntent(compactShareText)
+                val intent = DaySummaryShareManager.buildCompactTextShareIntent(effectiveCompactShareText)
                 runCatching { context.startActivity(intent) }
                 showShareFormatDialog = false
             },
@@ -348,7 +450,7 @@ fun SummaryShareDialog(
                 shareImageError = null
                 coroutineScope.launch {
                     try {
-                        DaySummaryShareManager.renderAndWriteSummaryPng(context, imageSharePayload)
+                        DaySummaryShareManager.renderAndWriteSummaryPng(context, effectivePayload)
                             .onSuccess { outFile ->
                                 val intent = DaySummaryShareManager.buildImageShareIntent(context, outFile)
                                 runCatching { context.startActivity(intent) }

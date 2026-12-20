@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dayone.app.domain.model.BabyGender
+import com.dayone.app.domain.validation.DayOneValidator
 import com.dayone.app.ui.components.AutoSizeSingleLineText
 import com.dayone.app.ui.components.DayOneConfirmIconButton
 import com.dayone.app.ui.theme.performToggle
@@ -221,14 +222,27 @@ fun BabyProfileScreen(
                 )
 
                 // Baby name
+                val nameLength = uiState.nameInput.trim().length
+                val isNameTooLong = nameLength > DayOneValidator.MAX_BABY_NAME_LENGTH
+                val showNameCounter = nameLength >= (DayOneValidator.MAX_BABY_NAME_LENGTH - 15)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedTextField(
                         value = uiState.nameInput,
                         onValueChange = onNameChange,
                         label = { Text("Όνομα νεογνού") },
                         placeholder = { Text("π.χ. Νίκος ή Μαρία (προαιρετικό)") },
+                        isError = isNameTooLong,
                         supportingText = {
-                            Text("Μπορείτε να το συμπληρώσετε ή να το τροποποιήσετε αργότερα.")
+                            Text(
+                                text = when {
+                                    isNameTooLong ->
+                                        "Έως ${DayOneValidator.MAX_BABY_NAME_LENGTH} χαρακτήρες ($nameLength/${DayOneValidator.MAX_BABY_NAME_LENGTH})"
+                                    showNameCounter ->
+                                        "$nameLength/${DayOneValidator.MAX_BABY_NAME_LENGTH}"
+                                    else ->
+                                        "Μπορείτε να το συμπληρώσετε ή να το τροποποιήσετε αργότερα."
+                                },
+                            )
                         },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(

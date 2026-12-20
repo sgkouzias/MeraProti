@@ -18,14 +18,16 @@ Offline-first εφαρμογή Android στα Ελληνικά για την κ�
 
 ## Κοινοποίηση
 
-Και οι τρεις συνόψεις (**Ημέρας**, **Μήνα**, **Επιλεγμένων ημερών**) προσφέρουν κοινό διάλογο επιλογής:
+Και οι τρεις συνόψεις (**Ημέρας**, **Μήνα**, **Επιλεγμένων ημερών**) προσφέρουν κοινό διάλογο επιλογής με προαιρετική **εξαίρεση ονόματος και σημειώσεων** (ισχύει ταυτόχρονα για προεπισκόπηση, αντιγραφή, compact κείμενο και PNG):
 
 | Μορφή | Περιγραφή | Λεπτομέρειες |
 | --- | --- | --- |
 | **Κείμενο (Compact)** | Φιλικό για στενά chat bubbles (Viber / Messenger) | Χωρίς γραμμές `────`, χωρίς περιττό `EXTRA_SUBJECT`, απόκρυψη ελλιπών πεδίων |
-| **Εικόνα (PNG)** | Καθαρή, 100% offline κάρτα (`1080 px`) με διακριτικό λογότυπο στην αρχή | Μέσω `FileProvider` (`gr.meraproti.app.fileprovider`, [file_paths.xml](app/src/main/res/xml/file_paths.xml)) από `cacheDir/share/` (`summary_day_*.png`, `summary_month_*.png`, `summary_selected_*.png`) με καθαρισμό παλιών `*.png` |
+| **Εικόνα (PNG)** | Καθαρή, 100% offline κάρτα (`1080 px`) με διακριτικό λογότυπο στην αρχή | Μέσω `FileProvider` (`gr.meraproti.app.fileprovider`, [file_paths.xml](app/src/main/res/xml/file_paths.xml)) από `cacheDir/share/` με μοναδικό όνομα (`summary_*_<timestamp>_<nonce>.png`) και ξεχωριστή διατήρηση/εκκαθάριση |
 
-Η οθόνη **Γράφημα** υποστηρίζει επίσης κοινοποίηση του επιλεγμένου γραφήματος ως κάρτα **PNG** υψηλής αντίθεσης (σταθερή φωτεινή παλέτα, ανεξάρτητη από το νυχτερινό θέμα) στο `cacheDir/share/chart_<type>_YYYY-MM-DD.png` μέσω του ίδιου `FileProvider` pipeline.
+Η οθόνη **Γράφημα** ανοίγει διάλογο **προεπισκόπησης & επιβεβαίωσης** που εμφανίζει την ίδια ακριβώς εικόνα με το τελικό PNG (χωρίς όνομα ή σημειώσεις, σταθερή φωτεινή παλέτα ανεξάρτητη από το νυχτερινό θέμα) πριν γραφτεί στο `cacheDir/share/chart_<type>_YYYY-MM-DD_<timestamp>_<nonce>.png` με ξεχωριστό καθαρισμό από τις κάρτες σύνοψης.
+
+Η αντιγραφή κειμένου στο πρόχειρο επισημαίνεται ως ευαίσθητη (`EXTRA_IS_SENSITIVE` όπου υποστηρίζεται / compat extra) με **best-effort** αυτόματη εκκαθάριση σε 60″ (και στο reset) μόνο εφόσον το πρόχειρο περιέχει ακόμη το ίδιο κείμενο.
 
 ## Backup, Επαναφορά & Ιδιωτικότητα
 
@@ -36,10 +38,10 @@ Offline-first εφαρμογή Android στα Ελληνικά για την κ�
 
 > **Σημείωση ιδιωτικότητας:** Τα αντίγραφα `.zip` είναι **μη κρυπτογραφημένα (plaintext)** και περιέχουν ιστορικό, προφίλ, ρυθμίσεις και προαιρετικά φωτογραφία. Αν επιλέξετε φάκελο SAF που συγχρονίζεται σε cloud πάροχο (π.χ. Google Drive / Nextcloud), τα αρχεία ενδέχεται να ανέβουν εκτός συσκευής.
 
-- **Επιβεβαιωμένη καταγραφή & σειριοποίηση**: η δημιουργία `.zip` είναι άμεση χωρίς κωδικούς· το `lastBackupEpochMs` ενημερώνεται μόνο μετά από επιβεβαιωμένη, επαληθευμένη εγγραφή πλήρους `.zip` (με `Mutex` ανάμεσα σε manual backup και worker).
-- **Ασφαλής SAF εγγραφή & rotation**: εγγραφή σε `.tmp` → έλεγχος read-back → rename, exponential backoff retry για παροδικά σφάλματα I/O (μόνιμο σφάλμα σε ανάκληση άδειας) και rotation έως **5** `meraproti_autobackup_*.zip` χωρίς διαγραφή χειροκίνητων/ξένων αρχείων.
-- **Μη καταστροφική επαναφορά**: staging & cross-validation όλων των αρχείων πριν από αλλαγή σε DB/φωτογραφία/DataStore, διατήρηση υπάρχουσας φωτογραφίας όταν `hasPhoto == false`, ατομικό `@Transaction` και rollback σε αποτυχία.
-- **Ασφαλές reset**: διπλή επιβεβαίωση, ανάκληση SAF permission (`releasePersistableUriPermission`), καθαρισμός ρυθμίσεων/υπενθύμισης και προαιρετική διαγραφή εξωτερικών `meraproti_autobackup_*.zip` (προεπιλογή: διατήρηση).
+- **Επιβεβαιωμένη καταγραφή & σειριοποίηση**: η δημιουργία `.zip` είναι άμεση χωρίς κωδικούς· το `lastBackupEpochMs` ενημερώνεται μόνο μετά από επιβεβαιωμένη, επαληθευμένη εγγραφή πλήρους `.zip` (με `Mutex` ανάμεσα σε manual backup, worker και reset).
+- **Ασφαλής SAF εγγραφή & rotation (best-effort)**: εγγραφή σε `.tmp` → έλεγχος read-back → rename (με fallback επαληθευμένης αντιγραφής αν ο πάροχος SAF δεν υποστηρίζει rename), exponential backoff retry για παροδικά σφάλματα I/O (μόνιμο σφάλμα σε ανάκληση άδειας) και rotation έως **5** `meraproti_autobackup_*.zip` χωρίς διαγραφή χειροκίνητων/ξένων αρχείων· αν ο πάροχος SAF αρνηθεί διαγραφή, εμφανίζεται προειδοποίηση.
+- **Μη καταστροφική επαναφορά & validation**: αυστηρό allowlist και απόρριψη διπλότυπων/άγνωστων ZIP entries, όριο βάθους JSON (`32`) και αυστηρός έλεγχος `backupSchemaVersion`, JPEG magic bytes & ασφαλές decode πριν από αλλαγές, όρια πεδίων (όνομα `<= 80`, σημείωση `<= 500`, slots/ημέρα `<= 48`, βάρος `250 – 25.000 g`), διατήρηση υπάρχουσας φωτογραφίας όταν `hasPhoto == false`, ατομικό `@Transaction` και rollback σε αποτυχία.
+- **Reset (best-effort για εξωτερικά)**: διπλή επιβεβαίωση, εκτέλεση τοπικού reset πρώτα (DB, φωτογραφίες, `exports/`, `cacheDir/share/`, ρυθμίσεις/υπενθύμιση, matching clipboard), best-effort αποδέσμευση άδειας SAF (`releasePersistableUriPermission`) και προαιρετική διαγραφή εξωτερικών `meraproti_autobackup_*.zip` (προεπιλογή: διατήρηση, με επαλήθευση και προειδοποίηση σε αποτυχία). Αρχεία που εξήχθησαν ή κοινοποιήθηκαν εκτός εφαρμογής/φακέλου SAF δεν μπορούν να διαγραφούν από την εφαρμογή.
 - **Αποκλεισμός Android backup**: `android:allowBackup="false"`, ρητή εξαίρεση `datastore/backup_settings.preferences_pb` στα [backup_rules.xml](app/src/main/res/xml/backup_rules.xml) και [data_extraction_rules.xml](app/src/main/res/xml/data_extraction_rules.xml), και εμφανής προειδοποίηση σε corruption του DataStore.
 
 ## Για Developers
@@ -54,8 +56,8 @@ Offline-first εφαρμογή Android στα Ελληνικά για την κ�
 ```
 
 - **CI ([build-apk.yml](.github/workflows/build-apk.yml))**: σε push/PR στο `main` τρέχει unit tests, compile `androidTest`, blocking `lintDebug`, παράγει `meraproti-debug-apk` και εκτελεί `connectedDebugAndroidTest` σε emulator.
-- **Release ([release.yml](.github/workflows/release.yml))**: σε push tag `v*.*.*` τρέχει tests + blocking `lintDebug` / `lintRelease`, υπογράφει & επαληθεύει το `release` APK (`apksigner verify`) και δημοσιεύει GitHub Release.
-- **Οδηγοί & Release docs**: [CHANGELOG.md](CHANGELOG.md) • [docs/release.md](docs/release.md) (keystore & tags) • [docs/qa-checklist.md](docs/qa-checklist.md) • [docs/MIGRATION_AND_RELEASE.md](docs/MIGRATION_AND_RELEASE.md).
+- **Release ([release.yml](.github/workflows/release.yml))**: σε push tag `v*.*.*` ελέγχει αντιστοίχιση tag–`versionName`, τρέχει `testDebugUnitTest` + blocking `lintDebug` / `lintRelease`, υπογράφει & ελέγχει ακεραιότητα υπογραφής με `apksigner verify` και δημοσιεύει GitHub Release (τα `connectedDebugAndroidTest`, ο έλεγχος certificate fingerprint και το device QA εκτελούνται ξεχωριστά).
+- **Ασφάλεια & Docs**: [SECURITY.md](SECURITY.md) (πολιτική αναφοράς & actions pinning) • [`.github/dependabot.yml`](.github/dependabot.yml) • [CHANGELOG.md](CHANGELOG.md) • [docs/release.md](docs/release.md) • [docs/qa-checklist.md](docs/qa-checklist.md) • [docs/MIGRATION_AND_RELEASE.md](docs/MIGRATION_AND_RELEASE.md).
 
 ## Άδεια & Απόδοση (License & Attribution)
 

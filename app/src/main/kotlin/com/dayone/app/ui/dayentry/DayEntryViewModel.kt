@@ -417,7 +417,7 @@ class DayEntryViewModel(
                 if (record == null) {
                     _uiState.update { current ->
                         current.copy(
-                            validationMessage = "Ελέγξτε την τιμή βάρους (500 – 25.000 g).",
+                            validationMessage = "Ελέγξτε την τιμή βάρους (250 – 25.000 g).",
                             saveFeedbackMessage = null,
                             hasUnsavedChanges = computeDayEntryHasUnsavedChanges(current, latestPersistedRecord),
                         )

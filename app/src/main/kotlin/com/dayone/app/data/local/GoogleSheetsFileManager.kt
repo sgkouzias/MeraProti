@@ -199,7 +199,7 @@ class GoogleSheetsFileManager(
             }
             runCatching {
                 val shareDir = File(appContext.cacheDir, DaySummaryShareManager.SHARE_CACHE_SUBDIR)
-                DaySummaryShareManager.cleanOldSharePngs(shareDir)
+                DaySummaryShareManager.cleanAllSharePngs(shareDir)
             }
         }
     }

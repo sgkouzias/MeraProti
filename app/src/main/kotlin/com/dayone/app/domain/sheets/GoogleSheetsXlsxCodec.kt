@@ -29,6 +29,7 @@ internal sealed interface XlsxDecodeResult {
 internal object GoogleSheetsXlsxCodec {
 
     private const val REL_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    private const val MAX_XLSX_ENTRIES = 128
     private const val MAX_XLSX_UNCOMPRESSED_BYTES = 20L * 1024L * 1024L
 
     /** Returns `true` when [bytes] starts with the standard PK\x03\x04 ZIP magic header. */
@@ -137,10 +138,23 @@ internal object GoogleSheetsXlsxCodec {
     private fun readZipEntries(bytes: ByteArray): Map<String, ByteArray> {
         val result = linkedMapOf<String, ByteArray>()
         var totalUncompressed = 0L
+        var entryCount = 0
         ZipInputStream(ByteArrayInputStream(bytes)).use { zis ->
             var entry = zis.nextEntry
             while (entry != null) {
+                entryCount++
+                if (entryCount > MAX_XLSX_ENTRIES) {
+                    error("Υπερβολικός αριθμός αρχείων στο .xlsx.")
+                }
+                val rawName = entry.name
+                if (!isSafeZipEntryName(rawName)) {
+                    error("Μη ασφαλής διαδρομή αρχείου στο .xlsx.")
+                }
                 if (!entry.isDirectory) {
+                    val normalizedName = rawName.trimStart('/')
+                    if (result.containsKey(normalizedName)) {
+                        error("Διπλότυπο αρχείο '$normalizedName' στο .xlsx.")
+                    }
                     val out = ByteArrayOutputStream()
                     val buffer = ByteArray(8192)
                     var read = zis.read(buffer)
@@ -152,13 +166,20 @@ internal object GoogleSheetsXlsxCodec {
                         out.write(buffer, 0, read)
                         read = zis.read(buffer)
                     }
-                    result[entry.name.trimStart('/')] = out.toByteArray()
+                    result[normalizedName] = out.toByteArray()
                 }
                 zis.closeEntry()
                 entry = zis.nextEntry
             }
         }
         return result
+    }
+
+    private fun isSafeZipEntryName(name: String): Boolean {
+        if (name.isBlank()) return false
+        if (name.contains('\u0000')) return false
+        if (name.contains('\\')) return false
+        return name.split('/').none { it == ".." }
     }
 
     private fun newXmlDocument(bytes: ByteArray) = DocumentBuilderFactory.newInstance().apply {

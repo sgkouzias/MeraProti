@@ -55,6 +55,6 @@ apksigner verify --verbose --print-certs app/build/outputs/apk/release/app-relea
    git tag -a v1.0.0 -m "Μέρα Πρώτη v1.0.0"
    git push origin v1.0.0
    ```
-7. Επιβεβαιώστε ότι το workflow [`release.yml`](../.github/workflows/release.yml) ολοκληρώθηκε πράσινο, κατεβάστε το `app-release.apk` από το GitHub Release και επαληθεύστε την υπογραφή/εγκατάσταση σε δοκιμαστική συσκευή.
+7. Επιβεβαιώστε ότι το workflow [`release.yml`](../.github/workflows/release.yml) ολοκληρώθηκε πράσινο (έλεγχος tag–`versionName`, `testDebugUnitTest`, `lintDebug`/`lintRelease`, `assembleRelease`, `apksigner verify`· τα `connectedDebugAndroidTest` καλύπτονται από το `build-apk.yml`). Κατεβάστε το `app-release.apk` από το GitHub Release, συγκρίνετε το SHA-256 fingerprint με το keystore σας και δοκιμάστε εγκατάσταση σε συσκευή.
 
 > Για μετανάστευση από `com.dayone.app` ή επίλυση συγκρούσεων υπογραφής (`debug` vs `release`), δείτε [`docs/MIGRATION_AND_RELEASE.md`](MIGRATION_AND_RELEASE.md).

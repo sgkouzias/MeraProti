@@ -468,9 +468,9 @@ class GoogleSheetsSyncTest {
             slotRows.forEach { appendLine(it) }
         }.toByteArray(StandardCharsets.UTF_8)
 
-        // Boundary valid: urine=40, stool=40, weight=500, 4x500ml = 2000ml
+        // Boundary valid: urine=40, stool=40, weight=250 (premature infant), 4x500ml = 2000ml
         val validLowWeightAndMaxIntake = buildCsv(
-            dailyRow = "2026-12-14,Όχι,4,2000,40,40,500,Ναι",
+            dailyRow = "2026-12-14,Όχι,4,2000,40,40,250,Ναι",
             slotRows = listOf(
                 "2026-12-14,1,02:00,500,Συμπλήρωμα",
                 "2026-12-14,2,08:00,500,Συμπλήρωμα",
@@ -513,10 +513,107 @@ class GoogleSheetsSyncTest {
         assertTrue(codec.parse(buildCsv("2026-12-14,Ναι,0,0,41,2,3400,Ναι")) is SheetsParseResult.Error)
         assertTrue(codec.parse(buildCsv("2026-12-14,Ναι,0,0,5,41,3400,Ναι")) is SheetsParseResult.Error)
 
-        // Reject weight < 500 and weight > 25000 (actual and carried-forward)
-        assertTrue(codec.parse(buildCsv("2026-12-14,Ναι,0,0,5,2,499,Ναι")) is SheetsParseResult.Error)
+        // Reject weight < 250 and weight > 25000 (actual and carried-forward)
+        assertTrue(codec.parse(buildCsv("2026-12-14,Ναι,0,0,5,2,249,Ναι")) is SheetsParseResult.Error)
         assertTrue(codec.parse(buildCsv("2026-12-14,Ναι,0,0,5,2,25001,Ναι")) is SheetsParseResult.Error)
         assertTrue(codec.parse(buildCsv("2026-12-14,Ναι,0,0,5,2,30000,Όχι")) is SheetsParseResult.Error)
+
+        // Reject note > 500 chars and > 48 slots per day
+        val longNoteCsv = buildCsv(
+            dailyRow = "2026-12-14,Ναι,1,0,5,2,3400,Ναι",
+            slotRows = listOf("2026-12-14,1,08:00,0,Μητρικός | ${"α".repeat(501)}"),
+        )
+        assertTrue(codec.parse(longNoteCsv) is SheetsParseResult.Error)
+
+        val tooManySlotsCsv = buildCsv(
+            dailyRow = "2026-12-14,Ναι,49,0,5,2,3400,Ναι",
+            slotRows = (1..49).map { idx ->
+                val minutes = ((idx - 1) * 20) % 1440
+                val hh = (minutes / 60).toString().padStart(2, '0')
+                val mm = (minutes % 60).toString().padStart(2, '0')
+                "2026-12-14,$idx,$hh:$mm,0,Μητρικός"
+            },
+        )
+        assertTrue(codec.parse(tooManySlotsCsv) is SheetsParseResult.Error)
+    }
+
+    @Test
+    fun `csv round-trip preserves notes starting with formula triggers and unescapes neutralized cells`() {
+        val d1 = LocalDate.of(2026, 12, 16)
+        val formulaNotes = listOf("=1+1", "+note", "-note", "@mention", "'αριστερό")
+        val slots = formulaNotes.mapIndexed { idx, note ->
+            FeedingSlot(
+                id = idx + 1L,
+                dayDate = d1,
+                timeMinutesOfDay = 60 + idx * 30,
+                feedingType = FeedingType.BREAST,
+                note = note,
+                orderIndex = idx,
+            )
+        }
+        val exportedCsv = codec.exportToCsv(listOf(DayRecord(date = d1, feedingSlots = slots)))
+        val parsed = codec.parse(exportedCsv)
+        assertTrue(parsed is SheetsParseResult.Success)
+        assertEquals(
+            formulaNotes,
+            (parsed as SheetsParseResult.Success).data.records.single().feedingSlots.map { it.note },
+        )
+
+        // Direct externally-neutralized CSV cells (starting with apostrophe before trigger)
+        val rawNeutralizedCsv = buildString {
+            appendLine("[${GoogleSheetsSchema.SHEET_DAILY_SUMMARY}]")
+            appendLine(GoogleSheetsSchema.DAILY_SUMMARY_HEADERS.joinToString(","))
+            appendLine("2026-12-16,Ναι,5,0,2,1,3200,Ναι")
+            appendLine()
+            appendLine("[${GoogleSheetsSchema.SHEET_FEEDING_SLOTS}]")
+            appendLine(GoogleSheetsSchema.FEEDING_SLOTS_HEADERS.joinToString(","))
+            appendLine("2026-12-16,1,08:00,0,'=SUM(A1)")
+            appendLine("2026-12-16,2,09:00,0,'+45")
+            appendLine("2026-12-16,3,10:00,0,'-10")
+            appendLine("2026-12-16,4,11:00,0,'@note")
+            appendLine("2026-12-16,5,12:00,0,'αριστερό")
+        }.toByteArray(StandardCharsets.UTF_8)
+        val parsedRaw = codec.parse(rawNeutralizedCsv)
+        assertTrue(parsedRaw is SheetsParseResult.Success)
+        assertEquals(
+            listOf("=SUM(A1)", "+45", "-10", "@note", "'αριστερό"),
+            (parsedRaw as SheetsParseResult.Success).data.records.single().feedingSlots.map { it.note },
+        )
+    }
+
+    @Test
+    fun `xlsx import rejects duplicate zip entry names`() {
+        val out = ByteArrayOutputStream()
+        val wbXml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+              <sheets>
+                <sheet name="${GoogleSheetsSchema.SHEET_DAILY_SUMMARY}" sheetId="1" r:id="rId1"/>
+                <sheet name="${GoogleSheetsSchema.SHEET_FEEDING_SLOTS}" sheetId="2" r:id="rId2"/>
+              </sheets>
+            </workbook>
+        """.trimIndent().toByteArray(StandardCharsets.UTF_8)
+        ZipOutputStream(out, StandardCharsets.UTF_8).use { zip ->
+            zip.putNextEntry(ZipEntry("xl/workbook.xml"))
+            zip.write(wbXml)
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("xl/workbook.xmx"))
+            zip.write(wbXml)
+            zip.closeEntry()
+        }
+        val raw = out.toByteArray()
+        val target = "xl/workbook.xmx".toByteArray(StandardCharsets.UTF_8)
+        val replacement = "xl/workbook.xml".toByteArray(StandardCharsets.UTF_8)
+        var i = 0
+        while (i <= raw.size - target.size) {
+            if (target.indices.all { raw[i + it] == target[it] }) {
+                System.arraycopy(replacement, 0, raw, i, replacement.size)
+                i += target.size
+            } else {
+                i++
+            }
+        }
+        assertTrue(codec.parse(raw) is SheetsParseResult.Error)
     }
 
     @Test

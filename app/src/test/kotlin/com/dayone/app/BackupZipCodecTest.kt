@@ -213,13 +213,139 @@ class BackupZipCodecTest {
         assertTrue(badSchemaResult is BackupZipParseResult.Error)
 
         val traversalZip = buildZip(
-            mapOf(
+            listOf(
                 "../evil.txt" to "oops".toByteArray(StandardCharsets.UTF_8),
                 ENTRY_HISTORY_XLSX to xlsx,
             ),
         )
         val traversalResult = zipCodec.decode(traversalZip, sheetsCodec)
         assertTrue(traversalResult is BackupZipParseResult.Error)
+    }
+
+    @Test
+    fun `decode rejects unknown entries, duplicate entries, directory entries, and non-JPEG photos`() {
+        val xlsx = sheetsCodec.exportToXlsx(sampleRecords())
+        val validJson = com.dayone.app.domain.backup.BackupJsonCodec.encode(
+            BackupMetadataPayload(
+                exportedAtEpochMs = 1_000L,
+                profile = BackupProfileSnapshot(name = "Μαρία", hasPhoto = false),
+                settings = BackupAppSettingsSnapshot(),
+            ),
+        ).toByteArray(StandardCharsets.UTF_8)
+
+        // 1. Unknown entry
+        val unknownZip = buildZip(
+            listOf(
+                ENTRY_HISTORY_XLSX to xlsx,
+                ENTRY_PROFILE_SETTINGS_JSON to validJson,
+                "extra.txt" to "nope".toByteArray(StandardCharsets.UTF_8),
+            ),
+        )
+        assertTrue(zipCodec.decode(unknownZip, sheetsCodec) is BackupZipParseResult.Error)
+
+        // 2. Exact duplicate entry (rename placeholder to same name inside raw ZIP bytes)
+        val duplicateZip = replaceBytes(
+            buildZip(
+                listOf(
+                    ENTRY_HISTORY_XLSX to xlsx,
+                    ENTRY_PROFILE_SETTINGS_JSON to validJson,
+                    "profile_settings.jsox" to validJson,
+                ),
+            ),
+            "profile_settings.jsox".toByteArray(StandardCharsets.UTF_8),
+            ENTRY_PROFILE_SETTINGS_JSON.toByteArray(StandardCharsets.UTF_8),
+        )
+        assertTrue(zipCodec.decode(duplicateZip, sheetsCodec) is BackupZipParseResult.Error)
+
+        // 3. Case-variant duplicate entry
+        val caseDuplicateZip = buildZip(
+            listOf(
+                ENTRY_HISTORY_XLSX to xlsx,
+                ENTRY_PROFILE_SETTINGS_JSON to validJson,
+                "PROFILE_SETTINGS.JSON" to validJson,
+            ),
+        )
+        assertTrue(zipCodec.decode(caseDuplicateZip, sheetsCodec) is BackupZipParseResult.Error)
+
+        // 4. Directory entry
+        val dirOut = ByteArrayOutputStream()
+        ZipOutputStream(dirOut, StandardCharsets.UTF_8).use { zip ->
+            zip.putNextEntry(ZipEntry("subdir/"))
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry(ENTRY_HISTORY_XLSX))
+            zip.write(xlsx)
+            zip.closeEntry()
+        }
+        assertTrue(zipCodec.decode(dirOut.toByteArray(), sheetsCodec) is BackupZipParseResult.Error)
+
+        // 5. PNG bytes disguised as baby_photo.jpg
+        val pngMagic = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+        val fakePhotoJson = com.dayone.app.domain.backup.BackupJsonCodec.encode(
+            BackupMetadataPayload(
+                exportedAtEpochMs = 1_000L,
+                profile = BackupProfileSnapshot(name = "Μαρία", hasPhoto = true),
+                settings = BackupAppSettingsSnapshot(),
+            ),
+        ).toByteArray(StandardCharsets.UTF_8)
+        val fakeJpegZip = buildZip(
+            listOf(
+                ENTRY_HISTORY_XLSX to xlsx,
+                ENTRY_PROFILE_SETTINGS_JSON to fakePhotoJson,
+                ENTRY_BABY_PHOTO_JPG to pngMagic,
+            ),
+        )
+        assertTrue(zipCodec.decode(fakeJpegZip, sheetsCodec) is BackupZipParseResult.Error)
+    }
+
+    @Test
+    fun `BackupJsonCodec rejects deep JSON, duplicate keys, schema 1_9, and invalid profile or settings fields`() {
+        val decode = com.dayone.app.domain.backup.BackupJsonCodec::decode
+        val ErrorClass = com.dayone.app.domain.backup.BackupMetadataDecodeResult.Error::class.java
+
+        // 1. Deeply nested JSON object (> 32)
+        val deepObj = "{".repeat(40) + "\"a\":1" + "}".repeat(40)
+        assertTrue(ErrorClass.isInstance(decode(deepObj)))
+
+        // 2. Deeply nested JSON array inside object (> 32)
+        val deepArr = "{\"backupSchemaVersion\":1,\"extra\":" + "[".repeat(40) + "]".repeat(40) + "}"
+        assertTrue(ErrorClass.isInstance(decode(deepArr)))
+
+        // 3. Duplicate key
+        val dupKey = """{"backupSchemaVersion":1,"backupSchemaVersion":1}"""
+        assertTrue(ErrorClass.isInstance(decode(dupKey)))
+
+        // 4. Fractional schema versions 1.9 and 1.0 and string "1"
+        assertTrue(ErrorClass.isInstance(decode("""{"backupSchemaVersion":1.9,"profile":null,"settings":{}}""")))
+        assertTrue(ErrorClass.isInstance(decode("""{"backupSchemaVersion":1.0,"profile":null,"settings":{}}""")))
+        assertTrue(ErrorClass.isInstance(decode("""{"backupSchemaVersion":"1","profile":null,"settings":{}}""")))
+
+        // 5. Negative exportedAtEpochMs
+        assertTrue(ErrorClass.isInstance(decode("""{"backupSchemaVersion":1,"exportedAtEpochMs":-1,"profile":null,"settings":{}}""")))
+
+        // 6. Baby name > 80 chars & control char & non-string
+        val longName = "α".repeat(81)
+        assertTrue(ErrorClass.isInstance(decode("""{"backupSchemaVersion":1,"profile":{"name":"$longName"},"settings":{}}""")))
+        assertTrue(ErrorClass.isInstance(decode("""{"backupSchemaVersion":1,"profile":{"name":"bad\nname"},"settings":{}}""")))
+        assertTrue(ErrorClass.isInstance(decode("""{"backupSchemaVersion":1,"profile":{"name":123},"settings":{}}""")))
+
+        // 7. Invalid gender & birthDate & extreme year & non-boolean flag
+        assertTrue(ErrorClass.isInstance(decode("""{"backupSchemaVersion":1,"profile":{"name":"ok","gender":"UNKNOWN"},"settings":{}}""")))
+        assertTrue(ErrorClass.isInstance(decode("""{"backupSchemaVersion":1,"profile":{"name":"ok","birthDate":"2026-13-40"},"settings":{}}""")))
+        assertTrue(ErrorClass.isInstance(decode("""{"backupSchemaVersion":1,"profile":{"name":"ok","birthDate":"1800-01-01"},"settings":{}}""")))
+        assertTrue(ErrorClass.isInstance(decode("""{"backupSchemaVersion":1,"profile":{"name":"ok","hasPhoto":"yes"},"settings":{}}""")))
+
+        // 8. Invalid settings type / interval
+        assertTrue(ErrorClass.isInstance(decode("""{"backupSchemaVersion":1,"profile":null,"settings":"invalid"}""")))
+        assertTrue(ErrorClass.isInstance(decode("""{"backupSchemaVersion":1,"profile":null,"settings":{"reminderIntervalDays":0}}""")))
+        assertTrue(ErrorClass.isInstance(decode("""{"backupSchemaVersion":1,"profile":null,"settings":{"reminderIntervalDays":7.5}}""")))
+        assertTrue(ErrorClass.isInstance(decode("""{"backupSchemaVersion":1,"profile":null,"settings":{"autoBackupEnabled":"true"}}""")))
+
+        // Boundary valid: 80-char name passes
+        val okName = "α".repeat(80)
+        assertTrue(
+            decode("""{"backupSchemaVersion":1,"exportedAtEpochMs":0,"profile":{"name":"$okName","gender":"GIRL","birthDate":"2026-12-01","hasPhoto":false},"settings":{"reminderEnabled":true,"reminderIntervalDays":7}}""")
+                is com.dayone.app.domain.backup.BackupMetadataDecodeResult.Success,
+        )
     }
 
     @Test
@@ -289,7 +415,7 @@ class BackupZipCodecTest {
         return null
     }
 
-    private fun buildZip(entries: Map<String, ByteArray>): ByteArray {
+    private fun buildZip(entries: List<Pair<String, ByteArray>>): ByteArray {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out, StandardCharsets.UTF_8).use { zip ->
             entries.forEach { (name, bytes) ->
@@ -299,6 +425,28 @@ class BackupZipCodecTest {
             }
         }
         return out.toByteArray()
+    }
+
+    private fun replaceBytes(source: ByteArray, target: ByteArray, replacement: ByteArray): ByteArray {
+        require(target.size == replacement.size)
+        val copy = source.copyOf()
+        var i = 0
+        while (i <= copy.size - target.size) {
+            var matched = true
+            for (j in target.indices) {
+                if (copy[i + j] != target[j]) {
+                    matched = false
+                    break
+                }
+            }
+            if (matched) {
+                System.arraycopy(replacement, 0, copy, i, replacement.size)
+                i += target.size
+            } else {
+                i++
+            }
+        }
+        return copy
     }
 }
 

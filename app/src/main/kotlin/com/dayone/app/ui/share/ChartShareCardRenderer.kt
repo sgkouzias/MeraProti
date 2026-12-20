@@ -393,7 +393,15 @@ object ChartShareCardRenderer {
         val (yMin, yMax) = computeYBounds(input.metric, nonNullValues)
         val ySpan = (yMax - yMin).coerceAtLeast(1f)
 
-        val chartLeft = plotRect.left + PLOT_LEFT_GUTTER
+        val yTicks = 4
+        val tickTexts = (0..yTicks).map { i ->
+            val frac = i / yTicks.toFloat()
+            formatYAxisTick(input.metric, yMin + frac * ySpan)
+        }
+        val maxTickWidth = tickTexts.maxOfOrNull { axisTickPaint.measureText(it) } ?: 0f
+        val leftGutter = maxOf(PLOT_LEFT_GUTTER, maxTickWidth + 28f)
+
+        val chartLeft = plotRect.left + leftGutter
         val chartRight = plotRect.right - PLOT_INNER_PAD_RIGHT
         val chartTop = plotRect.top + PLOT_INNER_PAD_TOP
         val chartBottom = plotRect.bottom - PLOT_BOTTOM_GUTTER
@@ -411,13 +419,12 @@ object ChartShareCardRenderer {
             strokeWidth = 1.5f
             color = CreamOutlineVariant.toArgb()
         }
-        val yTicks = 4
         for (i in 0..yTicks) {
             val frac = i / yTicks.toFloat()
             val yPos = chartBottom - frac * chartHeight
             canvas.drawLine(chartLeft, yPos, chartRight, yPos, gridPaint)
 
-            val tickText = formatYAxisTick(input.metric, yMin + frac * ySpan)
+            val tickText = tickTexts[i]
             val tickWidth = axisTickPaint.measureText(tickText)
             canvas.drawText(
                 tickText,

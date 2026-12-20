@@ -215,4 +215,62 @@ class ManageFeedingSlotUseCaseTest {
         assertEquals(SlotResult.Success, useCase.updateSlot(existingSlot.copy(amountMl = 450)))
         assertEquals(1950, repo.observeDayRecord(day).first()!!.supplementMl)
     }
+
+    @Test
+    fun `enforces max slot note length 500 and max 48 slots per day`() = runTest {
+        val repo = FakeDayOneRepository()
+        val useCase = ManageFeedingSlotUseCase(repo)
+
+        // Note length 500 succeeds; 501 fails
+        assertEquals(
+            SlotResult.Success,
+            useCase.addSlot(
+                FeedingSlot(
+                    dayDate = day,
+                    timeMinutesOfDay = 10,
+                    feedingType = FeedingType.BREAST,
+                    note = "α".repeat(500),
+                ),
+            ),
+        )
+        assertEquals(
+            SlotResult.Error(ValidationError.SLOT_NOTE_TOO_LONG),
+            useCase.addSlot(
+                FeedingSlot(
+                    dayDate = day,
+                    timeMinutesOfDay = 20,
+                    feedingType = FeedingType.BREAST,
+                    note = "α".repeat(501),
+                ),
+            ),
+        )
+
+        // Fill up to 48 slots total
+        for (i in 1 until 48) {
+            assertEquals(
+                SlotResult.Success,
+                useCase.addSlot(
+                    FeedingSlot(
+                        dayDate = day,
+                        timeMinutesOfDay = (i * 25) % 1440,
+                        feedingType = FeedingType.BREAST,
+                    ),
+                ),
+            )
+        }
+        assertEquals(48, repo.getSlotCountForDay(day))
+
+        // 49th slot is rejected
+        assertEquals(
+            SlotResult.Error(ValidationError.TOO_MANY_SLOTS_PER_DAY),
+            useCase.addSlot(
+                FeedingSlot(
+                    dayDate = day,
+                    timeMinutesOfDay = 1430,
+                    feedingType = FeedingType.BREAST,
+                ),
+            ),
+        )
+        assertEquals(48, repo.getSlotCountForDay(day))
+    }
 }

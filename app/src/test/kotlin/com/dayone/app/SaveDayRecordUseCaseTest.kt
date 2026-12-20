@@ -58,7 +58,7 @@ class SaveDayRecordUseCaseTest {
         )
         assertEquals(
             SaveRecordResult.Error(ValidationError.INVALID_WEIGHT_GRAMS),
-            useCase(DayRecord(date = day, weightGrams = 499f)),
+            useCase(DayRecord(date = day, weightGrams = 249f)),
         )
         assertEquals(
             SaveRecordResult.Error(ValidationError.INVALID_WEIGHT_GRAMS),
@@ -105,7 +105,7 @@ class SaveDayRecordUseCaseTest {
                     date = day,
                     urineCount = 40,
                     stoolCount = 40,
-                    weightGrams = 500f,
+                    weightGrams = 250f,
                     feedingSlots = (0 until 4).map { idx ->
                         FeedingSlot(
                             id = idx + 1L,
@@ -121,6 +121,28 @@ class SaveDayRecordUseCaseTest {
         assertEquals(
             SaveRecordResult.Success,
             useCase(DayRecord(date = day.plusDays(1), weightGrams = 25000f)),
+        )
+        // Extremely premature infant weight (e.g. 420 g) is accepted
+        assertEquals(
+            SaveRecordResult.Success,
+            useCase(DayRecord(date = day.plusDays(2), weightGrams = 420f)),
+        )
+        // Too many slots (> 48) rejected
+        assertEquals(
+            SaveRecordResult.Error(ValidationError.TOO_MANY_SLOTS_PER_DAY),
+            useCase(
+                DayRecord(
+                    date = day.plusDays(3),
+                    feedingSlots = (0 until 49).map { idx ->
+                        FeedingSlot(
+                            id = idx + 1L,
+                            dayDate = day.plusDays(3),
+                            timeMinutesOfDay = (idx * 20) % 1440,
+                            feedingType = FeedingType.BREAST,
+                        )
+                    },
+                ),
+            ),
         )
     }
 
