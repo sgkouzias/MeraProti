@@ -208,6 +208,58 @@ class BabyProfilePhotoTest {
         assertTrue(saved)
         assertEquals("Μ".repeat(80), repo.getBabyProfile()?.name)
     }
+
+    @Test
+    fun `refreshIfPersistedProfileChanged reloads restored profile and preserves unsaved edits when unchanged`() = runTest {
+        val originalPhoto = "/data/files/baby_photos/original.jpg"
+        val restoredPhoto = "/data/files/baby_photos/restored.jpg"
+        val repo = FakeDayOneRepository()
+        val store = FakeBabyPhotoStore(storedPaths = mutableSetOf(originalPhoto, restoredPhoto))
+        val originalProfile = BabyProfile(
+            name = "Μαρία",
+            gender = BabyGender.GIRL,
+            birthDate = LocalDate.of(2026, 12, 1),
+            isOnboardingCompleted = true,
+            photoPath = originalPhoto,
+            recordAlertsEnabled = true,
+        )
+        repo.saveBabyProfile(originalProfile)
+
+        val vm = BabyProfileViewModel(isOnboarding = false, repository = repo, photoStore = store)
+        vm.onNameChange("Μαρία Προσωρινό")
+        vm.onPhotoPicked("content://gallery/draft")
+        val draftPhoto = vm.uiState.value.photoPath
+        assertNotNull(draftPhoto)
+        assertTrue(vm.uiState.value.hasUnsavedChanges)
+
+        // Unchanged persisted profile -> keep unsaved draft intact
+        vm.refreshIfPersistedProfileChanged()
+        assertEquals("Μαρία Προσωρινό", vm.uiState.value.nameInput)
+        assertEquals(draftPhoto, vm.uiState.value.photoPath)
+        assertTrue(vm.uiState.value.hasUnsavedChanges)
+        assertTrue(store.storedPaths.contains(draftPhoto))
+
+        // External restore modifies persisted profile -> reload restored values and clear temp draft
+        val restoredProfile = BabyProfile(
+            name = "Νίκος",
+            gender = BabyGender.BOY,
+            birthDate = LocalDate.of(2026, 11, 20),
+            isOnboardingCompleted = true,
+            photoPath = restoredPhoto,
+            recordAlertsEnabled = false,
+        )
+        repo.saveBabyProfile(restoredProfile)
+
+        vm.refreshIfPersistedProfileChanged()
+        assertEquals("Νίκος", vm.uiState.value.nameInput)
+        assertEquals(BabyGender.BOY, vm.uiState.value.selectedGender)
+        assertEquals(LocalDate.of(2026, 11, 20), vm.uiState.value.birthDate)
+        assertEquals(restoredPhoto, vm.uiState.value.photoPath)
+        assertFalse(vm.uiState.value.recordAlertsEnabled)
+        assertFalse(vm.uiState.value.hasUnsavedChanges)
+        assertFalse(store.storedPaths.contains(draftPhoto))
+        assertTrue(store.storedPaths.contains(restoredPhoto))
+    }
 }
 
 private class FakeBabyPhotoStore(

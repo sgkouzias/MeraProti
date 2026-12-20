@@ -4,6 +4,22 @@
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-20
+
+### Μεταφορά «Εξαγωγή & Ενημέρωση ιστορικού» στο Προφίλ
+- Αφαιρέθηκε η κάρτα/ενέργεια **«Εξαγωγή & Ενημέρωση ιστορικού»** (`GoogleSheetsSyncEntryCard`) από το **Ημερολόγιο του Μήνα** (`CalendarScreen`), διατηρώντας μόνο το in-app banner υπενθύμισης backup όπου είναι ενεργό και καθαρίζοντας τα περιττά imports.
+- Ενσωματώθηκε στην οθόνη **Προφίλ** (`BabyProfileScreen`, ενότητα **«Διαχείριση δεδομένων & ιστορικού»** στο `BabyProfileSections.kt`), μόνο εκτός onboarding, με πλήρη διατήρηση των κανόνων offline-first, plaintext-first backup (`.zip`, `.xlsx`, `.csv`), SAF/CSV validation και ελληνικών labels.
+- Προστέθηκε `refreshIfPersistedProfileChanged()` στο `BabyProfileViewModel` ώστε μετά από επαναφορά `.zip` μέσω του Προφίλ να ανανεώνονται αυτόματα τα αποθηκευμένα στοιχεία προφίλ χωρίς να χάνονται τυχόν μη αποθηκευμένες αλλαγές όταν η βάση δεν άλλαξε.
+
+### Exact Image Preview για Summary PNG
+- Προστέθηκε διάλογος προεπισκόπησης και επιβεβαίωσης **`SummarySharePreviewDialog`** (με το ίδιο UX μοτίβο με το `ChartSharePreviewDialog`) πριν ανοίξει το Android share sheet για τις κάρτες **Σύνοψης Ημέρας**, **Σύνοψης Μήνα** και **Σύνοψης Επιλεγμένων Ημερών**.
+- Προστέθηκαν τα `RenderedSummarySharePreview`, `renderSummarySharePreview` (cancellation-safe, χωρίς εγγραφή στο δίσκο) και `writeSummaryPngBytes` στο `DaySummaryShareManager`, ώστε η προεπισκόπηση και το τελικό `.png` να είναι byte-for-byte ίδια.
+- Διατηρήθηκαν τα chips ιδιωτικότητας **«Όνομα»** και **«Σημειώσεις»** (`SummaryPrivacyFilterChips`) με ζωντανή ανανέωση της προεπισκόπησης, τα μοναδικά ονόματα αρχείων, ο ξεχωριστός καθαρισμός `summary_*` / `chart_*` PNGs και η εγγύηση ότι σε ακύρωση δεν μένουν ορφανά προσωρινά αρχεία.
+
+### Tests, Τεκμηρίωση & Έκδοση
+- Προστέθηκαν unit, Compose UI (`ProfileHistoryAndSummaryPreviewUiTest`) και instrumented (`BackupResetAndShareInstrumentedTest`) έλεγχοι για τη μεταφορά της ενέργειας στο Προφίλ, το reload προφίλ μετά από restore και το summary PNG preview/confirmation (συμπεριλαμβανομένου του καθαρισμού σε ακύρωση).
+- Ορισμός έκδοσης **`1.0.3`** (`versionCode = 4`) στο [`app/build.gradle.kts`](app/build.gradle.kts) και ενημέρωση των [`SECURITY.md`](SECURITY.md), [`README.md`](README.md) και `docs/` (`qa-checklist.md`, `MIGRATION_AND_RELEASE.md`, `release.md`).
+
 ## [1.0.2] - 2026-12-20
 
 ### Release CI & Checksums

@@ -270,6 +270,10 @@ private fun DayOneNavHost(
                         )
                         val uiState by vm.uiState.collectAsStateWithLifecycle()
 
+                        LaunchedEffect(Unit) {
+                            vm.refreshIfPersistedProfileChanged()
+                        }
+
                         BabyProfileScreen(
                             uiState = uiState,
                             isDarkTheme = isDarkTheme,
@@ -297,6 +301,9 @@ private fun DayOneNavHost(
                                 vm.onSkipOnboarding {
                                     openCalendarAsRoot()
                                 }
+                            },
+                            onOpenGoogleSheetsSync = {
+                                backStack.add(DayOneRoute.GoogleSheetsSync)
                             },
                         )
                     }

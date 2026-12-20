@@ -175,6 +175,40 @@ class BabyProfileViewModel(
         }
     }
 
+    fun refreshIfPersistedProfileChanged() {
+        viewModelScope.launch {
+            val existing = repository.getBabyProfile()
+            val normalizedName = normalizeWhitespace(existing?.name.orEmpty()).orEmpty()
+            val cleanPhotoPath = existing?.photoPath?.takeIf { it.isNotBlank() }
+            val alertsEnabled = existing?.recordAlertsEnabled ?: true
+            val latestSnapshot = ProfileSnapshot(
+                normalizedName = normalizedName,
+                gender = existing?.gender,
+                birthDate = existing?.birthDate,
+                photoPath = cleanPhotoPath,
+                recordAlertsEnabled = alertsEnabled,
+            )
+            val previousSnapshot = persistedSnapshot ?: return@launch
+            if (latestSnapshot == previousSnapshot) return@launch
+
+            persistedPhotoPath = cleanPhotoPath
+            persistedSnapshot = latestSnapshot
+            deleteTemporaryPhotos()
+            _uiState.update { current ->
+                val updated = current.copy(
+                    nameInput = existing?.name.orEmpty(),
+                    selectedGender = existing?.gender,
+                    birthDate = existing?.birthDate,
+                    photoPath = cleanPhotoPath,
+                    recordAlertsEnabled = alertsEnabled,
+                    isLoading = false,
+                    validationError = null,
+                )
+                updated.copy(hasUnsavedChanges = computeHasUnsavedChanges(updated))
+            }
+        }
+    }
+
     fun onDiscardTemporaryPhotos() {
         if (temporaryImportedPaths.isEmpty()) return
         viewModelScope.launch {

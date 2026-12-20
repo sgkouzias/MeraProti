@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.core.content.FileProvider
+import com.dayone.app.domain.backup.runCatchingExceptCancellation
 import com.dayone.app.domain.formatter.DayShareSummaryInput
 import com.dayone.app.domain.formatter.PeriodShareSummaryInput
 import com.dayone.app.domain.formatter.SelectedDatesShareSummaryInput
@@ -12,8 +13,11 @@ import com.dayone.app.domain.formatter.SummaryShareFormatter
 import com.dayone.app.domain.formatter.SummarySharePrivacyOptions
 import com.dayone.app.domain.formatter.normalizeWhitespace
 import com.dayone.app.domain.model.TimeSeriesMetric
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -70,6 +74,39 @@ sealed interface SummarySharePayload {
 enum class SharePngCategory(val filePrefix: String) {
     SUMMARY("summary_"),
     CHART("chart_"),
+}
+
+/**
+ * Holds a single rendered summary preview alongside its exact compressed PNG bytes so the
+ * confirmation preview and final shared PNG are guaranteed byte-for-byte identical.
+ *
+ * Caller owns [bitmap] and should recycle it when no longer displayed.
+ */
+data class RenderedSummarySharePreview(
+    val bitmap: Bitmap,
+    val pngBytes: ByteArray,
+    val widthPx: Int,
+    val heightPx: Int,
+    val model: DaySummaryCardModel,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is RenderedSummarySharePreview) return false
+        return widthPx == other.widthPx &&
+            heightPx == other.heightPx &&
+            model == other.model &&
+            bitmap === other.bitmap &&
+            pngBytes.contentEquals(other.pngBytes)
+    }
+
+    override fun hashCode(): Int {
+        var result = bitmap.hashCode()
+        result = 31 * result + pngBytes.contentHashCode()
+        result = 31 * result + widthPx
+        result = 31 * result + heightPx
+        result = 31 * result + model.hashCode()
+        return result
+    }
 }
 
 /**
@@ -280,6 +317,76 @@ object DaySummaryShareManager {
     }
 
     /**
+     * Renders a summary preview bitmap and compresses the exact PNG bytes once off the UI thread
+     * without writing to disk, so the confirmation dialog displays the identical image that will
+     * be written and shared.
+     */
+    suspend fun renderSummarySharePreview(
+        context: Context,
+        payload: SummarySharePayload,
+        privacyOptions: SummarySharePrivacyOptions = SummarySharePrivacyOptions(),
+    ): Result<RenderedSummarySharePreview> = withContext(Dispatchers.Default) {
+        val appContext = context.applicationContext
+        val effectivePayload = payload.applyPrivacy(privacyOptions)
+        val model = DaySummaryCardRenderer.buildSummaryCardModel(effectivePayload)
+        var bitmap: Bitmap? = null
+        try {
+            val rendered = DaySummaryCardRenderer.renderSummaryCardBitmap(appContext, effectivePayload)
+            bitmap = rendered
+            val pngBytes = compressBitmapToPng(rendered)
+            if (!coroutineContext.isActive) {
+                if (!rendered.isRecycled) {
+                    rendered.recycle()
+                }
+                throw CancellationException("Summary share preview cancelled")
+            }
+            Result.success(
+                RenderedSummarySharePreview(
+                    bitmap = rendered,
+                    pngBytes = pngBytes,
+                    widthPx = rendered.width,
+                    heightPx = rendered.height,
+                    model = model,
+                ),
+            )
+        } catch (err: CancellationException) {
+            if (bitmap != null && !bitmap.isRecycled) {
+                bitmap.recycle()
+            }
+            throw err
+        } catch (err: Throwable) {
+            if (bitmap != null && !bitmap.isRecycled) {
+                bitmap.recycle()
+            }
+            Result.failure(err)
+        }
+    }
+
+    /**
+     * Writes pre-rendered summary [pngBytes] to a unique filename under `cacheDir/share/` and
+     * prunes only stale summary PNGs.
+     */
+    suspend fun writeSummaryPngBytes(
+        context: Context,
+        pngBytes: ByteArray,
+        payload: SummarySharePayload,
+        nowEpochMs: Long = System.currentTimeMillis(),
+        nonce: String = generateFileNonce(),
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatchingExceptCancellation {
+            val appContext = context.applicationContext
+            writeSharePngBytes(
+                appContext = appContext,
+                category = SharePngCategory.SUMMARY,
+                preferredFileName = shareFileNameFor(payload, nowEpochMs, nonce),
+                fallbackFileNameBuilder = { shareFileNameFor(payload, nowEpochMs, generateFileNonce()) },
+                pngBytes = pngBytes,
+                nowEpochMs = nowEpochMs,
+            )
+        }
+    }
+
+    /**
      * Renders the summary card for [payload] (with [privacyOptions]) off the UI thread, writes it
      * to a unique filename under `cacheDir/share/`, and prunes only stale summary PNGs.
      */
@@ -289,26 +396,21 @@ object DaySummaryShareManager {
         privacyOptions: SummarySharePrivacyOptions = SummarySharePrivacyOptions(),
         nowEpochMs: Long = System.currentTimeMillis(),
         nonce: String = generateFileNonce(),
-    ): Result<File> = withContext(Dispatchers.IO) {
-        runCatching {
-            val appContext = context.applicationContext
-            val effectivePayload = payload.applyPrivacy(privacyOptions)
-            val bitmap = DaySummaryCardRenderer.renderSummaryCardBitmap(appContext, effectivePayload)
-            val pngBytes = try {
-                compressBitmapToPng(bitmap)
-            } finally {
-                if (!bitmap.isRecycled) {
-                    bitmap.recycle()
-                }
-            }
-            writeSharePngBytes(
-                appContext = appContext,
-                category = SharePngCategory.SUMMARY,
-                preferredFileName = shareFileNameFor(effectivePayload, nowEpochMs, nonce),
-                fallbackFileNameBuilder = { shareFileNameFor(effectivePayload, nowEpochMs, generateFileNonce()) },
-                pngBytes = pngBytes,
+    ): Result<File> {
+        val effectivePayload = payload.applyPrivacy(privacyOptions)
+        val preview = renderSummarySharePreview(context, effectivePayload).getOrElse { return Result.failure(it) }
+        return try {
+            writeSummaryPngBytes(
+                context = context,
+                pngBytes = preview.pngBytes,
+                payload = effectivePayload,
                 nowEpochMs = nowEpochMs,
+                nonce = nonce,
             )
+        } finally {
+            if (!preview.bitmap.isRecycled) {
+                preview.bitmap.recycle()
+            }
         }
     }
 

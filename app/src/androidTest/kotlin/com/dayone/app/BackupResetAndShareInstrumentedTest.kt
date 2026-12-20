@@ -585,4 +585,80 @@ class BackupResetAndShareInstrumentedTest {
         assertTrue(photoStore.importPhotoBytes(pngBytes).isFailure)
         assertTrue(photoStore.importPhotoBytes(byteArrayOf(1, 2, 3, 4)).isFailure)
     }
+
+    @Test
+    fun summaryPreview_rendersExactBytes_updatesWithPrivacy_writesOnlyOnConfirm_andGrantsFileProviderUri() = runTest {
+        val shareDir = File(context.cacheDir, DaySummaryShareManager.SHARE_CACHE_SUBDIR)
+        DaySummaryShareManager.cleanAllSharePngs(shareDir)
+
+        val date = LocalDate.of(2026, 12, 16)
+        val payload = SummarySharePayload.Day(
+            DayShareSummaryInput(
+                babyName = "Μαρία",
+                babyGender = BabyGender.GIRL,
+                date = date,
+                feedingCount = 6,
+                hasBreastMilk = true,
+                totalSupplementMl = 150,
+                urineCount = 5,
+                stoolCount = 2,
+                weightDisplay = WeightDisplay(3450f, isActual = true, measuredOnDate = date),
+                weightDelta = null,
+                notes = listOf(SummaryNoteEntry(date, 8 * 60 + 30, "Ιδιωτική σημείωση")),
+            ),
+        )
+        val pngMagic = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+
+        val previewFull = DaySummaryShareManager.renderSummarySharePreview(
+            context = context,
+            payload = payload,
+            privacyOptions = SummarySharePrivacyOptions(includeBabyName = true, includeNotes = true),
+        ).getOrThrow()
+        val previewAnon = DaySummaryShareManager.renderSummarySharePreview(
+            context = context,
+            payload = payload,
+            privacyOptions = SummarySharePrivacyOptions(includeBabyName = false, includeNotes = false),
+        ).getOrThrow()
+
+        try {
+            assertEquals(1080, previewFull.widthPx)
+            assertTrue(previewFull.pngBytes.isNotEmpty())
+            assertTrue(previewFull.model.headerTitle.contains("Μαρία"))
+            assertEquals(1, previewFull.model.notes.size)
+
+            assertEquals(1080, previewAnon.widthPx)
+            assertEquals("Σύνοψη ημέρας", previewAnon.model.headerTitle)
+            assertTrue(previewAnon.model.notes.isEmpty())
+            assertFalse(previewAnon.pngBytes.contentEquals(previewFull.pngBytes))
+
+            val filesBeforeConfirm = shareDir.listFiles()
+                ?.filter { it.isFile && it.name.endsWith(".png", ignoreCase = true) }
+                .orEmpty()
+            assertTrue("Expected zero PNG files before confirm", filesBeforeConfirm.isEmpty())
+
+            val outFile = DaySummaryShareManager.writeSummaryPngBytes(
+                context = context,
+                pngBytes = previewAnon.pngBytes,
+                payload = payload.applyPrivacy(SummarySharePrivacyOptions(includeBabyName = false, includeNotes = false)),
+            ).getOrThrow()
+            assertTrue(outFile.exists())
+            assertTrue(outFile.readBytes().contentEquals(previewAnon.pngBytes))
+
+            val chooser = DaySummaryShareManager.buildImageShareIntent(context, outFile)
+            assertFileProviderShareIntentGrantAndReadBack(
+                chooserIntent = chooser,
+                expectedMimeType = "image/png",
+                expectedBytes = previewAnon.pngBytes,
+                expectedHeaderPrefix = pngMagic,
+                verifyMimeType = { resolved -> assertEquals("image/png", resolved) },
+            )
+        } finally {
+            if (!previewFull.bitmap.isRecycled) {
+                previewFull.bitmap.recycle()
+            }
+            if (!previewAnon.bitmap.isRecycled) {
+                previewAnon.bitmap.recycle()
+            }
+        }
+    }
 }

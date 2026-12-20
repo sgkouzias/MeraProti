@@ -50,7 +50,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -76,7 +76,6 @@ import com.dayone.app.ui.theme.DayOneMotion
 import com.dayone.app.ui.theme.dayOneAnimateContentSize
 import com.dayone.app.ui.theme.performConfirm
 import com.dayone.app.ui.theme.tabularNumbers
-import kotlinx.coroutines.launch
 
 /**
  * Displays a formatted plain-text summary preview with clipboard copy and `ACTION_SEND` sharing.
@@ -110,7 +109,6 @@ fun SummaryShareDialog(
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val coroutineScope = rememberCoroutineScope()
 
     val hasBabyName = remember(imageSharePayload) { imageSharePayload?.hasBabyName() == true }
     val hasNotes = remember(imageSharePayload) { imageSharePayload?.hasNotes() == true }
@@ -144,8 +142,7 @@ fun SummaryShareDialog(
     var copiedFeedback by remember(effectiveSummaryText) { mutableStateOf(false) }
     var lastShareClickMs by remember { mutableLongStateOf(0L) }
     var showShareFormatDialog by remember { mutableStateOf(false) }
-    var isRenderingShareImage by remember { mutableStateOf(false) }
-    var shareImageError by remember { mutableStateOf<String?>(null) }
+    var showImagePreviewDialog by remember { mutableStateOf(false) }
     val displayText = remember(effectiveSummaryText, boldLineCount) {
         buildStyledSummaryText(effectiveSummaryText, boldLineCount)
     }
@@ -185,70 +182,14 @@ fun SummaryShareDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (imageSharePayload != null && (hasBabyName || hasNotes)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            if (hasBabyName) {
-                                FilterChip(
-                                    selected = includeBabyName,
-                                    onClick = { includeBabyName = !includeBabyName },
-                                    label = {
-                                        Text(
-                                            text = "Όνομα",
-                                            maxLines = 1,
-                                            softWrap = false,
-                                        )
-                                    },
-                                    leadingIcon = if (includeBabyName) {
-                                        {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Check,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        }
-                                    } else {
-                                        null
-                                    },
-                                )
-                            }
-                            if (hasNotes) {
-                                FilterChip(
-                                    selected = includeNotes,
-                                    onClick = { includeNotes = !includeNotes },
-                                    label = {
-                                        Text(
-                                            text = "Σημειώσεις",
-                                            maxLines = 1,
-                                            softWrap = false,
-                                        )
-                                    },
-                                    leadingIcon = if (includeNotes) {
-                                        {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Check,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        }
-                                    } else {
-                                        null
-                                    },
-                                )
-                            }
-                        }
-                        if (!includeBabyName || !includeNotes) {
-                            Text(
-                                text = "Εξαιρούνται από κείμενο, αντιγραφή και PNG",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+                    SummaryPrivacyFilterChips(
+                        hasBabyName = hasBabyName,
+                        hasNotes = hasNotes,
+                        includeBabyName = includeBabyName,
+                        includeNotes = includeNotes,
+                        onToggleBabyName = { includeBabyName = !includeBabyName },
+                        onToggleNotes = { includeNotes = !includeNotes },
+                    )
                 }
                 Surface(
                     shape = RoundedCornerShape(14.dp),
@@ -399,7 +340,6 @@ fun SummaryShareDialog(
                         when {
                             onShareClick != null -> onShareClick()
                             compactShareText != null && effectivePayload != null -> {
-                                shareImageError = null
                                 showShareFormatDialog = true
                             }
                             else -> {
@@ -437,38 +377,116 @@ fun SummaryShareDialog(
 
     if (showShareFormatDialog && effectiveCompactShareText != null && effectivePayload != null) {
         DaySummaryShareFormatDialog(
-            isRenderingImage = isRenderingShareImage,
-            errorMessage = shareImageError,
             onShareText = {
                 val intent = DaySummaryShareManager.buildCompactTextShareIntent(effectiveCompactShareText)
                 runCatching { context.startActivity(intent) }
                 showShareFormatDialog = false
             },
             onShareImage = {
-                if (isRenderingShareImage) return@DaySummaryShareFormatDialog
-                isRenderingShareImage = true
-                shareImageError = null
-                coroutineScope.launch {
-                    try {
-                        DaySummaryShareManager.renderAndWriteSummaryPng(context, effectivePayload)
-                            .onSuccess { outFile ->
-                                val intent = DaySummaryShareManager.buildImageShareIntent(context, outFile)
-                                runCatching { context.startActivity(intent) }
-                                showShareFormatDialog = false
-                            }
-                            .onFailure {
-                                shareImageError = "Δεν ήταν δυνατή η δημιουργία της εικόνας σύνοψης."
-                            }
-                    } finally {
-                        isRenderingShareImage = false
-                    }
-                }
+                showShareFormatDialog = false
+                showImagePreviewDialog = true
             },
             onDismiss = {
-                shareImageError = null
                 showShareFormatDialog = false
             },
         )
+    }
+
+    if (showImagePreviewDialog && imageSharePayload != null) {
+        SummarySharePreviewDialog(
+            payload = imageSharePayload,
+            hasBabyName = hasBabyName,
+            hasNotes = hasNotes,
+            includeBabyName = includeBabyName,
+            includeNotes = includeNotes,
+            onToggleBabyName = { includeBabyName = !includeBabyName },
+            onToggleNotes = { includeNotes = !includeNotes },
+            onDismiss = { showImagePreviewDialog = false },
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun SummaryPrivacyFilterChips(
+    hasBabyName: Boolean,
+    hasNotes: Boolean,
+    includeBabyName: Boolean,
+    includeNotes: Boolean,
+    onToggleBabyName: () -> Unit,
+    onToggleNotes: () -> Unit,
+    enabled: Boolean = true,
+    showHelperNote: Boolean = true,
+    nameChipTestTag: String? = null,
+    notesChipTestTag: String? = null,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (hasBabyName) {
+                FilterChip(
+                    selected = includeBabyName,
+                    enabled = enabled,
+                    onClick = onToggleBabyName,
+                    modifier = if (nameChipTestTag != null) Modifier.testTag(nameChipTestTag) else Modifier,
+                    label = {
+                        Text(
+                            text = "Όνομα",
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    },
+                    leadingIcon = if (includeBabyName) {
+                        {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                )
+            }
+            if (hasNotes) {
+                FilterChip(
+                    selected = includeNotes,
+                    enabled = enabled,
+                    onClick = onToggleNotes,
+                    modifier = if (notesChipTestTag != null) Modifier.testTag(notesChipTestTag) else Modifier,
+                    label = {
+                        Text(
+                            text = "Σημειώσεις",
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    },
+                    leadingIcon = if (includeNotes) {
+                        {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                )
+            }
+        }
+        if (showHelperNote && (!includeBabyName || !includeNotes)) {
+            Text(
+                text = "Εξαιρούνται από κείμενο, αντιγραφή και PNG",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -478,8 +496,8 @@ fun SummaryShareDialog(
  */
 @Composable
 fun DaySummaryShareFormatDialog(
-    isRenderingImage: Boolean,
-    errorMessage: String?,
+    isRenderingImage: Boolean = false,
+    errorMessage: String? = null,
     onShareText: () -> Unit,
     onShareImage: () -> Unit,
     onDismiss: () -> Unit,
@@ -539,7 +557,7 @@ fun DaySummaryShareFormatDialog(
                 )
                 ShareFormatOptionCard(
                     title = "Εικόνα",
-                    subtitle = "Κάρτα σύνοψης PNG",
+                    subtitle = "Προεπισκόπηση & κοινοποίηση PNG",
                     icon = Icons.Rounded.Image,
                     iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                     iconTint = MaterialTheme.colorScheme.onSecondaryContainer,

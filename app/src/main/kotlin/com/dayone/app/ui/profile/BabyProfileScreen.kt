@@ -65,7 +65,7 @@ import java.time.ZoneOffset
 
 /**
  * Onboarding and settings screen for editing the baby's name, gender, birth date, photo, and
- * record alerts, with `Check` save-state feedback.
+ * record alerts, with `Check` save-state feedback and access to history export/import management.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,6 +82,7 @@ fun BabyProfileScreen(
     onToggleRecordAlerts: (Boolean) -> Unit,
     onSave: () -> Unit,
     onSkipOnboarding: () -> Unit,
+    onOpenGoogleSheetsSync: () -> Unit = {},
 ) {
     var showDatePicker by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
@@ -365,6 +366,9 @@ fun BabyProfileScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                } else {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    HistoryDataManagementSection(onOpenGoogleSheetsSync = onOpenGoogleSheetsSync)
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
