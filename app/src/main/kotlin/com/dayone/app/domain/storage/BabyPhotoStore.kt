@@ -16,6 +16,9 @@ interface BabyPhotoStore {
     /** Deletes every stored profile photo inside the app-private photo directory. */
     suspend fun deleteAllPhotos()
 
+    /** Returns the on-disk byte size for [photoPath] without reading the file into memory, or `null` if unavailable. */
+    suspend fun getPhotoSizeBytes(photoPath: String): Long? = null
+
     /** Reads raw JPEG bytes for [photoPath] when stored inside the app-private photo directory. */
     suspend fun readPhotoBytes(photoPath: String): ByteArray? = null
 

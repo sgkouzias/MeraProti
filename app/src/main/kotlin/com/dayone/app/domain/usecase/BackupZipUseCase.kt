@@ -5,6 +5,7 @@ import com.dayone.app.domain.backup.BackupAppSettingsSnapshot
 import com.dayone.app.domain.backup.BackupJsonCodec
 import com.dayone.app.domain.backup.BackupMetadataPayload
 import com.dayone.app.domain.backup.BackupProfileSnapshot
+import com.dayone.app.domain.backup.BackupSettings
 import com.dayone.app.domain.backup.BackupSettingsStore
 import com.dayone.app.domain.backup.BackupZipCodec
 import com.dayone.app.domain.backup.BackupZipParseResult
@@ -12,6 +13,8 @@ import com.dayone.app.domain.backup.BackupZipSnapshot
 import com.dayone.app.domain.backup.BackupZipTooLargeException
 import com.dayone.app.domain.backup.MAX_BACKUP_ZIP_BYTES
 import com.dayone.app.domain.backup.ParsedBackupZip
+import com.dayone.app.domain.backup.rethrowIfCancellation
+import com.dayone.app.domain.backup.runCatchingExceptCancellation
 import com.dayone.app.domain.model.BabyProfile
 import com.dayone.app.domain.repository.DayOneRepository
 import com.dayone.app.domain.sheets.GoogleSheetsCodec
@@ -20,10 +23,14 @@ import com.dayone.app.domain.storage.BabyPhotoStore
 import com.dayone.app.domain.validation.DayOneValidator
 import com.dayone.app.domain.validation.ValidationError
 import com.dayone.app.domain.validation.ValidationResult
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import java.nio.charset.StandardCharsets
+import java.time.LocalDate
 
 /**
- * Coordinates creating, validating, and restoring full offline `.zip` backups containing:
+ * Coordinates creating, validating, and restoring full plaintext offline `.zip` backups containing:
  * `history.xlsx`, `profile_settings.json`, and optional `baby_photo.jpg`.
  */
 class BackupZipUseCase(
@@ -34,23 +41,52 @@ class BackupZipUseCase(
     private val zipCodec: BackupZipCodec = BackupZipCodec(),
     private val clockEpochMs: () -> Long = { System.currentTimeMillis() },
     private val maxBackupZipBytes: Long = MAX_BACKUP_ZIP_BYTES,
+    private val referenceYearProvider: () -> Int = { LocalDate.now().year },
 ) {
 
     /**
-     * Builds a full backup `.zip` snapshot bound to the `lastDataChangeEpochMs` captured before
-     * reading DB/profile/photo state, enforcing [maxBackupZipBytes] upfront.
+     * Builds a full backup `.zip` snapshot using a transactional DB read paired with a
+     * `lastDataChangeEpochMs` consistency check (retrying once if a mutation raced mid-read),
+     * enforcing [maxBackupZipBytes] before reading large photos into memory or encoding the ZIP.
      */
     suspend fun createBackupZipSnapshot(snapshotEpochMs: Long = clockEpochMs()): BackupZipSnapshot {
-        val capturedDataChangeEpochMs = settingsStore.getSettings().lastDataChangeEpochMs
-        val records = repository.getAllDayRecords()
-        val historyXlsxBytes = sheetsCodec.exportToXlsx(records)
-        val profile = repository.getBabyProfile()
-        val settings = settingsStore.getSettings()
-        val photoBytes = profile?.photoPath
-            ?.takeIf { it.isNotBlank() }
-            ?.let { path -> photoStore.readPhotoBytes(path) }
-            ?.takeIf { it.isNotEmpty() }
+        var records = emptyList<com.dayone.app.domain.model.DayRecord>()
+        var profile: BabyProfile? = null
+        var settings = BackupSettings()
+        var photoBytes: ByteArray? = null
+        var capturedDataChangeEpochMs = 0L
 
+        for (attempt in 0 until MAX_SNAPSHOT_ATTEMPTS) {
+            val preDataChangeEpochMs = settingsStore.getSettings().lastDataChangeEpochMs
+            val (dbRecords, dbProfile) = repository.getBackupDatabaseSnapshot()
+            val currentSettings = settingsStore.getSettings()
+            val photoPath = dbProfile?.photoPath?.takeIf { it.isNotBlank() }
+            val currentPhotoBytes = if (photoPath != null) {
+                val photoSize = photoStore.getPhotoSizeBytes(photoPath)
+                if (photoSize != null && photoSize > maxBackupZipBytes) {
+                    throw BackupZipTooLargeException(
+                        actualBytes = photoSize,
+                        maxBytes = maxBackupZipBytes,
+                    )
+                }
+                photoStore.readPhotoBytes(photoPath)?.takeIf { it.isNotEmpty() }
+            } else {
+                null
+            }
+            val postDataChangeEpochMs = settingsStore.getSettings().lastDataChangeEpochMs
+
+            records = dbRecords
+            profile = dbProfile
+            settings = currentSettings
+            photoBytes = currentPhotoBytes
+            capturedDataChangeEpochMs = minOf(preDataChangeEpochMs, postDataChangeEpochMs)
+
+            if (postDataChangeEpochMs == preDataChangeEpochMs) {
+                break
+            }
+        }
+
+        val historyXlsxBytes = sheetsCodec.exportToXlsx(records)
         val metadata = BackupMetadataPayload(
             backupSchemaVersion = BACKUP_SCHEMA_VERSION,
             exportedAtEpochMs = snapshotEpochMs,
@@ -73,14 +109,22 @@ class BackupZipUseCase(
         )
 
         val metadataBytes = BackupJsonCodec.encode(metadata).toByteArray(StandardCharsets.UTF_8)
+        val uncompressedBytes = historyXlsxBytes.size.toLong() +
+            metadataBytes.size.toLong() +
+            (photoBytes?.size?.toLong() ?: 0L)
+        if (uncompressedBytes > maxBackupZipBytes) {
+            throw BackupZipTooLargeException(
+                actualBytes = uncompressedBytes,
+                maxBytes = maxBackupZipBytes,
+            )
+        }
+
         val zipBytes = zipCodec.encode(
             historyXlsxBytes = historyXlsxBytes,
             metadata = metadata,
             babyPhotoBytes = photoBytes,
+            maxOutputBytes = maxBackupZipBytes,
         )
-        val uncompressedBytes = historyXlsxBytes.size.toLong() +
-            metadataBytes.size.toLong() +
-            (photoBytes?.size?.toLong() ?: 0L)
         val effectiveBytes = maxOf(zipBytes.size.toLong(), uncompressedBytes)
         if (effectiveBytes > maxBackupZipBytes) {
             throw BackupZipTooLargeException(
@@ -108,21 +152,35 @@ class BackupZipUseCase(
 
     /**
      * Restores history records using [strategy] and optionally restores profile, baby photo, and
-     * app backup settings from [parsed] with strict staging, cross-validation, and rollback.
+     * app backup settings from [parsed] with strict staging, cross-validation, and exact rollback
+     * across Room, DataStore, and staged photo files (including on coroutine cancellation).
      *
-     * Never deletes the existing profile photo when `hasPhoto == false`, or when validation,
-     * image decoding, DB commit, or settings commit fails.
+     * Explicit `metadata.profile` policy when [restoreProfileAndSettings] is `true` and
+     * `parsed.metadata != null`:
+     * - When `metadata.profile != null`: restores the profile preserving
+     *   [BackupProfileSnapshot.isOnboardingCompleted] as stored in the backup, and preserves the
+     *   existing local photo when `hasPhoto == false`.
+     * - When `metadata.profile == null` and [strategy] is [ImportStrategy.REPLACE_ALL]: clears the
+     *   existing local profile in the DB transaction and removes its unused photo file only after
+     *   DB, DataStore, and [onAfterSettingsCommitted] succeed.
+     * - When `metadata.profile == null` and [strategy] is [ImportStrategy.MERGE_UPSERT]: keeps the
+     *   existing local profile and photo untouched.
      *
-     * @return `true` when a new baby photo was persisted and activated (so UI can clear avatar caches).
+     * @return `true` when the active baby profile photo changed (imported new photo or cleared
+     *   previous photo on `REPLACE_ALL` with `profile == null`), so UI can clear avatar caches.
      */
     suspend fun restoreFromBackupZip(
         parsed: ParsedBackupZip,
         strategy: ImportStrategy,
         restoreProfileAndSettings: Boolean,
+        onAfterSettingsCommitted: suspend (BackupSettings) -> Unit = {},
     ): Boolean {
         val metadata = parsed.metadata
         val shouldRestoreMeta = restoreProfileAndSettings && metadata != null
         val profileSnapshot = if (shouldRestoreMeta) metadata.profile else null
+        val shouldClearProfile = shouldRestoreMeta &&
+            profileSnapshot == null &&
+            strategy == ImportStrategy.REPLACE_ALL
 
         // 1. Pre-flight cross-validation before ANY mutation to DB, photos, or DataStore.
         if (shouldRestoreMeta) {
@@ -141,7 +199,7 @@ class BackupZipUseCase(
                 }
                 val birthDate = profileSnapshot.birthDate
                 if (birthDate != null &&
-                    birthDate.year !in BackupJsonCodec.MIN_SUPPORTED_BIRTH_YEAR..BackupJsonCodec.MAX_SUPPORTED_BIRTH_YEAR
+                    !BackupJsonCodec.isSupportedBirthYear(birthDate.year, referenceYearProvider())
                 ) {
                     error("Η ημερομηνία γέννησης στο backup είναι εκτός επιτρεπτού εύρους.")
                 }
@@ -160,10 +218,10 @@ class BackupZipUseCase(
             }
         }
 
-        // 2. Capture rollback snapshot before any mutation.
-        val previousRecords = repository.getAllDayRecords()
-        val previousProfile = repository.getBabyProfile()
+        // 2. Capture full rollback snapshot (Room + DataStore) before any mutation.
+        val (previousRecords, previousProfile) = repository.getBackupDatabaseSnapshot()
         val previousPhotoPath = previousProfile?.photoPath?.takeIf { it.isNotBlank() }
+        val previousSettings = settingsStore.getSettings()
 
         // 3. Stage the new photo file first; if decoding/saving fails, nothing else has been touched.
         var stagedNewPhotoPath: String? = null
@@ -171,6 +229,7 @@ class BackupZipUseCase(
             val photoBytes = parsed.babyPhotoBytes
                 ?: error("Λείπει η φωτογραφία προφίλ (baby_photo.jpg) στο αντίγραφο.")
             stagedNewPhotoPath = photoStore.importPhotoBytes(photoBytes).getOrElse { err ->
+                err.rethrowIfCancellation()
                 throw IllegalStateException(
                     "Αποτυχία επαναφοράς φωτογραφίας προφίλ: ${err.message ?: "μη έγκυρη εικόνα"}.",
                     err,
@@ -178,7 +237,7 @@ class BackupZipUseCase(
             }
         }
 
-        // 4. Preserve previousPhotoPath when hasPhoto == false (never wipe existing local photo).
+        // 4. Build target profile preserving isOnboardingCompleted from backup and local photo when hasPhoto == false.
         val targetProfile = if (shouldRestoreMeta && profileSnapshot != null) {
             val effectivePhotoPath = if (profileSnapshot.hasPhoto) {
                 stagedNewPhotoPath
@@ -189,7 +248,7 @@ class BackupZipUseCase(
                 name = profileSnapshot.name,
                 gender = profileSnapshot.gender,
                 birthDate = profileSnapshot.birthDate,
-                isOnboardingCompleted = true,
+                isOnboardingCompleted = profileSnapshot.isOnboardingCompleted,
                 photoPath = effectivePhotoPath,
                 recordAlertsEnabled = profileSnapshot.recordAlertsEnabled,
             )
@@ -203,49 +262,82 @@ class BackupZipUseCase(
                 records = parsed.sheetsImport.records,
                 strategy = strategy,
                 profile = targetProfile,
+                clearProfile = shouldClearProfile,
             )
         } catch (err: Throwable) {
             if (stagedNewPhotoPath != null) {
-                // Only remove the staged photo if we confirm the DB profile does not reference it.
-                val currentProfileResult = runCatching { repository.getBabyProfile() }
-                if (currentProfileResult.isSuccess && currentProfileResult.getOrNull()?.photoPath != stagedNewPhotoPath) {
-                    runCatching { photoStore.deletePhoto(stagedNewPhotoPath) }
+                withContext(NonCancellable) {
+                    // Only remove the staged photo if we confirm the DB profile does not reference it.
+                    val currentProfileResult = runCatching { repository.getBabyProfile() }
+                    if (currentProfileResult.isSuccess && currentProfileResult.getOrNull()?.photoPath != stagedNewPhotoPath) {
+                        runCatching { photoStore.deletePhoto(stagedNewPhotoPath) }
+                    }
                 }
             }
             throw err
         }
 
-        // 6. Apply restored settings; roll back DB & staged photo only if rollback succeeds.
-        if (shouldRestoreMeta) {
-            try {
+        // 6. Apply restored settings and post-commit hook; roll back DataStore + DB + staged photo on any failure or cancellation.
+        var settingsCommitted = false
+        try {
+            if (shouldRestoreMeta) {
                 settingsStore.applyRestoredSettings(
                     snapshot = metadata.settings,
                     nowEpochMs = clockEpochMs(),
                 )
-            } catch (err: Throwable) {
-                val rollbackResult = runCatching {
+                settingsCommitted = true
+                val updatedSettings = settingsStore.getSettings()
+                onAfterSettingsCommitted(updatedSettings)
+            } else {
+                settingsStore.recordDataChanged(clockEpochMs())
+                settingsCommitted = true
+            }
+        } catch (err: Throwable) {
+            val (settingsRollbackResult, dbRollbackResult) = withContext(NonCancellable) {
+                val settingsRb = if (settingsCommitted) {
+                    runCatching { settingsStore.restoreExactSettings(previousSettings) }
+                } else {
+                    Result.success(Unit)
+                }
+                val dbRb = runCatching {
                     repository.restoreExactSnapshot(previousRecords, previousProfile)
                 }
-                if (rollbackResult.isSuccess) {
-                    stagedNewPhotoPath?.let { runCatching { photoStore.deletePhoto(it) } }
-                    throw err
+                if (dbRb.isSuccess && stagedNewPhotoPath != null) {
+                    runCatching { photoStore.deletePhoto(stagedNewPhotoPath) }
                 }
-                // Rollback failed: keep stagedNewPhotoPath because Room may still reference it.
-                val combined = IllegalStateException(
-                    "Αποτυχία επαναφοράς ρυθμίσεων και αποτυχία επαναφοράς της βάσης στην προηγούμενη κατάσταση: ${err.message ?: "άγνωστο σφάλμα"}.",
-                    err,
-                )
-                rollbackResult.exceptionOrNull()?.let { combined.addSuppressed(it) }
-                throw combined
+                settingsRb to dbRb
             }
-        } else {
-            runCatching { settingsStore.recordDataChanged(clockEpochMs()) }
+
+            if (err is CancellationException) {
+                settingsRollbackResult.exceptionOrNull()?.let { err.addSuppressed(it) }
+                dbRollbackResult.exceptionOrNull()?.let { err.addSuppressed(it) }
+                throw err
+            }
+            if (dbRollbackResult.isSuccess && settingsRollbackResult.isSuccess) {
+                throw err
+            }
+
+            // Rollback failed: preserve stagedNewPhotoPath if Room may still reference it.
+            val combined = IllegalStateException(
+                "Αποτυχία επαναφοράς ρυθμίσεων και αποτυχία επαναφοράς της προηγούμενης κατάστασης: ${err.message ?: "άγνωστο σφάλμα"}.",
+                err,
+            )
+            settingsRollbackResult.exceptionOrNull()?.let { combined.addSuppressed(it) }
+            dbRollbackResult.exceptionOrNull()?.let { combined.addSuppressed(it) }
+            throw combined
         }
 
-        // 7. Only after DB + settings succeed, clean up orphaned old photo files if replaced.
+        // 7. Only after DB + settings + hook succeed, clean up orphaned old photo files if replaced or cleared.
         if (stagedNewPhotoPath != null) {
-            runCatching { photoStore.cleanupUnusedPhotos(stagedNewPhotoPath) }
+            runCatchingExceptCancellation { photoStore.cleanupUnusedPhotos(stagedNewPhotoPath) }
+        } else if (shouldClearProfile && previousPhotoPath != null) {
+            runCatchingExceptCancellation { photoStore.cleanupUnusedPhotos(null) }
         }
-        return stagedNewPhotoPath != null && stagedNewPhotoPath != previousPhotoPath
+        return (stagedNewPhotoPath != null && stagedNewPhotoPath != previousPhotoPath) ||
+            (shouldClearProfile && previousPhotoPath != null)
+    }
+
+    private companion object {
+        const val MAX_SNAPSHOT_ATTEMPTS = 2
     }
 }

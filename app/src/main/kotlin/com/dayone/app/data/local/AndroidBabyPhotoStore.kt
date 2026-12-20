@@ -9,6 +9,7 @@ import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import com.dayone.app.domain.backup.BackupZipCodec
+import com.dayone.app.domain.backup.runCatchingExceptCancellation
 import com.dayone.app.domain.storage.BabyPhotoStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -32,7 +33,7 @@ class AndroidBabyPhotoStore(
     }
 
     override suspend fun importPhoto(sourceUriString: String): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingExceptCancellation {
             val uri = Uri.parse(sourceUriString)
             val bitmap = decodeDownscaledBitmap(uri)
                 ?: error("Δεν ήταν δυνατή η αποκωδικοποίηση της εικόνας.")
@@ -58,7 +59,7 @@ class AndroidBabyPhotoStore(
 
     override suspend fun deletePhoto(photoPath: String) {
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingExceptCancellation {
                 val baseDir = photosDir.canonicalFile
                 val target = File(photoPath).canonicalFile
                 if (target.parentFile == baseDir && target.exists()) {
@@ -70,9 +71,9 @@ class AndroidBabyPhotoStore(
 
     override suspend fun cleanupUnusedPhotos(activePhotoPath: String?) {
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingExceptCancellation {
                 val baseDir = photosDir.canonicalFile
-                if (!baseDir.exists()) return@runCatching
+                if (!baseDir.exists()) return@runCatchingExceptCancellation
 
                 val activeCanonical = activePhotoPath
                     ?.takeIf { it.isNotBlank() }
@@ -90,9 +91,9 @@ class AndroidBabyPhotoStore(
 
     override suspend fun deleteAllPhotos() {
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingExceptCancellation {
                 val baseDir = photosDir.canonicalFile
-                if (!baseDir.exists()) return@runCatching
+                if (!baseDir.exists()) return@runCatchingExceptCancellation
                 baseDir.listFiles()?.forEach { file ->
                     val canonical = runCatching { file.canonicalFile }.getOrNull() ?: return@forEach
                     if (canonical.isFile && canonical.parentFile == baseDir) {
@@ -103,9 +104,22 @@ class AndroidBabyPhotoStore(
         }
     }
 
+    override suspend fun getPhotoSizeBytes(photoPath: String): Long? = withContext(Dispatchers.IO) {
+        if (photoPath.isBlank()) return@withContext null
+        runCatchingExceptCancellation {
+            val baseDir = photosDir.canonicalFile
+            val target = File(photoPath).canonicalFile
+            if (target.parentFile == baseDir && target.isFile) {
+                target.length()
+            } else {
+                null
+            }
+        }.getOrNull()
+    }
+
     override suspend fun readPhotoBytes(photoPath: String): ByteArray? = withContext(Dispatchers.IO) {
         if (photoPath.isBlank()) return@withContext null
-        runCatching {
+        runCatchingExceptCancellation {
             val baseDir = photosDir.canonicalFile
             val target = File(photoPath).canonicalFile
             if (target.parentFile == baseDir && target.isFile) {
@@ -117,7 +131,7 @@ class AndroidBabyPhotoStore(
     }
 
     override suspend fun importPhotoBytes(bytes: ByteArray): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingExceptCancellation {
             if (bytes.isEmpty()) {
                 error("Η εικόνα προφίλ είναι κενή.")
             }

@@ -25,6 +25,8 @@ interface BackupSettingsStore {
         snapshot: BackupAppSettingsSnapshot,
         nowEpochMs: Long = System.currentTimeMillis(),
     )
+    /** Atomically restores an exact pre-restore [BackupSettings] snapshot (for rollback). */
+    suspend fun restoreExactSettings(snapshot: BackupSettings)
     /** Clears timestamps/errors and disables auto-backup after a full app reset. */
     suspend fun onAllDataReset()
 }

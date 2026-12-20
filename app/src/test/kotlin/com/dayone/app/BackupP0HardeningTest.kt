@@ -271,6 +271,7 @@ class BackupP0HardeningTest {
                 records: List<DayRecord>,
                 strategy: ImportStrategy,
                 profile: BabyProfile?,
+                clearProfile: Boolean,
             ) {
                 error("DB write failure")
             }
@@ -687,10 +688,11 @@ class BackupP0HardeningTest {
                 records: List<DayRecord>,
                 strategy: ImportStrategy,
                 profile: BabyProfile?,
+                clearProfile: Boolean,
             ) {
                 restoreEntered.complete(Unit)
                 releaseRestore.await()
-                super.restoreBackupSnapshot(records, strategy, profile)
+                super.restoreBackupSnapshot(records, strategy, profile, clearProfile)
             }
         }
         repo.importDayRecords(listOf(originalDay), ImportStrategy.REPLACE_ALL)
@@ -1136,13 +1138,17 @@ class BackupP0HardeningTest {
         assertTrue(repo.getAllDayRecords().isEmpty())
         assertEquals(1, scheduler.cancelCalls)
         assertEquals(listOf("content://tree/backups"), safGateway.deletedTreeUris)
-        assertEquals(listOf("content://tree/backups"), safGateway.releasedUris)
+        // Permission MUST remain retained until the user retries or acknowledges the warning.
+        assertTrue(safGateway.releasedUris.isEmpty())
+        assertEquals("content://tree/backups", vm.uiState.value.pendingExternalBackupCleanupTreeUri)
         assertFalse(completed)
         assertNotNull(vm.uiState.value.externalBackupCleanupWarning)
         assertNotNull(vm.uiState.value.errorMessage)
 
         vm.onAcknowledgeExternalBackupCleanupWarning { completed = true }
         assertTrue(completed)
+        assertEquals(listOf("content://tree/backups"), safGateway.releasedUris)
+        assertNull(vm.uiState.value.pendingExternalBackupCleanupTreeUri)
         assertNull(vm.uiState.value.externalBackupCleanupWarning)
     }
 
@@ -1304,6 +1310,10 @@ private class TestBackupSettingsStore(
             autoBackupEnabled = hasLocalTree && snapshot.autoBackupEnabled,
             lastDataChangeEpochMs = maxOf(state.value.lastDataChangeEpochMs, nowEpochMs),
         )
+    }
+
+    override suspend fun restoreExactSettings(snapshot: BackupSettings) {
+        state.value = snapshot
     }
 
     override suspend fun onAllDataReset() {

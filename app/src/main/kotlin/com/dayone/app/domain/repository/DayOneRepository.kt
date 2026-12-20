@@ -24,9 +24,14 @@ interface DayOneRepository {
     fun observeDayRecord(date: LocalDate): Flow<DayRecord?>
     fun observeLatestActualWeightBefore(date: LocalDate): Flow<WeightDisplay?>
     suspend fun getAllDayRecords(): List<DayRecord>
+    /** Reads all day records and the baby profile inside a single consistent snapshot. */
+    suspend fun getBackupDatabaseSnapshot(): Pair<List<DayRecord>, BabyProfile?> =
+        getAllDayRecords() to getBabyProfile()
     suspend fun importDayRecords(records: List<DayRecord>, strategy: ImportStrategy)
     /**
      * Atomically commits restored records and optional baby profile in a single transaction.
+     * When [profile] is `null` and [clearProfile] is `true` under [ImportStrategy.REPLACE_ALL],
+     * the existing baby profile row is deleted inside the same transaction.
      * Callers (`BackupZipUseCase`) are responsible for recording `lastDataChangeEpochMs`
      * atomically alongside restored settings.
      */
@@ -34,6 +39,7 @@ interface DayOneRepository {
         records: List<DayRecord>,
         strategy: ImportStrategy,
         profile: BabyProfile?,
+        clearProfile: Boolean = false,
     )
     /** Atomically rolls back records and baby profile to an exact pre-restore snapshot. */
     suspend fun restoreExactSnapshot(

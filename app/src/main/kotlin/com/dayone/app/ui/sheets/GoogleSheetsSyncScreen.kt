@@ -108,6 +108,7 @@ fun GoogleSheetsSyncScreen(
     onDismissAutoBackupError: () -> Unit,
     onDismissMessages: () -> Unit,
     onResetAllData: (deleteExternalAutoBackups: Boolean) -> Unit,
+    onRetryExternalBackupCleanup: () -> Unit = {},
     onAcknowledgeExternalBackupCleanupWarning: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -506,6 +507,7 @@ fun GoogleSheetsSyncScreen(
                                 selectedStrategy = uiState.selectedStrategy,
                                 isWorking = uiState.isWorking,
                                 hasBackupMetadata = uiState.pendingBackupZip?.metadata != null,
+                                hasBackupProfile = uiState.pendingBackupZip?.metadata?.profile != null,
                                 hasBackupPhoto = uiState.pendingBackupZip?.babyPhotoBytes != null,
                                 backupProfileName = uiState.pendingBackupZip?.metadata?.profile?.name,
                                 restoreProfileAndSettings = uiState.restoreProfileAndSettings,
@@ -738,6 +740,7 @@ fun GoogleSheetsSyncScreen(
 
     val externalCleanupWarning = uiState.externalBackupCleanupWarning
     if (externalCleanupWarning != null) {
+        val canRetryCleanup = !uiState.pendingExternalBackupCleanupTreeUri.isNullOrBlank()
         AlertDialog(
             onDismissRequest = {},
             shape = RoundedCornerShape(24.dp),
@@ -750,14 +753,45 @@ fun GoogleSheetsSyncScreen(
                 )
             },
             confirmButton = {
-                Button(onClick = onAcknowledgeExternalBackupCleanupWarning) {
-                    Text(
-                        text = "Συνέχεια",
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                if (canRetryCleanup) {
+                    Button(
+                        onClick = onRetryExternalBackupCleanup,
+                        enabled = !uiState.isWorking,
+                    ) {
+                        Text(
+                            text = "Επανάληψη διαγραφής",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                } else {
+                    Button(onClick = onAcknowledgeExternalBackupCleanupWarning) {
+                        Text(
+                            text = "Συνέχεια",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
+            },
+            dismissButton = if (canRetryCleanup) {
+                {
+                    TextButton(
+                        onClick = onAcknowledgeExternalBackupCleanupWarning,
+                        enabled = !uiState.isWorking,
+                    ) {
+                        Text(
+                            text = "Συνέχεια",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            } else {
+                null
             },
         )
     }

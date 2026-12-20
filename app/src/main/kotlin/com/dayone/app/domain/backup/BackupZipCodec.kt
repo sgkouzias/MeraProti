@@ -5,6 +5,10 @@ import com.dayone.app.domain.sheets.GoogleSheetsXlsxCodec
 import com.dayone.app.domain.sheets.SheetsParseResult
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.OutputStream
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
 import java.util.Locale
 import java.util.zip.ZipEntry
@@ -23,9 +27,11 @@ class BackupZipCodec {
         historyXlsxBytes: ByteArray,
         metadata: BackupMetadataPayload,
         babyPhotoBytes: ByteArray? = null,
+        maxOutputBytes: Long = MAX_BACKUP_ZIP_BYTES,
     ): ByteArray {
         val out = ByteArrayOutputStream()
-        ZipOutputStream(out, StandardCharsets.UTF_8).use { zip ->
+        val boundedOut = BoundedOutputStream(out, maxOutputBytes)
+        ZipOutputStream(boundedOut, StandardCharsets.UTF_8).use { zip ->
             writeEntry(zip, ENTRY_HISTORY_XLSX, historyXlsxBytes)
             val jsonBytes = BackupJsonCodec.encode(metadata).toByteArray(StandardCharsets.UTF_8)
             writeEntry(zip, ENTRY_PROFILE_SETTINGS_JSON, jsonBytes)
@@ -91,7 +97,17 @@ class BackupZipCodec {
         }
 
         val metadata = extracted[ENTRY_PROFILE_SETTINGS_JSON]?.let { jsonBytes ->
-            val json = jsonBytes.toString(StandardCharsets.UTF_8)
+            val json = try {
+                StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(jsonBytes))
+                    .toString()
+            } catch (_: CharacterCodingException) {
+                return BackupZipParseResult.Error(
+                    "Το αρχείο $ENTRY_PROFILE_SETTINGS_JSON δεν περιέχει έγκυρη κωδικοποίηση UTF-8.",
+                )
+            }
             when (val decoded = BackupJsonCodec.decode(json)) {
                 is BackupMetadataDecodeResult.Success -> decoded.payload
                 is BackupMetadataDecodeResult.Error -> return BackupZipParseResult.Error(decoded.message)
@@ -200,6 +216,39 @@ class BackupZipCodec {
         if (name.contains("\\")) return false
         val segments = name.split('/')
         return segments.none { it == ".." }
+    }
+
+    private class BoundedOutputStream(
+        private val delegate: OutputStream,
+        private val maxBytes: Long,
+    ) : OutputStream() {
+        private var written = 0L
+
+        override fun write(b: Int) {
+            ensureCapacity(1L)
+            delegate.write(b)
+            written += 1L
+        }
+
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            ensureCapacity(len.toLong())
+            delegate.write(b, off, len)
+            written += len.toLong()
+        }
+
+        override fun flush() {
+            delegate.flush()
+        }
+
+        private fun ensureCapacity(additional: Long) {
+            val projected = written + additional
+            if (projected > maxBytes) {
+                throw BackupZipTooLargeException(
+                    actualBytes = projected,
+                    maxBytes = maxBytes,
+                )
+            }
+        }
     }
 
     companion object {

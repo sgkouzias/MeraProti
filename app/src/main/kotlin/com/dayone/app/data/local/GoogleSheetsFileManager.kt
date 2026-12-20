@@ -9,6 +9,7 @@ import androidx.core.content.FileProvider
 import com.dayone.app.domain.backup.BackupZipTooLargeException
 import com.dayone.app.domain.backup.MAX_BACKUP_ZIP_BYTES
 import com.dayone.app.domain.backup.SheetsExportGateway
+import com.dayone.app.domain.backup.runCatchingExceptCancellation
 import com.dayone.app.domain.sheets.SheetsFileFormat
 import com.dayone.app.domain.storage.ExportFileCleaner
 import com.dayone.app.ui.share.DaySummaryShareManager
@@ -18,7 +19,10 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.time.LocalDate
+import java.util.UUID
 
 data class ExportedSheetsFile(
     val file: File,
@@ -26,6 +30,118 @@ data class ExportedSheetsFile(
     val mimeType: String,
     val displayName: String,
 )
+
+/**
+ * Pure-JVM testable non-destructive local and stream write helpers that enforce size limits
+ * upfront, avoid overwriting existing destinations, write via temp files where supported, and
+ * verify persisted content byte-for-byte.
+ */
+internal object NonDestructiveFileWriter {
+
+    private const val CHUNK_SIZE = 8192
+
+    fun resolveUniqueLocalFile(dir: File, requestedFileName: String): File {
+        val candidate = File(dir, requestedFileName)
+        if (!candidate.exists()) return candidate
+        val dotIdx = requestedFileName.lastIndexOf('.')
+        val base = if (dotIdx > 0) requestedFileName.substring(0, dotIdx) else requestedFileName
+        val ext = if (dotIdx > 0) requestedFileName.substring(dotIdx) else ""
+        var counter = 2
+        while (true) {
+            val next = File(dir, "${base}_$counter$ext")
+            if (!next.exists()) return next
+            counter++
+        }
+    }
+
+    fun writeLocalFileNonDestructively(
+        dir: File,
+        requestedFileName: String,
+        bytes: ByteArray,
+        maxBytes: Long? = null,
+    ): File {
+        if (maxBytes != null && bytes.size.toLong() > maxBytes) {
+            throw BackupZipTooLargeException(bytes.size.toLong(), maxBytes)
+        }
+        dir.mkdirs()
+        val targetFile = resolveUniqueLocalFile(dir, requestedFileName)
+        val tempFile = File(dir, ".${targetFile.name}.${UUID.randomUUID().toString().take(8)}.tmp")
+        try {
+            FileOutputStream(tempFile).use { output ->
+                var offset = 0
+                while (offset < bytes.size) {
+                    val count = minOf(CHUNK_SIZE, bytes.size - offset)
+                    output.write(bytes, offset, count)
+                    offset += count
+                }
+                output.flush()
+            }
+            if (tempFile.length() != bytes.size.toLong()) {
+                throw IOException("Η επαλήθευση μεγέθους του προσωρινού αρχείου ${targetFile.name} απέτυχε.")
+            }
+            val finalTarget = if (targetFile.exists()) {
+                resolveUniqueLocalFile(dir, requestedFileName)
+            } else {
+                targetFile
+            }
+            if (!tempFile.renameTo(finalTarget)) {
+                throw IOException("Αδυναμία μετακίνησης του προσωρινού αρχείου στο ${finalTarget.name}.")
+            }
+            return finalTarget
+        } catch (err: Throwable) {
+            runCatching { if (tempFile.exists()) tempFile.delete() }
+            throw err
+        }
+    }
+
+    fun writeZipToStreamNonDestructively(
+        bytes: ByteArray,
+        maxBytes: Long = MAX_BACKUP_ZIP_BYTES,
+        hasExistingContent: () -> Boolean,
+        openOutput: () -> OutputStream,
+        openInput: () -> InputStream,
+    ) {
+        if (bytes.size.toLong() > maxBytes) {
+            throw BackupZipTooLargeException(bytes.size.toLong(), maxBytes)
+        }
+        if (hasExistingContent()) {
+            throw IOException(
+                "Ο επιλεγμένος προορισμός περιέχει ήδη δεδομένα. Επιλέξτε νέο αρχείο για να μην αντικατασταθεί υπάρχον αντίγραφο.",
+            )
+        }
+
+        openOutput().use { out ->
+            var offset = 0
+            while (offset < bytes.size) {
+                val count = minOf(CHUNK_SIZE, bytes.size - offset)
+                out.write(bytes, offset, count)
+                offset += count
+            }
+            out.flush()
+        }
+
+        openInput().use { input ->
+            val buffer = ByteArray(CHUNK_SIZE)
+            var offset = 0
+            var read = input.read(buffer)
+            while (read > 0) {
+                if (offset + read > bytes.size) {
+                    throw IOException("Η επαλήθευση μεγέθους/περιεχομένου του αντιγράφου .zip απέτυχε.")
+                }
+                for (i in 0 until read) {
+                    if (buffer[i] != bytes[offset + i]) {
+                        throw IOException("Η επαλήθευση μεγέθους/περιεχομένου του αντιγράφου .zip απέτυχε.")
+                    }
+                }
+                offset += read
+                read = input.read(buffer)
+            }
+            if (offset != bytes.size) {
+                throw IOException("Η επαλήθευση μεγέθους/περιεχομένου του αντιγράφου .zip απέτυχε.")
+            }
+        }
+    }
+}
 
 /**
  * Manages app-private spreadsheet export files, `FileProvider` sharing intents, and bounded import
@@ -45,8 +161,7 @@ class GoogleSheetsFileManager(
         format: SheetsFileFormat,
         date: LocalDate,
     ): Result<ExportedSheetsFile> = withContext(Dispatchers.IO) {
-        runCatching {
-            exportsDir.mkdirs()
+        runCatchingExceptCancellation {
             val extension = when (format) {
                 SheetsFileFormat.XLSX -> "xlsx"
                 SheetsFileFormat.CSV -> "csv"
@@ -55,12 +170,12 @@ class GoogleSheetsFileManager(
                 SheetsFileFormat.XLSX -> MIME_XLSX
                 SheetsFileFormat.CSV -> MIME_CSV
             }
-            val fileName = "MeraProti_Export_${date}.$extension"
-            val outFile = File(exportsDir, fileName)
-            FileOutputStream(outFile).use { output ->
-                output.write(bytes)
-                output.flush()
-            }
+            val requestedFileName = "MeraProti_Export_${date}.$extension"
+            val outFile = NonDestructiveFileWriter.writeLocalFileNonDestructively(
+                dir = exportsDir,
+                requestedFileName = requestedFileName,
+                bytes = bytes,
+            )
             val uri = FileProvider.getUriForFile(
                 appContext,
                 "${appContext.packageName}.fileprovider",
@@ -70,7 +185,7 @@ class GoogleSheetsFileManager(
                 file = outFile,
                 contentUri = uri,
                 mimeType = mimeType,
-                displayName = fileName,
+                displayName = outFile.name,
             )
         }
     }
@@ -79,13 +194,13 @@ class GoogleSheetsFileManager(
         bytes: ByteArray,
         fileName: String,
     ): Result<ExportedSheetsFile> = withContext(Dispatchers.IO) {
-        runCatching {
-            exportsDir.mkdirs()
-            val outFile = File(exportsDir, fileName)
-            FileOutputStream(outFile).use { output ->
-                output.write(bytes)
-                output.flush()
-            }
+        runCatchingExceptCancellation {
+            val outFile = NonDestructiveFileWriter.writeLocalFileNonDestructively(
+                dir = exportsDir,
+                requestedFileName = fileName,
+                bytes = bytes,
+                maxBytes = MAX_BACKUP_ZIP_BYTES,
+            )
             val uri = FileProvider.getUriForFile(
                 appContext,
                 "${appContext.packageName}.fileprovider",
@@ -95,7 +210,7 @@ class GoogleSheetsFileManager(
                 file = outFile,
                 contentUri = uri,
                 mimeType = MIME_ZIP,
-                displayName = fileName,
+                displayName = outFile.name,
             )
         }
     }
@@ -116,56 +231,40 @@ class GoogleSheetsFileManager(
     }
 
     /**
-     * Writes a full `.zip` backup directly to a user-chosen SAF document [uri] and verifies the
-     * persisted content via read-back before returning success.
+     * Writes a full plaintext `.zip` backup directly to a user-chosen SAF document [uri] without
+     * overwriting an existing non-empty destination, and verifies the persisted content via
+     * byte-for-byte read-back before returning success.
      */
     override suspend fun writeZipToUri(
         uri: Uri,
         bytes: ByteArray,
     ): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
-            if (bytes.size.toLong() > MAX_BACKUP_ZIP_BYTES) {
-                throw BackupZipTooLargeException(bytes.size.toLong(), MAX_BACKUP_ZIP_BYTES)
-            }
-
-            val outputStream = appContext.contentResolver.openOutputStream(uri, "wt")
-                ?: appContext.contentResolver.openOutputStream(uri)
-                ?: throw IOException("Δεν ήταν δυνατή η εγγραφή στον επιλεγμένο προορισμό.")
-            outputStream.use { out ->
-                out.write(bytes)
-                out.flush()
-            }
-
-            val inputStream = appContext.contentResolver.openInputStream(uri)
-                ?: throw IOException("Δεν ήταν δυνατή η επαλήθευση του αποθηκευμένου αντιγράφου.")
-            inputStream.use { input ->
-                val buffer = ByteArray(8192)
-                var offset = 0
-                var read = input.read(buffer)
-                while (read > 0) {
-                    if (offset + read > bytes.size) {
-                        throw IOException("Η επαλήθευση μεγέθους/περιεχομένου του αντιγράφου .zip απέτυχε.")
-                    }
-                    for (i in 0 until read) {
-                        if (buffer[i] != bytes[offset + i]) {
-                            throw IOException("Η επαλήθευση μεγέθους/περιεχομένου του αντιγράφου .zip απέτυχε.")
-                        }
-                    }
-                    offset += read
-                    read = input.read(buffer)
-                }
-                if (offset != bytes.size) {
-                    throw IOException("Η επαλήθευση μεγέθους/περιεχομένου του αντιγράφου .zip απέτυχε.")
-                }
-            }
-
+        runCatchingExceptCancellation {
+            NonDestructiveFileWriter.writeZipToStreamNonDestructively(
+                bytes = bytes,
+                maxBytes = MAX_BACKUP_ZIP_BYTES,
+                hasExistingContent = { hasExistingUriContent(uri) },
+                openOutput = {
+                    appContext.contentResolver.openOutputStream(uri, "wt")
+                        ?: appContext.contentResolver.openOutputStream(uri)
+                        ?: throw IOException("Δεν ήταν δυνατή η εγγραφή στον επιλεγμένο προορισμό.")
+                },
+                openInput = {
+                    appContext.contentResolver.openInputStream(uri)
+                        ?: throw IOException("Δεν ήταν δυνατή η επαλήθευση του αποθηκευμένου αντιγράφου.")
+                },
+            )
             resolveDisplayName(uri) ?: "meraproti_backup.zip"
         }
     }
 
     override suspend fun readImportBytes(uri: Uri): Result<Pair<String, ByteArray>> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingExceptCancellation {
             val displayName = resolveDisplayName(uri) ?: "Αρχείο ιστορικού"
+            val reportedSize = resolveSizeBytes(uri)
+            if (reportedSize != null && reportedSize > MAX_BACKUP_ZIP_BYTES) {
+                error("Το επιλεγμένο αρχείο υπερβαίνει το επιτρεπτό όριο μεγέθους (25 MB).")
+            }
             val bytes = appContext.contentResolver.openInputStream(uri)?.use { input ->
                 val out = ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
@@ -188,9 +287,9 @@ class GoogleSheetsFileManager(
 
     override suspend fun clearExportFiles() {
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingExceptCancellation {
                 val baseDir = exportsDir.canonicalFile
-                if (!baseDir.exists()) return@runCatching
+                if (!baseDir.exists()) return@runCatchingExceptCancellation
                 baseDir.listFiles()?.forEach { file ->
                     val canonical = runCatching { file.canonicalFile }.getOrNull() ?: return@forEach
                     if (canonical.isFile && canonical.parentFile == baseDir) {
@@ -198,11 +297,23 @@ class GoogleSheetsFileManager(
                     }
                 }
             }
-            runCatching {
+            runCatchingExceptCancellation {
                 val shareDir = File(appContext.cacheDir, DaySummaryShareManager.SHARE_CACHE_SUBDIR)
                 DaySummaryShareManager.cleanAllSharePngs(shareDir)
             }
         }
+    }
+
+    private fun hasExistingUriContent(uri: Uri): Boolean {
+        val reportedSize = resolveSizeBytes(uri)
+        if (reportedSize != null && reportedSize > 0L) {
+            return true
+        }
+        return runCatching {
+            appContext.contentResolver.openInputStream(uri)?.use { input ->
+                input.read() >= 0
+            } ?: false
+        }.getOrDefault(false)
     }
 
     private fun resolveDisplayName(uri: Uri): String? {
@@ -217,6 +328,25 @@ class GoogleSheetsFileManager(
                 if (cursor.moveToFirst()) {
                     val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                     if (idx >= 0) cursor.getString(idx) else null
+                } else {
+                    null
+                }
+            }
+        }.getOrNull()
+    }
+
+    private fun resolveSizeBytes(uri: Uri): Long? {
+        return runCatching {
+            appContext.contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.SIZE),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (idx >= 0 && !cursor.isNull(idx)) cursor.getLong(idx) else null
                 } else {
                     null
                 }

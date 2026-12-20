@@ -8,6 +8,8 @@ import com.dayone.app.domain.backup.SafBackupGateway
 import com.dayone.app.domain.backup.SafBackupWriteException
 import com.dayone.app.domain.backup.formatAutoBackupZipFileName
 import com.dayone.app.domain.backup.resolveRecordedBackupEpochMs
+import com.dayone.app.domain.backup.rethrowIfCancellation
+import com.dayone.app.domain.backup.runCatchingExceptCancellation
 import com.dayone.app.domain.usecase.BackupZipUseCase
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -15,8 +17,9 @@ import java.io.IOException
 
 /**
  * Shared execution coordinator invoked by both [AutoBackupWorker] and the manual
- * "Backup τώρα" UI action. Serializes runs with manual full backups and restores via [backupMutex]
- * and never throws; failures and rotation warnings are persisted to `lastAutoBackupError`.
+ * "Backup τώρα" UI action. Serializes runs with manual full backups and restores via [backupMutex],
+ * preserves cooperative cancellation, and persists failures/warnings to `lastAutoBackupError`
+ * without letting non-cancellation DataStore errors crash the run.
  */
 class AutoBackupExecutor(
     private val settingsStore: BackupSettingsStore,
@@ -26,12 +29,23 @@ class AutoBackupExecutor(
     private val clockEpochMs: () -> Long = { System.currentTimeMillis() },
 ) {
     suspend fun runBackup(force: Boolean): AutoBackupRunResult = backupMutex.withLock {
-        val settings = settingsStore.getSettings()
+        val settings = runCatchingExceptCancellation {
+            settingsStore.getSettings()
+        }.getOrElse { err ->
+            val message = "Αποτυχία ανάγνωσης ρυθμίσεων backup: ${err.message ?: "άγνωστο σφάλμα"}."
+            recordErrorBestEffort(message)
+            return@withLock AutoBackupRunResult.Error(
+                message = message,
+                isRetryable = err is IOException,
+                isPermissionRevoked = false,
+            )
+        }
+
         val treeUri = settings.autoBackupTreeUri
         if (treeUri.isNullOrBlank()) {
             val message = "Δεν έχει επιλεγεί φάκελος SAF για αυτόματο backup."
             if (force) {
-                settingsStore.setLastAutoBackupError(message)
+                recordErrorBestEffort(message)
                 return@withLock AutoBackupRunResult.Error(message)
             }
             return@withLock AutoBackupRunResult.Skipped(message)
@@ -46,7 +60,7 @@ class AutoBackupExecutor(
         }
 
         val now = clockEpochMs()
-        val snapshot = runCatching {
+        val snapshot = runCatchingExceptCancellation {
             backupZipUseCase.createBackupZipSnapshot(snapshotEpochMs = now)
         }.getOrElse { err ->
             val message = if (err is BackupZipTooLargeException) {
@@ -54,7 +68,7 @@ class AutoBackupExecutor(
             } else {
                 "Αποτυχία δημιουργίας backup (.zip): ${err.message ?: "άγνωστο σφάλμα"}."
             }
-            settingsStore.setLastAutoBackupError(message)
+            recordErrorBestEffort(message)
             return@withLock AutoBackupRunResult.Error(
                 message = message,
                 isRetryable = err is IOException,
@@ -69,15 +83,27 @@ class AutoBackupExecutor(
             zipBytes = snapshot.bytes,
         ).fold(
             onSuccess = { writeResult ->
-                val latestDataChange = settingsStore.getSettings().lastDataChangeEpochMs
-                val recordedEpochMs = resolveRecordedBackupEpochMs(
-                    snapshotEpochMs = snapshot.snapshotEpochMs,
-                    capturedDataChangeEpochMs = snapshot.capturedDataChangeEpochMs,
-                    latestDataChangeEpochMs = latestDataChange,
-                )
-                settingsStore.recordBackupSuccess(epochMs = recordedEpochMs, clearAutoBackupError = true)
+                val recordResult = runCatchingExceptCancellation {
+                    val latestDataChange = settingsStore.getSettings().lastDataChangeEpochMs
+                    val recordedEpochMs = resolveRecordedBackupEpochMs(
+                        snapshotEpochMs = snapshot.snapshotEpochMs,
+                        capturedDataChangeEpochMs = snapshot.capturedDataChangeEpochMs,
+                        latestDataChangeEpochMs = latestDataChange,
+                    )
+                    settingsStore.recordBackupSuccess(epochMs = recordedEpochMs, clearAutoBackupError = true)
+                }
+                if (recordResult.isFailure) {
+                    val err = recordResult.exceptionOrNull()!!
+                    val message = "Το backup αποθηκεύτηκε (${writeResult.fileName}), αλλά απέτυχε η ενημέρωση των τοπικών ρυθμίσεων backup: ${err.message ?: "άγνωστο σφάλμα"}."
+                    recordErrorBestEffort(message)
+                    return@withLock AutoBackupRunResult.Error(
+                        message = message,
+                        isRetryable = err is IOException,
+                        isPermissionRevoked = false,
+                    )
+                }
                 if (writeResult.rotationWarning != null) {
-                    settingsStore.setLastAutoBackupError(writeResult.rotationWarning)
+                    recordErrorBestEffort(writeResult.rotationWarning)
                 }
                 AutoBackupRunResult.Success(
                     fileName = writeResult.fileName,
@@ -85,6 +111,7 @@ class AutoBackupExecutor(
                 )
             },
             onFailure = { err ->
+                err.rethrowIfCancellation()
                 val message = err.message ?: "Αποτυχία αποθήκευσης backup στον επιλεγμένο φάκελο."
                 val isRetryable = when (err) {
                     is SafBackupWriteException -> err.isRetryable
@@ -92,7 +119,7 @@ class AutoBackupExecutor(
                     else -> false
                 }
                 val isPermissionRevoked = (err as? SafBackupWriteException)?.isPermissionRevoked == true
-                settingsStore.setLastAutoBackupError(message)
+                recordErrorBestEffort(message)
                 AutoBackupRunResult.Error(
                     message = message,
                     isRetryable = isRetryable,
@@ -100,5 +127,11 @@ class AutoBackupExecutor(
                 )
             },
         )
+    }
+
+    private suspend fun recordErrorBestEffort(message: String) {
+        runCatchingExceptCancellation {
+            settingsStore.setLastAutoBackupError(message)
+        }
     }
 }

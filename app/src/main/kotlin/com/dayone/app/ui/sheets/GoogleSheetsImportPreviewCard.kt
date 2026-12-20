@@ -47,6 +47,7 @@ internal fun ImportPreviewCard(
     selectedStrategy: ImportStrategy,
     isWorking: Boolean,
     hasBackupMetadata: Boolean = false,
+    hasBackupProfile: Boolean = true,
     hasBackupPhoto: Boolean = false,
     backupProfileName: String? = null,
     restoreProfileAndSettings: Boolean = false,
@@ -128,17 +129,21 @@ internal fun ImportPreviewCard(
 
             if (hasBackupMetadata) {
                 val profileDetail = buildString {
-                    if (!backupProfileName.isNullOrBlank()) {
-                        append("Προφίλ «")
-                        append(backupProfileName)
-                        append("», ρυθμίσεις")
+                    if (!hasBackupProfile) {
+                        append("Ρυθμίσεις backup. Το αντίγραφο δεν περιέχει προφίλ νεογνού (σε πλήρη αντικατάσταση διαγράφεται το τοπικό προφίλ· σε συγχώνευση διατηρείται).")
                     } else {
-                        append("Προφίλ νεογνού & ρυθμίσεις backup")
+                        if (!backupProfileName.isNullOrBlank()) {
+                            append("Προφίλ «")
+                            append(backupProfileName)
+                            append("», ρυθμίσεις")
+                        } else {
+                            append("Προφίλ νεογνού & ρυθμίσεις backup")
+                        }
+                        if (hasBackupPhoto) {
+                            append(" και φωτογραφία προφίλ")
+                        }
+                        append('.')
                     }
-                    if (hasBackupPhoto) {
-                        append(" και φωτογραφία προφίλ")
-                    }
-                    append('.')
                 }
                 Surface(
                     shape = RoundedCornerShape(14.dp),

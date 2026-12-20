@@ -359,6 +359,11 @@ private fun DayOneNavHost(
                                     onResetCompleted = completeResetNavigation,
                                 )
                             },
+                            onRetryExternalBackupCleanup = {
+                                vm.onRetryExternalBackupCleanup(
+                                    onResetCompleted = completeResetNavigation,
+                                )
+                            },
                             onAcknowledgeExternalBackupCleanupWarning = {
                                 vm.onAcknowledgeExternalBackupCleanupWarning(
                                     onContinue = completeResetNavigation,

@@ -69,6 +69,7 @@ object SafAtomicZipWriter {
 
         val committedDocId: String
         val actualCommittedName: String
+        val failedTempCleanupIds = mutableSetOf<String>()
         try {
             dir.writeBytes(tempDoc.id, zipBytes)
             val tempReadBack = dir.readBytes(tempDoc.id)
@@ -81,11 +82,14 @@ object SafAtomicZipWriter {
             }
 
             val renamed = dir.renameTo(tempDoc.id, finalName)
-            if (renamed != null && BackupReminderPolicy.isAutoBackupZipFileName(renamed.name)) {
+            val renameHasExpectedName = renamed != null &&
+                isExpectedCommittedAutoBackupName(renamed.name, finalName) &&
+                renamed.name !in existingNames
+            if (renameHasExpectedName) {
                 committedDocId = renamed.id
                 actualCommittedName = renamed.name
             } else {
-                // Provider does not support rename or returned an unexpected/.tmp name:
+                // Provider does not support rename or returned an unexpected/colliding/.tmp name:
                 // create final file, verify actual name, write + verify content, then remove temp.
                 val tempIdToCleanup = renamed?.id ?: tempDoc.id
                 val finalDoc = dir.createFile(MIME_ZIP, finalName)
@@ -96,7 +100,9 @@ object SafAtomicZipWriter {
                             isRetryable = true,
                         )
                     }
-                if (!BackupReminderPolicy.isAutoBackupZipFileName(finalDoc.name)) {
+                if (!isExpectedCommittedAutoBackupName(finalDoc.name, finalName) ||
+                    finalDoc.name in existingNames
+                ) {
                     runCatching { dir.delete(finalDoc.id) }
                     runCatching { dir.delete(tempIdToCleanup) }
                     throw SafBackupWriteException(
@@ -122,7 +128,10 @@ object SafAtomicZipWriter {
                     runCatching { dir.delete(tempIdToCleanup) }
                     throw t
                 }
-                runCatching { dir.delete(tempIdToCleanup) }
+                val tempDeleted = runCatching { dir.delete(tempIdToCleanup) }.getOrDefault(false)
+                if (!tempDeleted) {
+                    failedTempCleanupIds.add(tempIdToCleanup)
+                }
                 committedDocId = finalDoc.id
                 actualCommittedName = finalDoc.name
             }
@@ -137,7 +146,9 @@ object SafAtomicZipWriter {
         val rotationWarning = runRotationAndCleanup(
             dir = dir,
             committedDocId = committedDocId,
+            expectedFinalName = finalName,
             actualCommittedName = actualCommittedName,
+            failedTempCleanupIds = failedTempCleanupIds,
             maxKeep = maxKeep,
             nowEpochMs = nowEpochMs,
             zoneId = zoneId,
@@ -152,14 +163,24 @@ object SafAtomicZipWriter {
     private fun runRotationAndCleanup(
         dir: SafDirectoryOps,
         committedDocId: String,
+        expectedFinalName: String,
         actualCommittedName: String,
+        failedTempCleanupIds: Set<String>,
         maxKeep: Int,
         nowEpochMs: Long,
         zoneId: ZoneId,
     ): String? {
         val currentFilesResult = runCatching { dir.listFiles() }
         val currentFiles = currentFilesResult.getOrElse { err ->
-            return "Το backup αποθηκεύτηκε ($actualCommittedName), αλλά απέτυχε η ανάγνωση του φακέλου για εκκαθάριση παλαιότερων αντιγράφων (${err.message ?: "σφάλμα SAF"})."
+            return "Το backup αποθηκεύτηκε ($actualCommittedName), αλλά απέτυχε η ανάγνωση του φακέλου για επαλήθευση και εκκαθάριση παλαιότερων αντιγράφων (${err.message ?: "σφάλμα SAF"})."
+        }
+
+        val warnings = mutableListOf<String>()
+        val committedVerified = currentFiles.any {
+            it.id == committedDocId && isExpectedCommittedAutoBackupName(it.name, expectedFinalName)
+        }
+        if (!committedVerified) {
+            warnings.add("δεν επαληθεύτηκε το τελικό όνομα ($actualCommittedName) στη λίστα του φακέλου SAF")
         }
 
         val entries = currentFiles.map { doc ->
@@ -176,26 +197,41 @@ object SafAtomicZipWriter {
         ).map { it.id }.toSet()
 
         var failedRotationDeletes = 0
+        var failedStaleTempDeletes = 0
         currentFiles.forEach { doc ->
             if (doc.id in toDeleteIds) {
                 val deleted = runCatching { dir.delete(doc.id) }.getOrDefault(false)
                 if (!deleted) {
                     failedRotationDeletes++
                 }
-            } else if (doc.id != committedDocId && BackupReminderPolicy.isAutoBackupTempFileName(doc.name)) {
+            } else if (doc.id != committedDocId &&
+                doc.id !in failedTempCleanupIds &&
+                BackupReminderPolicy.isAutoBackupTempFileName(doc.name)
+            ) {
                 val effectiveModified = if (doc.lastModifiedEpochMs > 0L) {
                     doc.lastModifiedEpochMs
                 } else {
                     BackupReminderPolicy.extractAutoBackupTimestampEpochMs(doc.name, zoneId)
                 }
                 if (effectiveModified != null && (nowEpochMs - effectiveModified) > STALE_TEMP_AGE_MS) {
-                    runCatching { dir.delete(doc.id) }
+                    val deleted = runCatching { dir.delete(doc.id) }.getOrDefault(false)
+                    if (!deleted) {
+                        failedStaleTempDeletes++
+                    }
                 }
             }
         }
 
-        return if (failedRotationDeletes > 0) {
-            "Το backup αποθηκεύτηκε ($actualCommittedName), αλλά δεν ήταν δυνατή η διαγραφή $failedRotationDeletes παλαιότερων αυτόματων αντιγράφων στον φάκελο SAF."
+        val failedTempCleanups = failedTempCleanupIds.size + failedStaleTempDeletes
+        if (failedRotationDeletes > 0) {
+            warnings.add("δεν ήταν δυνατή η διαγραφή $failedRotationDeletes παλαιότερων αυτόματων αντιγράφων στον φάκελο SAF")
+        }
+        if (failedTempCleanups > 0) {
+            warnings.add("δεν ήταν δυνατός ο καθαρισμός $failedTempCleanups προσωρινών αρχείων (.tmp) στον φάκελο SAF")
+        }
+
+        return if (warnings.isNotEmpty()) {
+            "Το backup αποθηκεύτηκε ($actualCommittedName), αλλά ${warnings.joinToString(" και ")}."
         } else {
             null
         }
@@ -204,14 +240,14 @@ object SafAtomicZipWriter {
     /**
      * Deletes strictly auto-backup archives (`meraproti_autobackup_*.zip`) and auto-backup
      * temporary files (`meraproti_autobackup_*.tmp`), then re-lists [dir] to verify no auto-backup
-     * `.zip` archive remains. Manual backups and unrelated files are never deleted.
+     * `.zip` or `.tmp` archive remains. Manual backups and unrelated files are never deleted.
      */
     fun deleteAutoBackupFiles(dir: SafDirectoryOps): Result<Int> {
         val initialFiles = runCatching { dir.listFiles() }.getOrElse { err ->
             return Result.failure(
                 SafBackupWriteException(
                     message = "Απέτυχε η ανάγνωση του φακέλου backup για διαγραφή των εξωτερικών αντιγράφων (${err.message ?: "σφάλμα SAF"}).",
-                    isRetryable = false,
+                    isRetryable = true,
                     cause = err,
                 ),
             )
@@ -236,23 +272,39 @@ object SafAtomicZipWriter {
             return Result.failure(
                 SafBackupWriteException(
                     message = "Δεν επαληθεύτηκε η πλήρης διαγραφή των εξωτερικών αυτόματων backup (${err.message ?: "αδυναμία ανάγνωσης φακέλου SAF"}).",
-                    isRetryable = false,
+                    isRetryable = true,
                     cause = err,
                 ),
             )
         }
         val remainingAutoZips = remainingFiles.filter { BackupReminderPolicy.isAutoBackupZipFileName(it.name) }
-        if (failedDeleteNames.isNotEmpty() || remainingAutoZips.isNotEmpty()) {
-            val remainingCount = remainingAutoZips.size
+        val remainingAutoTemps = remainingFiles.filter { BackupReminderPolicy.isAutoBackupTempFileName(it.name) }
+        if (failedDeleteNames.isNotEmpty() || remainingAutoZips.isNotEmpty() || remainingAutoTemps.isNotEmpty()) {
+            val parts = buildList {
+                if (remainingAutoZips.isNotEmpty()) add("${remainingAutoZips.size} αντίγραφα (.zip)")
+                if (remainingAutoTemps.isNotEmpty()) add("${remainingAutoTemps.size} προσωρινά αρχεία (.tmp)")
+            }
+            val detail = if (parts.isNotEmpty()) parts.joinToString(" και ") else "${failedDeleteNames.size} αρχεία"
             return Result.failure(
                 SafBackupWriteException(
-                    message = "Δεν επαληθεύτηκε η πλήρης διαγραφή των εξωτερικών αυτόματων backup (απομένουν $remainingCount αρχεία στον φάκελο SAF).",
-                    isRetryable = false,
+                    message = "Δεν επαληθεύτηκε η πλήρης διαγραφή των εξωτερικών αυτόματων backup (απομένουν $detail στον φάκελο SAF).",
+                    isRetryable = true,
                 ),
             )
         }
 
         return Result.success(deletedCount)
+    }
+
+    internal fun isExpectedCommittedAutoBackupName(
+        actualName: String,
+        expectedFinalName: String,
+    ): Boolean {
+        if (!BackupReminderPolicy.isAutoBackupZipFileName(actualName)) return false
+        if (actualName == expectedFinalName) return true
+        val expectedBase = expectedFinalName.removeSuffix(BACKUP_FILE_SUFFIX)
+        val parenSuffixRegex = Regex("^${Regex.escape(expectedBase)} \\(\\d{1,3}\\)\\.zip$")
+        return parenSuffixRegex.matches(actualName)
     }
 
     internal fun resolveUniqueFileName(requestedFileName: String, existingNames: Set<String>): String {

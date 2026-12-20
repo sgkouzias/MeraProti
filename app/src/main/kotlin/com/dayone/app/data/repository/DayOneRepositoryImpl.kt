@@ -51,6 +51,11 @@ class DayOneRepositoryImpl(
     override suspend fun getAllDayRecords(): List<DayRecord> =
         dao.getAllRecordsWithSlots().map { it.toDomain() }
 
+    override suspend fun getBackupDatabaseSnapshot(): Pair<List<DayRecord>, BabyProfile?> {
+        val (records, profile) = dao.readBackupDatabaseSnapshot()
+        return records.map { it.toDomain() } to profile?.toDomain()
+    }
+
     override suspend fun importDayRecords(records: List<DayRecord>, strategy: ImportStrategy) {
         val mapped = mapRecordsForImport(records)
         when (strategy) {
@@ -64,12 +69,13 @@ class DayOneRepositoryImpl(
         records: List<DayRecord>,
         strategy: ImportStrategy,
         profile: BabyProfile?,
+        clearProfile: Boolean,
     ) {
         val mapped = mapRecordsForImport(records)
         val profileEntity = profile?.toEntity()
         when (strategy) {
             ImportStrategy.MERGE_UPSERT -> dao.restoreBackupMerge(mapped, profileEntity)
-            ImportStrategy.REPLACE_ALL -> dao.restoreBackupReplaceAll(mapped, profileEntity)
+            ImportStrategy.REPLACE_ALL -> dao.restoreBackupReplaceAll(mapped, profileEntity, clearProfile)
         }
     }
 

@@ -30,6 +30,10 @@ interface DayOneDao {
     suspend fun getAllRecordsWithSlots(): List<DayRecordWithSlots>
 
     @Transaction
+    suspend fun readBackupDatabaseSnapshot(): Pair<List<DayRecordWithSlots>, BabyProfileEntity?> =
+        getAllRecordsWithSlots() to getBabyProfile()
+
+    @Transaction
     @Query("SELECT * FROM day_records WHERE date BETWEEN :startDate AND :endDate ORDER BY date ASC")
     fun observeRecordsInRange(startDate: String, endDate: String): Flow<List<DayRecordWithSlots>>
 
@@ -193,10 +197,13 @@ interface DayOneDao {
     suspend fun restoreBackupReplaceAll(
         records: List<Pair<DayRecordEntity, List<FeedingSlotEntity>>>,
         profile: BabyProfileEntity?,
+        clearProfile: Boolean = false,
     ) {
         importDayRecordsReplaceAll(records)
         if (profile != null) {
             upsertBabyProfile(profile)
+        } else if (clearProfile) {
+            deleteBabyProfile()
         }
     }
 

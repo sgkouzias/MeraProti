@@ -10,6 +10,7 @@ import com.dayone.app.domain.backup.SafBackupGateway
 import com.dayone.app.domain.backup.SafBackupWriteException
 import com.dayone.app.domain.backup.SafBackupWriteResult
 import com.dayone.app.domain.backup.formatBackupZipTooLargeMessage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -104,6 +105,8 @@ class SafBackupStorage(
                 nowEpochMs = System.currentTimeMillis(),
             )
             Result.success(writeResult)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: SafBackupWriteException) {
             Result.failure(e)
         } catch (e: SecurityException) {
@@ -160,6 +163,8 @@ class SafBackupStorage(
                 )
             }
             SafAtomicZipWriter.deleteAutoBackupFiles(DocumentFileDirectoryOps(treeDir))
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: SecurityException) {
             Result.failure(
                 SafBackupWriteException(

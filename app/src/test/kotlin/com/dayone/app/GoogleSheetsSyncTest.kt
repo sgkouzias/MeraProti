@@ -582,6 +582,50 @@ class GoogleSheetsSyncTest {
     }
 
     @Test
+    fun `csv apostrophe round-trip is lossless for leading apostrophes before formula triggers`() {
+        val cases = listOf(
+            "=foo" to "'=foo",
+            "'=foo" to "''=foo",
+            "''=foo" to "'''=foo",
+            "'+foo" to "''+foo",
+            "'-foo" to "''-foo",
+            "'@foo" to "''@foo",
+            "'\tfoo" to "''\tfoo",
+            "' =foo" to "'' =foo",
+            "'" to "'",
+            "''" to "''",
+            "'αριστερό" to "'αριστερό",
+        )
+        for ((original, expectedEncoded) in cases) {
+            val encoded = GoogleSheetsCodec.neutralizeCsvFormula(original)
+            assertEquals("encode failed for <$original>", expectedEncoded, encoded)
+            val decoded = GoogleSheetsCodec.deneutralizeCsvFormula(encoded)
+            assertEquals("round-trip failed for <$original>", original, decoded)
+        }
+
+        // Full export -> parse CSV round-trip (note: parser trims outer whitespace, so keep non-tab-only values)
+        val d1 = LocalDate.of(2026, 12, 17)
+        val notes = listOf("=foo", "'=foo", "''=foo", "'+foo", "'-foo", "'@foo", "'", "''", "'αριστερό")
+        val slots = notes.mapIndexed { idx, note ->
+            FeedingSlot(
+                id = idx + 1L,
+                dayDate = d1,
+                timeMinutesOfDay = 60 + idx * 30,
+                feedingType = FeedingType.BREAST,
+                note = note,
+                orderIndex = idx,
+            )
+        }
+        val exportedCsv = codec.exportToCsv(listOf(DayRecord(date = d1, feedingSlots = slots)))
+        val parsed = codec.parse(exportedCsv)
+        assertTrue(parsed is SheetsParseResult.Success)
+        assertEquals(
+            notes,
+            (parsed as SheetsParseResult.Success).data.records.single().feedingSlots.map { it.note },
+        )
+    }
+
+    @Test
     fun `xlsx import rejects duplicate zip entry names`() {
         val out = ByteArrayOutputStream()
         val wbXml = """

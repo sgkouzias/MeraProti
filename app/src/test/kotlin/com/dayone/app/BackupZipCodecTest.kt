@@ -299,7 +299,8 @@ class BackupZipCodecTest {
 
     @Test
     fun `BackupJsonCodec rejects deep JSON, duplicate keys, schema 1_9, and invalid profile or settings fields`() {
-        val decode = com.dayone.app.domain.backup.BackupJsonCodec::decode
+        fun decode(json: String, referenceYear: Int = 2026) =
+            com.dayone.app.domain.backup.BackupJsonCodec.decode(json, referenceYear)
         val ErrorClass = com.dayone.app.domain.backup.BackupMetadataDecodeResult.Error::class.java
 
         // 1. Deeply nested JSON object (> 32)
@@ -307,8 +308,10 @@ class BackupZipCodecTest {
         assertTrue(ErrorClass.isInstance(decode(deepObj)))
 
         // 2. Deeply nested JSON array inside object (> 32)
-        val deepArr = "{\"backupSchemaVersion\":1,\"extra\":" + "[".repeat(40) + "]".repeat(40) + "}"
-        assertTrue(ErrorClass.isInstance(decode(deepArr)))
+        val deepArr = "{\"backupSchemaVersion\":1,\"profile\":null,\"settings\":{}}"
+        assertTrue(decode(deepArr) is com.dayone.app.domain.backup.BackupMetadataDecodeResult.Success)
+        val deepNestedArr = "{\"backupSchemaVersion\":1,\"extra\":" + "[".repeat(40) + "]".repeat(40) + "}"
+        assertTrue(ErrorClass.isInstance(decode(deepNestedArr)))
 
         // 3. Duplicate key
         val dupKey = """{"backupSchemaVersion":1,"backupSchemaVersion":1}"""
@@ -331,19 +334,45 @@ class BackupZipCodecTest {
         // 7. Invalid gender & birthDate & extreme year & non-boolean flag
         assertTrue(ErrorClass.isInstance(decode("""{"backupSchemaVersion":1,"profile":{"name":"ok","gender":"UNKNOWN"},"settings":{}}""")))
         assertTrue(ErrorClass.isInstance(decode("""{"backupSchemaVersion":1,"profile":{"name":"ok","birthDate":"2026-13-40"},"settings":{}}""")))
-        assertTrue(ErrorClass.isInstance(decode("""{"backupSchemaVersion":1,"profile":{"name":"ok","birthDate":"1800-01-01"},"settings":{}}""")))
+        assertTrue(ErrorClass.isInstance(decode("""{"backupSchemaVersion":1,"profile":{"name":"ok","birthDate":"1999-12-31"},"settings":{}}""", referenceYear = 2026)))
+        assertTrue(ErrorClass.isInstance(decode("""{"backupSchemaVersion":1,"profile":{"name":"ok","birthDate":"2028-01-01"},"settings":{}}""", referenceYear = 2026)))
         assertTrue(ErrorClass.isInstance(decode("""{"backupSchemaVersion":1,"profile":{"name":"ok","hasPhoto":"yes"},"settings":{}}""")))
 
-        // 8. Invalid settings type / interval
+        // 8. Unknown fields rejected at root, profile, and settings
+        assertTrue(ErrorClass.isInstance(decode("""{"backupSchemaVersion":1,"extra":1,"profile":null,"settings":{}}""")))
+        assertTrue(ErrorClass.isInstance(decode("""{"backupSchemaVersion":1,"profile":{"name":"ok","photoPath":"/evil"},"settings":{}}""")))
+        assertTrue(ErrorClass.isInstance(decode("""{"backupSchemaVersion":1,"profile":null,"settings":{"unknownFlag":true}}""")))
+
+        // 9. Raw unescaped control characters and unpaired UTF-16 surrogates rejected; valid pair accepted
+        assertTrue(ErrorClass.isInstance(decode("{\"backupSchemaVersion\":1,\"profile\":{\"name\":\"bad\nname\"},\"settings\":{}}")))
+        assertTrue(ErrorClass.isInstance(decode("{\"backupSchemaVersion\":1,\"profile\":{\"name\":\"bad\u0000name\"},\"settings\":{}}")))
+        assertTrue(ErrorClass.isInstance(decode("{\"backupSchemaVersion\":1,\"profile\":{\"name\":\"bad\tname\"},\"settings\":{}}")))
+        assertTrue(ErrorClass.isInstance(decode("""{"backupSchemaVersion":1,"profile":{"name":"\uD83D"},"settings":{}}""")))
+        assertTrue(ErrorClass.isInstance(decode("""{"backupSchemaVersion":1,"profile":{"name":"\uDC76"},"settings":{}}""")))
+        assertTrue(ErrorClass.isInstance(decode("""{"backupSchemaVersion":1,"profile":{"name":"\uD83D\u0041"},"settings":{}}""")))
+        assertTrue(ErrorClass.isInstance(decode("{\"backupSchemaVersion\":1,\"profile\":{\"name\":\"\uD83D\"},\"settings\":{}}")))
+        assertTrue(ErrorClass.isInstance(decode("{\"backupSchemaVersion\":1,\"profile\":{\"name\":\"\uDC76\"},\"settings\":{}}")))
+        val validEmoji = decode("""{"backupSchemaVersion":1,"profile":{"name":"Μωρό \uD83D\uDC76"},"settings":{}}""")
+        assertTrue(validEmoji is com.dayone.app.domain.backup.BackupMetadataDecodeResult.Success)
+        assertEquals(
+            "Μωρό \uD83D\uDC76",
+            (validEmoji as com.dayone.app.domain.backup.BackupMetadataDecodeResult.Success).payload.profile?.name,
+        )
+
+        // 10. Invalid settings type / interval
         assertTrue(ErrorClass.isInstance(decode("""{"backupSchemaVersion":1,"profile":null,"settings":"invalid"}""")))
         assertTrue(ErrorClass.isInstance(decode("""{"backupSchemaVersion":1,"profile":null,"settings":{"reminderIntervalDays":0}}""")))
         assertTrue(ErrorClass.isInstance(decode("""{"backupSchemaVersion":1,"profile":null,"settings":{"reminderIntervalDays":7.5}}""")))
         assertTrue(ErrorClass.isInstance(decode("""{"backupSchemaVersion":1,"profile":null,"settings":{"autoBackupEnabled":"true"}}""")))
 
-        // Boundary valid: 80-char name passes
+        // Boundary valid: 80-char name and birth year 2000 & ref+1 pass
         val okName = "α".repeat(80)
         assertTrue(
-            decode("""{"backupSchemaVersion":1,"exportedAtEpochMs":0,"profile":{"name":"$okName","gender":"GIRL","birthDate":"2026-12-01","hasPhoto":false},"settings":{"reminderEnabled":true,"reminderIntervalDays":7}}""")
+            decode("""{"backupSchemaVersion":1,"exportedAtEpochMs":0,"profile":{"name":"$okName","gender":"GIRL","birthDate":"2000-01-01","hasPhoto":false},"settings":{"reminderEnabled":true,"reminderIntervalDays":7}}""", referenceYear = 2026)
+                is com.dayone.app.domain.backup.BackupMetadataDecodeResult.Success,
+        )
+        assertTrue(
+            decode("""{"backupSchemaVersion":1,"exportedAtEpochMs":0,"profile":{"name":"ok","gender":"GIRL","birthDate":"2027-12-31","hasPhoto":false},"settings":{}}""", referenceYear = 2026)
                 is com.dayone.app.domain.backup.BackupMetadataDecodeResult.Success,
         )
     }
@@ -542,6 +571,10 @@ private class InMemoryBackupSettingsStore(
             autoBackupEnabled = hasLocalTree && snapshot.autoBackupEnabled,
             lastDataChangeEpochMs = maxOf(state.value.lastDataChangeEpochMs, nowEpochMs),
         )
+    }
+
+    override suspend fun restoreExactSettings(snapshot: BackupSettings) {
+        state.value = snapshot
     }
 
     override suspend fun onAllDataReset() {

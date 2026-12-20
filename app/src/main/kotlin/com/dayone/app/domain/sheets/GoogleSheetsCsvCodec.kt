@@ -102,19 +102,33 @@ internal object GoogleSheetsCsvCodec {
     }
 
     /**
+     * Returns `true` when [value] starts with zero or more apostrophes followed by a spreadsheet
+     * formula trigger (ignoring leading spaces after the apostrophes), enabling lossless bijection
+     * on CSV round-trip (`=foo` <-> `'=foo` <-> `''=foo`).
+     */
+    private fun startsWithOptionalApostrophesThenTrigger(value: String): Boolean {
+        var idx = 0
+        while (idx < value.length && value[idx] == '\'') {
+            idx++
+        }
+        return idx < value.length && startsWithFormulaTrigger(value.substring(idx))
+    }
+
+    /**
      * Prefixes values starting with spreadsheet formula trigger characters (`=`, `+`, `-`, `@`,
-     * `\t`, `\r`, or leading spaces followed by a trigger) with a single apostrophe (`'`).
+     * `\t`, `\r`, or leading spaces followed by a trigger) — as well as values already prefixed
+     * with one or more apostrophes before such a trigger — with a single apostrophe (`'`).
      */
     fun neutralizeFormula(value: String): String =
-        if (startsWithFormulaTrigger(value)) "'$value" else value
+        if (startsWithOptionalApostrophesThenTrigger(value)) "'$value" else value
 
     /**
      * Removes a single leading apostrophe inserted exclusively to neutralize a formula trigger
-     * (`=`, `+`, `-`, `@`, `\t`, `\r`, or leading spaces before one), leaving ordinary apostrophe
-     * text untouched (e.g. `"'αριστερό"` stays `"'αριστερό"`).
+     * (including values originally starting with apostrophes before a trigger), leaving ordinary
+     * apostrophe text untouched (e.g. `"'αριστερό"` stays `"'αριστερό"`, `"'"` stays `"'"`).
      */
     fun deneutralizeFormula(value: String): String =
-        if (value.length >= 2 && value[0] == '\'' && startsWithFormulaTrigger(value.substring(1))) {
+        if (value.length >= 2 && value[0] == '\'' && startsWithOptionalApostrophesThenTrigger(value.substring(1))) {
             value.substring(1)
         } else {
             value

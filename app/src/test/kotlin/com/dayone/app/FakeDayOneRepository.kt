@@ -44,6 +44,9 @@ open class FakeDayOneRepository : DayOneRepository {
     override suspend fun getAllDayRecords(): List<DayRecord> =
         recordsState.value.values.sortedBy { it.date }
 
+    override suspend fun getBackupDatabaseSnapshot(): Pair<List<DayRecord>, BabyProfile?> =
+        getAllDayRecords() to babyProfileState.value
+
     override suspend fun importDayRecords(records: List<DayRecord>, strategy: ImportStrategy) {
         val current = when (strategy) {
             ImportStrategy.MERGE_UPSERT -> recordsState.value.toMutableMap()
@@ -63,10 +66,13 @@ open class FakeDayOneRepository : DayOneRepository {
         records: List<DayRecord>,
         strategy: ImportStrategy,
         profile: BabyProfile?,
+        clearProfile: Boolean,
     ) {
         importDayRecords(records, strategy)
         if (profile != null) {
             babyProfileState.value = profile
+        } else if (clearProfile && strategy == ImportStrategy.REPLACE_ALL) {
+            babyProfileState.value = null
         }
     }
 

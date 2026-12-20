@@ -19,6 +19,8 @@ import com.dayone.app.domain.backup.SafBackupGateway
 import com.dayone.app.domain.backup.SheetsExportGateway
 import com.dayone.app.domain.backup.formatBackupZipFileName
 import com.dayone.app.domain.backup.resolveRecordedBackupEpochMs
+import com.dayone.app.domain.backup.rethrowIfCancellation
+import com.dayone.app.domain.backup.runCatchingExceptCancellation
 import com.dayone.app.domain.sheets.ImportStrategy
 import com.dayone.app.domain.sheets.ParsedSheetsImport
 import com.dayone.app.domain.sheets.SheetsFileFormat
@@ -51,6 +53,7 @@ data class GoogleSheetsSyncUiState(
     val statusMessage: String? = null,
     val errorMessage: String? = null,
     val externalBackupCleanupWarning: String? = null,
+    val pendingExternalBackupCleanupTreeUri: String? = null,
 )
 
 /**
@@ -120,7 +123,7 @@ class GoogleSheetsSyncViewModel(
             it.copy(isWorking = true, statusMessage = null, errorMessage = null)
         }
         viewModelScope.launch {
-            val bytesResult = runCatching {
+            val bytesResult = runCatchingExceptCancellation {
                 when (format) {
                     SheetsFileFormat.XLSX -> syncUseCase.exportXlsx()
                     SheetsFileFormat.CSV -> syncUseCase.exportCsv()
@@ -149,6 +152,7 @@ class GoogleSheetsSyncViewModel(
                     onReady()
                 },
                 onFailure = { err ->
+                    err.rethrowIfCancellation()
                     _uiState.update {
                         it.copy(
                             isWorking = false,
@@ -178,7 +182,7 @@ class GoogleSheetsSyncViewModel(
         }
         viewModelScope.launch {
             backupMutex.withLock {
-                val snapshot = runCatching {
+                val snapshot = runCatchingExceptCancellation {
                     backupZipUseCase.createBackupZipSnapshot(snapshotEpochMs = nowEpochMsProvider())
                 }.getOrElse { err ->
                     val message = if (err is BackupZipTooLargeException) {
@@ -213,6 +217,7 @@ class GoogleSheetsSyncViewModel(
                         }
                     },
                     onFailure = { err ->
+                        err.rethrowIfCancellation()
                         val message = if (err is BackupZipTooLargeException) {
                             err.message ?: "Το πλήρες αντίγραφο (.zip) υπερβαίνει το μέγιστο επιτρεπτό όριο μεγέθους."
                         } else {
@@ -258,7 +263,7 @@ class GoogleSheetsSyncViewModel(
         viewModelScope.launch {
             backupMutex.withLock {
                 val now = nowEpochMsProvider()
-                val snapshot = runCatching {
+                val snapshot = runCatchingExceptCancellation {
                     backupZipUseCase.createBackupZipSnapshot(snapshotEpochMs = now)
                 }.getOrElse { err ->
                     val message = if (err is BackupZipTooLargeException) {
@@ -288,6 +293,7 @@ class GoogleSheetsSyncViewModel(
                         onReady()
                     },
                     onFailure = { err ->
+                        err.rethrowIfCancellation()
                         _uiState.update {
                             it.copy(
                                 isWorking = false,
@@ -371,6 +377,7 @@ class GoogleSheetsSyncViewModel(
                     }
                 },
                 onFailure = { err ->
+                    err.rethrowIfCancellation()
                     _uiState.update {
                         it.copy(
                             isWorking = false,
@@ -402,19 +409,17 @@ class GoogleSheetsSyncViewModel(
         _uiState.update { it.copy(isWorking = true, statusMessage = null, errorMessage = null) }
         viewModelScope.launch {
             backupMutex.withLock {
-                runCatching {
+                runCatchingExceptCancellation {
                     val pendingZip = current.pendingBackupZip
                     val photoChanged = if (pendingZip != null) {
-                        val changed = backupZipUseCase.restoreFromBackupZip(
+                        backupZipUseCase.restoreFromBackupZip(
                             parsed = pendingZip,
                             strategy = current.selectedStrategy,
                             restoreProfileAndSettings = current.restoreProfileAndSettings,
+                            onAfterSettingsCommitted = { updatedSettings ->
+                                backupScheduler.syncSchedule(updatedSettings)
+                            },
                         )
-                        if (current.restoreProfileAndSettings && pendingZip.metadata != null) {
-                            val updatedSettings = backupSettingsStore.getSettings()
-                            runCatching { backupScheduler.syncSchedule(updatedSettings) }
-                        }
-                        changed
                     } else {
                         syncUseCase.applyImport(pending.records, current.selectedStrategy)
                         false
@@ -453,7 +458,9 @@ class GoogleSheetsSyncViewModel(
                         }
                     },
                     onFailure = { err ->
-                        val refreshedSummary = runCatching { syncUseCase.getCurrentDatabaseSummary() }.getOrNull()
+                        val refreshedSummary = runCatchingExceptCancellation {
+                            syncUseCase.getCurrentDatabaseSummary()
+                        }.getOrNull()
                         _uiState.update {
                             it.copy(
                                 isWorking = false,
@@ -537,6 +544,7 @@ class GoogleSheetsSyncViewModel(
                     }
                 },
                 onFailure = { err ->
+                    err.rethrowIfCancellation()
                     val message = "Δεν ήταν δυνατή η αποθήκευση άδειας φακέλου SAF: ${err.message ?: "άγνωστο σφάλμα"}."
                     backupSettingsStore.setLastAutoBackupError(message)
                     _uiState.update {
@@ -605,11 +613,12 @@ class GoogleSheetsSyncViewModel(
                 statusMessage = null,
                 errorMessage = null,
                 externalBackupCleanupWarning = null,
+                pendingExternalBackupCleanupTreeUri = null,
             )
         }
         viewModelScope.launch {
             backupMutex.withLock {
-                val previousTreeUri = runCatching {
+                val previousTreeUri = runCatchingExceptCancellation {
                     backupSettingsStore.getSettings().autoBackupTreeUri
                 }.getOrElse { err ->
                     _uiState.update {
@@ -622,7 +631,7 @@ class GoogleSheetsSyncViewModel(
                 }
 
                 // 1. Perform core local reset FIRST; if it fails, never touch SAF permissions or external backups.
-                val coreResetResult = runCatching {
+                val coreResetResult = runCatchingExceptCancellation {
                     resetAllDataUseCase()
                     backupSettingsStore.onAllDataReset()
                 }
@@ -637,19 +646,22 @@ class GoogleSheetsSyncViewModel(
                     return@withLock
                 }
 
-                // 2. Core reset succeeded: cancel schedule, optionally delete & verify external backups, then release SAF permission.
-                runCatching { backupScheduler.cancelScheduledAutoBackup() }
+                // 2. Core reset succeeded: cancel schedule and optionally delete & verify external backups.
+                //    Retain SAF treeUri permission on failure so the user can retry before releasing it.
+                runCatchingExceptCancellation { backupScheduler.cancelScheduledAutoBackup() }
                 if (deleteExternalAutoBackups && !previousTreeUri.isNullOrBlank()) {
-                    val externalResult = runCatching {
+                    val externalResult = runCatchingExceptCancellation {
                         safBackupStorage.deleteAutoBackupFiles(previousTreeUri)
                     }.fold(
-                        onSuccess = { it },
+                        onSuccess = { inner ->
+                            inner.exceptionOrNull()?.rethrowIfCancellation()
+                            inner
+                        },
                         onFailure = { Result.failure(it) },
                     )
-                    safBackupStorage.releasePersistableTreePermission(previousTreeUri)
                     if (externalResult.isFailure) {
                         val reason = externalResult.exceptionOrNull()?.message ?: "άγνωστο σφάλμα"
-                        val warning = "Τα τοπικά δεδομένα διαγράφηκαν, αλλά δεν ολοκληρώθηκε ή δεν επαληθεύτηκε η διαγραφή των εξωτερικών αυτόματων backup: $reason. Διαγράψτε τα χειροκίνητα από τον φάκελο backup."
+                        val warning = "Τα τοπικά δεδομένα διαγράφηκαν, αλλά δεν ολοκληρώθηκε ή δεν επαληθεύτηκε η διαγραφή των εξωτερικών αυτόματων backup: $reason. Μπορείτε να ξαναδοκιμάσετε πριν την ανάκληση της άδειας φακέλου ή να συνεχίσετε και να τα διαγράψετε χειροκίνητα."
                         _uiState.update {
                             it.copy(
                                 isWorking = false,
@@ -662,10 +674,12 @@ class GoogleSheetsSyncViewModel(
                                 statusMessage = null,
                                 errorMessage = warning,
                                 externalBackupCleanupWarning = warning,
+                                pendingExternalBackupCleanupTreeUri = previousTreeUri,
                             )
                         }
                         return@withLock
                     }
+                    safBackupStorage.releasePersistableTreePermission(previousTreeUri)
                 } else {
                     safBackupStorage.releasePersistableTreePermission(previousTreeUri)
                 }
@@ -682,6 +696,58 @@ class GoogleSheetsSyncViewModel(
                         statusMessage = null,
                         errorMessage = null,
                         externalBackupCleanupWarning = null,
+                        pendingExternalBackupCleanupTreeUri = null,
+                    )
+                }
+                onResetCompleted()
+            }
+        }
+    }
+
+    /**
+     * Retries deleting external `meraproti_autobackup_*.zip` / `.tmp` files using the retained
+     * SAF `treeUri` permission after a partial reset cleanup failure.
+     */
+    fun onRetryExternalBackupCleanup(onResetCompleted: () -> Unit) {
+        val current = _uiState.value
+        val treeUri = current.pendingExternalBackupCleanupTreeUri ?: return
+        if (current.isWorking) return
+
+        _uiState.update {
+            it.copy(isWorking = true, statusMessage = null, errorMessage = null)
+        }
+        viewModelScope.launch {
+            backupMutex.withLock {
+                val externalResult = runCatchingExceptCancellation {
+                    safBackupStorage.deleteAutoBackupFiles(treeUri)
+                }.fold(
+                    onSuccess = { inner ->
+                        inner.exceptionOrNull()?.rethrowIfCancellation()
+                        inner
+                    },
+                    onFailure = { Result.failure(it) },
+                )
+                if (externalResult.isFailure) {
+                    val reason = externalResult.exceptionOrNull()?.message ?: "άγνωστο σφάλμα"
+                    val warning = "Τα τοπικά δεδομένα διαγράφηκαν, αλλά δεν ολοκληρώθηκε ή δεν επαληθεύτηκε η διαγραφή των εξωτερικών αυτόματων backup: $reason. Μπορείτε να ξαναδοκιμάσετε πριν την ανάκληση της άδειας φακέλου ή να συνεχίσετε και να τα διαγράψετε χειροκίνητα."
+                    _uiState.update {
+                        it.copy(
+                            isWorking = false,
+                            errorMessage = warning,
+                            externalBackupCleanupWarning = warning,
+                            pendingExternalBackupCleanupTreeUri = treeUri,
+                        )
+                    }
+                    return@withLock
+                }
+
+                safBackupStorage.releasePersistableTreePermission(treeUri)
+                _uiState.update {
+                    it.copy(
+                        isWorking = false,
+                        errorMessage = null,
+                        externalBackupCleanupWarning = null,
+                        pendingExternalBackupCleanupTreeUri = null,
                     )
                 }
                 onResetCompleted()
@@ -690,13 +756,26 @@ class GoogleSheetsSyncViewModel(
     }
 
     fun onAcknowledgeExternalBackupCleanupWarning(onContinue: () -> Unit) {
+        val pendingTreeUri = _uiState.value.pendingExternalBackupCleanupTreeUri
+        if (!pendingTreeUri.isNullOrBlank()) {
+            safBackupStorage.releasePersistableTreePermission(pendingTreeUri)
+        }
         _uiState.update {
             it.copy(
                 errorMessage = null,
                 externalBackupCleanupWarning = null,
+                pendingExternalBackupCleanupTreeUri = null,
             )
         }
         onContinue()
+    }
+
+    override fun onCleared() {
+        val pendingTreeUri = _uiState.value.pendingExternalBackupCleanupTreeUri
+        if (!pendingTreeUri.isNullOrBlank()) {
+            safBackupStorage.releasePersistableTreePermission(pendingTreeUri)
+        }
+        super.onCleared()
     }
 
     fun onDismissMessages() {

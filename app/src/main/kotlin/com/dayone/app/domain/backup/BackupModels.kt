@@ -2,6 +2,7 @@ package com.dayone.app.domain.backup
 
 import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.domain.sheets.ParsedSheetsImport
+import kotlinx.coroutines.CancellationException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -207,4 +208,21 @@ fun formatAutoBackupZipFileName(
     } else {
         "$AUTO_BACKUP_FILE_PREFIX$timestamp$BACKUP_FILE_SUFFIX"
     }
+}
+
+/**
+ * Runs [block] returning a [Result], rethrowing [CancellationException] so cooperative coroutine
+ * cancellation is never swallowed.
+ */
+internal inline fun <T> runCatchingExceptCancellation(block: () -> T): Result<T> = try {
+    Result.success(block())
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Throwable) {
+    Result.failure(e)
+}
+
+/** Rethrows `this` when it is a [CancellationException]. */
+internal fun Throwable.rethrowIfCancellation() {
+    if (this is CancellationException) throw this
 }

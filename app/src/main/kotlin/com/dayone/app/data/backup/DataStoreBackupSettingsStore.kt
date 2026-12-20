@@ -163,6 +163,42 @@ class DataStoreBackupSettingsStore internal constructor(
         }
     }
 
+    override suspend fun restoreExactSettings(snapshot: BackupSettings) {
+        dataStore.edit { prefs ->
+            prefs.clear()
+            if (snapshot.lastBackupEpochMs > 0L) {
+                prefs[KEY_LAST_BACKUP] = snapshot.lastBackupEpochMs
+            }
+            if (snapshot.lastDataChangeEpochMs > 0L) {
+                prefs[KEY_LAST_DATA_CHANGE] = snapshot.lastDataChangeEpochMs
+            }
+            prefs[KEY_REMINDER_ENABLED] = snapshot.reminderEnabled
+            prefs[KEY_REMINDER_INTERVAL_DAYS] =
+                BackupReminderPolicy.normalizeIntervalDays(snapshot.reminderIntervalDays)
+            if (snapshot.reminderSnoozedUntilEpochMs > 0L) {
+                prefs[KEY_REMINDER_SNOOZED_UNTIL] = snapshot.reminderSnoozedUntilEpochMs
+            }
+            prefs[KEY_AUTO_BACKUP_ENABLED] = snapshot.autoBackupEnabled
+            val treeUri = snapshot.autoBackupTreeUri?.takeIf { it.isNotBlank() }
+            if (treeUri != null) {
+                prefs[KEY_AUTO_BACKUP_TREE_URI] = treeUri
+            }
+            val folderName = snapshot.autoBackupFolderDisplayName?.takeIf { it.isNotBlank() }
+            if (folderName != null) {
+                prefs[KEY_AUTO_BACKUP_FOLDER_NAME] = folderName
+            }
+            prefs[KEY_AUTO_BACKUP_INTERVAL_DAYS] =
+                BackupReminderPolicy.normalizeIntervalDays(snapshot.autoBackupIntervalDays)
+            val lastError = snapshot.lastAutoBackupError?.takeIf { it.isNotBlank() }
+            if (lastError != null) {
+                prefs[KEY_LAST_AUTO_BACKUP_ERROR] = lastError
+            }
+            if (snapshot.settingsCorrupted) {
+                prefs[KEY_SETTINGS_CORRUPTED] = true
+            }
+        }
+    }
+
     override suspend fun onAllDataReset() {
         dataStore.edit { prefs ->
             prefs.clear()
