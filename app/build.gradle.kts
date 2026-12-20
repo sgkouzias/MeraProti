@@ -95,8 +95,12 @@ kotlin {
 
 dependencies {
   val composeBom = platform(libs.androidx.compose.bom)
+  val serializationBom = platform(libs.kotlinx.serialization.bom)
   implementation(composeBom)
+  implementation(serializationBom)
+  testImplementation(serializationBom)
   androidTestImplementation(composeBom)
+  androidTestImplementation(serializationBom)
 
   // Core Android dependencies
   implementation(libs.androidx.core.ktx)
