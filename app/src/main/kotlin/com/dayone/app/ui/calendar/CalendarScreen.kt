@@ -71,6 +71,7 @@ import com.dayone.app.ui.components.BabyAvatar
 import com.dayone.app.ui.components.BackupReminderBanner
 import com.dayone.app.ui.components.RetainedAnimatedVisibility
 import com.dayone.app.ui.components.SummaryShareDialog
+import com.dayone.app.ui.share.SummarySharePayload
 import com.dayone.app.ui.theme.DayOneMotion
 import com.dayone.app.ui.theme.SunAmber
 import com.dayone.app.ui.theme.SunBright
@@ -210,6 +211,8 @@ fun CalendarScreen(
                 shareSubject = "Μέρα Πρώτη • ${uiState.selectedDatesLabel}",
                 summaryText = selectedSummaryText,
                 boldLineCount = 2,
+                compactShareText = uiState.selectedDatesCompactChatShareSummaryText,
+                imageSharePayload = uiState.selectedDatesShareSummaryInput?.let(SummarySharePayload::SelectedDates),
                 onDismiss = { showSelectedSummaryDialog = false },
             )
         }

@@ -49,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,10 +67,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.dayone.app.ui.share.DaySummaryShareManager
+import com.dayone.app.ui.share.SummarySharePayload
 import com.dayone.app.ui.theme.DayOneMotion
 import com.dayone.app.ui.theme.dayOneAnimateContentSize
 import com.dayone.app.ui.theme.performConfirm
 import com.dayone.app.ui.theme.tabularNumbers
+import kotlinx.coroutines.launch
 
 /**
  * Displays a formatted plain-text summary preview with clipboard copy and `ACTION_SEND` sharing.
@@ -84,7 +88,9 @@ import com.dayone.app.ui.theme.tabularNumbers
  * @param boldLineCount Number of leading lines rendered with [FontWeight.Bold] in the preview.
  * @param singleLineIndices Zero-based line indices constrained to `maxLines = 1` in the preview.
  * @param onDismiss Callback invoked when closing the dialog.
- * @param onShareClick Optional override for the share button (e.g. opening a format chooser).
+ * @param compactShareText Optional compact chat text used by the shared Text/PNG chooser dialog.
+ * @param imageSharePayload Optional payload used to render the offline PNG card in the chooser.
+ * @param onShareClick Optional override for the share button (takes precedence over the built-in chooser).
  */
 @Composable
 fun SummaryShareDialog(
@@ -94,12 +100,18 @@ fun SummaryShareDialog(
     boldLineCount: Int = 0,
     singleLineIndices: Set<Int> = emptySet(),
     onDismiss: () -> Unit,
+    compactShareText: String? = null,
+    imageSharePayload: SummarySharePayload? = null,
     onShareClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val coroutineScope = rememberCoroutineScope()
     var copiedFeedback by remember(summaryText) { mutableStateOf(false) }
     var lastShareClickMs by remember { mutableLongStateOf(0L) }
+    var showShareFormatDialog by remember { mutableStateOf(false) }
+    var isRenderingShareImage by remember { mutableStateOf(false) }
+    var shareImageError by remember { mutableStateOf<String?>(null) }
     val displayText = remember(summaryText, boldLineCount) {
         buildStyledSummaryText(summaryText, boldLineCount)
     }
@@ -286,16 +298,21 @@ fun SummaryShareDialog(
                         if (nowMs - lastShareClickMs < 600L) return@Button
                         lastShareClickMs = nowMs
                         haptic.performConfirm()
-                        if (onShareClick != null) {
-                            onShareClick()
-                        } else {
-                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_SUBJECT, shareSubject)
-                                putExtra(Intent.EXTRA_TEXT, summaryText)
+                        when {
+                            onShareClick != null -> onShareClick()
+                            compactShareText != null && imageSharePayload != null -> {
+                                shareImageError = null
+                                showShareFormatDialog = true
                             }
-                            runCatching {
-                                context.startActivity(Intent.createChooser(sendIntent, "Κοινοποίηση σύνοψης"))
+                            else -> {
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, shareSubject)
+                                    putExtra(Intent.EXTRA_TEXT, summaryText)
+                                }
+                                runCatching {
+                                    context.startActivity(Intent.createChooser(sendIntent, "Κοινοποίηση σύνοψης"))
+                                }
                             }
                         }
                     },
@@ -319,6 +336,42 @@ fun SummaryShareDialog(
             }
         },
     )
+
+    if (showShareFormatDialog && compactShareText != null && imageSharePayload != null) {
+        DaySummaryShareFormatDialog(
+            isRenderingImage = isRenderingShareImage,
+            errorMessage = shareImageError,
+            onShareText = {
+                val intent = DaySummaryShareManager.buildCompactTextShareIntent(compactShareText)
+                runCatching { context.startActivity(intent) }
+                showShareFormatDialog = false
+            },
+            onShareImage = {
+                if (isRenderingShareImage) return@DaySummaryShareFormatDialog
+                isRenderingShareImage = true
+                shareImageError = null
+                coroutineScope.launch {
+                    try {
+                        DaySummaryShareManager.renderAndWriteSummaryPng(context, imageSharePayload)
+                            .onSuccess { outFile ->
+                                val intent = DaySummaryShareManager.buildImageShareIntent(context, outFile)
+                                runCatching { context.startActivity(intent) }
+                                showShareFormatDialog = false
+                            }
+                            .onFailure {
+                                shareImageError = "Δεν ήταν δυνατή η δημιουργία της εικόνας σύνοψης."
+                            }
+                    } finally {
+                        isRenderingShareImage = false
+                    }
+                }
+            },
+            onDismiss = {
+                shareImageError = null
+                showShareFormatDialog = false
+            },
+        )
+    }
 }
 
 /**

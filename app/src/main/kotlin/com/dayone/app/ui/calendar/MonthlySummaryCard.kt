@@ -31,6 +31,7 @@ import com.dayone.app.ui.components.AutoSizeSingleLineText
 import com.dayone.app.ui.components.DayOneSectionCard
 import com.dayone.app.ui.components.SummaryShareDialog
 import com.dayone.app.ui.components.trendIcon
+import com.dayone.app.ui.share.SummarySharePayload
 import com.dayone.app.ui.theme.dayOneAnimateContentSize
 import com.dayone.app.ui.theme.dayOneColors
 import com.dayone.app.ui.theme.performConfirm
@@ -195,6 +196,11 @@ internal fun MonthlySummaryCard(
             summaryText = uiState.periodShareSummaryText,
             boldLineCount = 2,
             singleLineIndices = setOf(1),
+            compactShareText = uiState.periodCompactChatShareSummaryText,
+            imageSharePayload = SummarySharePayload.Month(
+                input = uiState.periodShareSummaryInput,
+                yearMonth = uiState.displayedMonth,
+            ),
             onDismiss = { showPeriodShareDialog = false },
         )
     }

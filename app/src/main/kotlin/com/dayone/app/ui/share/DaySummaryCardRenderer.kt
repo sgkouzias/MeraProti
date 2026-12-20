@@ -17,13 +17,20 @@ import androidx.core.graphics.withClip
 import androidx.core.graphics.withTranslation
 import com.dayone.app.domain.formatter.BabyTitleFormatter
 import com.dayone.app.domain.formatter.DATE_NUMERIC_FORMATTER
+import com.dayone.app.domain.formatter.DAY_MONTH_SHORT_FORMATTER
 import com.dayone.app.domain.formatter.DayShareSummaryInput
+import com.dayone.app.domain.formatter.PeriodShareSummaryInput
+import com.dayone.app.domain.formatter.SelectedDatesShareSummaryInput
 import com.dayone.app.domain.formatter.SummaryShareFormatter
 import com.dayone.app.domain.formatter.SupplementKpiFormatter
 import com.dayone.app.domain.formatter.WeightDeltaFormatter
 import com.dayone.app.domain.formatter.formatTimeMinutes
 import com.dayone.app.domain.formatter.formatWeightGramsAndKg
 import com.dayone.app.domain.formatter.normalizeWhitespace
+import com.dayone.app.domain.model.BabyGender
+import com.dayone.app.domain.model.SummaryNoteEntry
+import com.dayone.app.domain.model.WeightDeltaSummary
+import com.dayone.app.domain.model.WeightDisplay
 import com.dayone.app.domain.model.computeSupplementPerFeedingMl
 import com.dayone.app.ui.theme.CategoryFeedingsContainerLight
 import com.dayone.app.ui.theme.CategoryFeedingsLight
@@ -156,6 +163,158 @@ object DaySummaryCardRenderer {
         )
     }
 
+    /** Maps any [SummarySharePayload] into display-ready Greek strings for the PNG card. */
+    fun buildSummaryCardModel(payload: SummarySharePayload): DaySummaryCardModel = when (payload) {
+        is SummarySharePayload.Day -> buildDaySummaryCardModel(payload.input)
+        is SummarySharePayload.Month -> buildPeriodSummaryCardModel(payload.input)
+        is SummarySharePayload.SelectedDates -> buildSelectedDatesSummaryCardModel(payload.input)
+    }
+
+    /** Maps a [PeriodShareSummaryInput] into display-ready Greek strings for the monthly PNG card. */
+    fun buildPeriodSummaryCardModel(input: PeriodShareSummaryInput): DaySummaryCardModel {
+        val headerTitle = formatCardTitle("Σύνοψη μήνα", input.babyName, input.babyGender)
+        val pillLabel = if (input.loggedDaysCount > 0) {
+            val unit = if (input.loggedDaysCount == 1) "ημέρα" else "ημέρες"
+            "${input.loggedDaysCount} $unit"
+        } else {
+            "Μήνας"
+        }
+        val (visibleNotes, overflowCount) = formatCardNotes(input.notes, includeDate = true)
+        return buildAggregateCardModel(
+            headerTitle = headerTitle,
+            pillLabel = pillLabel,
+            subtitleLabel = input.periodLabel,
+            totalFeedings = input.totalFeedings,
+            totalSupplementMl = input.totalSupplementMl,
+            supplementPerFeedingMl = computeSupplementPerFeedingMl(input.totalSupplementMl, input.totalFeedings),
+            totalUrineCount = input.totalUrineCount,
+            totalStoolCount = input.totalStoolCount,
+            latestWeight = input.latestWeight,
+            latestWeightDelta = input.latestWeightDelta,
+            visibleNotes = visibleNotes,
+            overflowNotesCount = overflowCount,
+        )
+    }
+
+    /** Maps a [SelectedDatesShareSummaryInput] into display-ready Greek strings for the selected-dates PNG card. */
+    fun buildSelectedDatesSummaryCardModel(input: SelectedDatesShareSummaryInput): DaySummaryCardModel {
+        val summary = input.summary
+        val headerTitle = formatCardTitle("Σύνοψη επιλεγμένων", input.babyName, input.babyGender)
+        val pillLabel = if (summary.selectedDaysCount > 0) {
+            val unit = if (summary.selectedDaysCount == 1) "ημέρα" else "ημέρες"
+            "${summary.selectedDaysCount} $unit"
+        } else {
+            "Επιλεγμένες"
+        }
+        val datesLabel = SummaryShareFormatter.formatSelectedDatesLabel(summary.selectedDates)
+        val subtitleSuffix = when {
+            summary.selectedDaysCount <= 0 -> ""
+            summary.loggedDaysCount == summary.selectedDaysCount -> ""
+            summary.loggedDaysCount == 0 -> " • χωρίς καταγραφές"
+            else -> " • ${summary.loggedDaysCount} με καταγραφή"
+        }
+        val subtitleLabel = if (datesLabel.isNotBlank()) "$datesLabel$subtitleSuffix" else "Επιλεγμένες ημέρες"
+        val (visibleNotes, overflowCount) = formatCardNotes(summary.notes, includeDate = true)
+        return buildAggregateCardModel(
+            headerTitle = headerTitle,
+            pillLabel = pillLabel,
+            subtitleLabel = subtitleLabel,
+            totalFeedings = summary.totalFeedings,
+            totalSupplementMl = summary.totalSupplementMl,
+            supplementPerFeedingMl = summary.supplementPerFeedingMl,
+            totalUrineCount = summary.totalUrineCount,
+            totalStoolCount = summary.totalStoolCount,
+            latestWeight = summary.latestWeight,
+            latestWeightDelta = summary.latestWeightDelta,
+            visibleNotes = visibleNotes,
+            overflowNotesCount = overflowCount,
+        )
+    }
+
+    private fun buildAggregateCardModel(
+        headerTitle: String,
+        pillLabel: String,
+        subtitleLabel: String,
+        totalFeedings: Int,
+        totalSupplementMl: Int,
+        supplementPerFeedingMl: Float?,
+        totalUrineCount: Int,
+        totalStoolCount: Int,
+        latestWeight: WeightDisplay?,
+        latestWeightDelta: WeightDeltaSummary?,
+        visibleNotes: List<String>,
+        overflowNotesCount: Int,
+    ): DaySummaryCardModel {
+        val feedingsSubtitle = if (totalFeedings == 0) "χωρίς καταγραφή" else null
+        val supplementSubtitle = when {
+            supplementPerFeedingMl != null -> SupplementKpiFormatter.formatCompact(supplementPerFeedingMl)
+            totalSupplementMl == 0 -> "χωρίς συμπλήρωμα"
+            else -> null
+        }
+        val weightValue = latestWeight?.let { formatWeightGramsAndKg(it.grams) } ?: "Δεν έχει καταχωρηθεί"
+        val weightStatusBadge = when {
+            latestWeight == null -> null
+            latestWeight.isActual -> "Πραγματική (${DATE_NUMERIC_FORMATTER.format(latestWeight.measuredOnDate)})"
+            else -> "Από ${DATE_NUMERIC_FORMATTER.format(latestWeight.measuredOnDate)}"
+        }
+        val weightDeltaLabel = if (latestWeight?.isActual == true && latestWeightDelta?.hasAnyDelta == true) {
+            WeightDeltaFormatter.formatCompact(latestWeightDelta)
+        } else {
+            null
+        }
+        return DaySummaryCardModel(
+            numericDateLabel = pillLabel,
+            fullDateLabel = subtitleLabel,
+            headerTitle = headerTitle,
+            feedingsValue = totalFeedings.toString(),
+            feedingsSubtitle = feedingsSubtitle,
+            supplementValue = "$totalSupplementMl ml",
+            supplementSubtitle = supplementSubtitle,
+            urineValue = totalUrineCount.toString(),
+            stoolValue = totalStoolCount.toString(),
+            weightValue = weightValue,
+            weightStatusBadge = weightStatusBadge,
+            weightDeltaLabel = weightDeltaLabel,
+            hasWeight = latestWeight != null,
+            notes = visibleNotes,
+            overflowNotesCount = overflowNotesCount,
+        )
+    }
+
+    private fun formatCardTitle(prefix: String, babyName: String?, babyGender: BabyGender?): String {
+        val cleanName = normalizeWhitespace(babyName)
+        return if (cleanName != null) {
+            val genitiveName = BabyTitleFormatter.inflectGreekNameToGenitive(cleanName, babyGender)
+            "$prefix $genitiveName"
+        } else {
+            prefix
+        }
+    }
+
+    private fun formatCardNotes(notes: List<SummaryNoteEntry>, includeDate: Boolean): Pair<List<String>, Int> {
+        val sortedNotes = SummaryShareFormatter.normalizeSortedNotes(notes)
+        val spansMultipleYears = includeDate &&
+            sortedNotes.isNotEmpty() &&
+            sortedNotes.first().date.year != sortedNotes.last().date.year
+        val visible = sortedNotes
+            .take(MAX_RENDERED_NOTES)
+            .map { entry ->
+                val timeText = formatTimeMinutes(entry.timeMinutesOfDay)
+                if (includeDate) {
+                    val dateText = if (spansMultipleYears) {
+                        DATE_NUMERIC_FORMATTER.format(entry.date)
+                    } else {
+                        DAY_MONTH_SHORT_FORMATTER.format(entry.date)
+                    }
+                    "• $dateText $timeText — ${entry.note}"
+                } else {
+                    "• $timeText — ${entry.note}"
+                }
+            }
+        val overflow = (sortedNotes.size - visible.size).coerceAtLeast(0)
+        return visible to overflow
+    }
+
     /**
      * Renders [input] onto an `ARGB_8888` [Bitmap] using Android Canvas and warm-linen MeraProti
      * palette colors. Caller owns and should recycle the returned [Bitmap].
@@ -164,8 +323,19 @@ object DaySummaryCardRenderer {
         context: Context,
         input: DayShareSummaryInput,
         cardWidthPx: Int = DEFAULT_CARD_WIDTH_PX,
+    ): Bitmap = renderSummaryCardBitmap(context, SummarySharePayload.Day(input), cardWidthPx)
+
+    /**
+     * Renders any [SummarySharePayload] (Day, Month, or Selected Dates) onto an `ARGB_8888` [Bitmap]
+     * using Android Canvas, subtle header logo badge, and warm-linen MeraProti palette colors.
+     * Caller owns and should recycle the returned [Bitmap].
+     */
+    fun renderSummaryCardBitmap(
+        context: Context,
+        payload: SummarySharePayload,
+        cardWidthPx: Int = DEFAULT_CARD_WIDTH_PX,
     ): Bitmap {
-        val model = buildDaySummaryCardModel(input)
+        val model = buildSummaryCardModel(payload)
         val width = cardWidthPx.coerceAtLeast(480)
         val logoSpec = SummaryCardLogoLoader.computeSubtleLogoSpec(width)
         val contentLeft = OUTER_MARGIN + CARD_PADDING

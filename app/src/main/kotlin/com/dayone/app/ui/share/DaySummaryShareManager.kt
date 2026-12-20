@@ -6,25 +6,57 @@ import android.content.Intent
 import android.graphics.Bitmap
 import androidx.core.content.FileProvider
 import com.dayone.app.domain.formatter.DayShareSummaryInput
+import com.dayone.app.domain.formatter.PeriodShareSummaryInput
+import com.dayone.app.domain.formatter.SelectedDatesShareSummaryInput
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/** Unified payload for offline PNG summary card rendering across Day, Month, and Selected Dates. */
+sealed interface SummarySharePayload {
+    data class Day(val input: DayShareSummaryInput) : SummarySharePayload
+    data class Month(val input: PeriodShareSummaryInput, val yearMonth: YearMonth) : SummarySharePayload
+    data class SelectedDates(val input: SelectedDatesShareSummaryInput) : SummarySharePayload
+}
 
 /**
- * Coordinates offline PNG card generation, cache cleanup, and `ACTION_SEND` share intents for the
- * daily summary (both compact chat text and `FileProvider`-backed PNG cards).
+ * Coordinates offline PNG card generation, cache cleanup, and `ACTION_SEND` share intents for
+ * Day, Month, and Selected Dates summaries (both compact chat text and `FileProvider`-backed PNGs).
  */
 object DaySummaryShareManager {
 
     const val SHARE_CACHE_SUBDIR = "share"
     const val SHARE_CLIP_LABEL = "Μέρα Πρώτη"
 
+    private val YEAR_MONTH_FILE_FORMATTER: DateTimeFormatter =
+        DateTimeFormatter.ofPattern("yyyy-MM", Locale.US)
+
+    /** Returns the deterministic cache filename for any summary PNG card type. */
+    fun shareFileNameFor(payload: SummarySharePayload): String = when (payload) {
+        is SummarySharePayload.Day ->
+            shareFileNameForDate(payload.input.date)
+
+        is SummarySharePayload.Month ->
+            "summary_month_${payload.yearMonth.format(YEAR_MONTH_FILE_FORMATTER)}.png"
+
+        is SummarySharePayload.SelectedDates -> {
+            val sorted = payload.input.summary.selectedDates.distinct().sorted()
+            when {
+                sorted.isEmpty() -> "summary_selected.png"
+                sorted.size == 1 -> "summary_selected_${sorted.first().format(DateTimeFormatter.ISO_LOCAL_DATE)}.png"
+                else -> "summary_selected_${sorted.first().format(DateTimeFormatter.ISO_LOCAL_DATE)}_to_${sorted.last().format(DateTimeFormatter.ISO_LOCAL_DATE)}.png"
+            }
+        }
+    }
+
     /** Returns the deterministic cache filename for a daily summary PNG card. */
     fun shareFileNameForDate(date: LocalDate): String =
-        "summary_${date.format(DateTimeFormatter.ISO_LOCAL_DATE)}.png"
+        "summary_day_${date.format(DateTimeFormatter.ISO_LOCAL_DATE)}.png"
 
     /**
      * Deletes existing `*.png` files directly inside [shareDir] (verified via canonical path).
@@ -50,19 +82,19 @@ object DaySummaryShareManager {
     }
 
     /**
-     * Cleans previous temporary PNGs from `cacheDir/share/`, renders the daily summary card for
-     * [input] off the UI thread, and writes `cacheDir/share/summary_YYYY-MM-DD.png`.
+     * Cleans previous temporary PNGs from `cacheDir/share/`, renders the summary card for
+     * [payload] off the UI thread, and writes it to the deterministic filename under `cacheDir/share/`.
      */
     suspend fun renderAndWriteSummaryPng(
         context: Context,
-        input: DayShareSummaryInput,
+        payload: SummarySharePayload,
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
             val appContext = context.applicationContext
             val shareDir = File(appContext.cacheDir, SHARE_CACHE_SUBDIR).apply { mkdirs() }
             cleanOldSharePngs(shareDir)
-            val outFile = File(shareDir, shareFileNameForDate(input.date))
-            val bitmap = DaySummaryCardRenderer.renderDaySummaryCardBitmap(appContext, input)
+            val outFile = File(shareDir, shareFileNameFor(payload))
+            val bitmap = DaySummaryCardRenderer.renderSummaryCardBitmap(appContext, payload)
             try {
                 FileOutputStream(outFile).use { output ->
                     check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
@@ -78,6 +110,12 @@ object DaySummaryShareManager {
             outFile
         }
     }
+
+    /** Convenience overload for daily summary cards delegating to [SummarySharePayload.Day]. */
+    suspend fun renderAndWriteSummaryPng(
+        context: Context,
+        input: DayShareSummaryInput,
+    ): Result<File> = renderAndWriteSummaryPng(context, SummarySharePayload.Day(input))
 
     /**
      * Builds an `ACTION_SEND` chooser for compact chat text without `EXTRA_SUBJECT` so Viber and

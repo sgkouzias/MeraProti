@@ -54,6 +54,7 @@ data class SelectedDatesShareSummaryInput(
 object SummaryShareFormatter {
 
     internal const val SUMMARY_DIVIDER = "────────────────────"
+    private val PERIOD_YEAR_REGEX = Regex("\\b(\\d{4})\\b")
 
     /**
      * Formats a single-day summary starting with an uppercase Greek title (`ΣΥΝΟΨΗ ΗΜΕΡΑΣ ...`),
@@ -205,6 +206,52 @@ object SummaryShareFormatter {
     }
 
     /**
+     * Formats a compact monthly summary tailored for narrow chat bubbles (e.g. Viber/Messenger).
+     *
+     * Omits horizontal dividers and empty/zero fields, separates header and bullets with blank
+     * lines, and keeps lines concise without Markdown markup.
+     */
+    fun formatPeriodSummaryCompactChat(input: PeriodShareSummaryInput): String {
+        val lines = mutableListOf<String>()
+
+        val cleanName = normalizeWhitespace(input.babyName)
+        lines += if (cleanName != null) {
+            val genitiveName = BabyTitleFormatter.inflectGreekNameToGenitive(cleanName, input.babyGender)
+            "☀️ Σύνοψη μήνα $genitiveName"
+        } else {
+            "☀️ Σύνοψη μήνα"
+        }
+        lines += if (input.loggedDaysCount > 0) {
+            val unit = if (input.loggedDaysCount == 1) "ημέρα" else "ημέρες"
+            "${input.periodLabel} (${input.loggedDaysCount} $unit)"
+        } else {
+            input.periodLabel
+        }
+        lines += ""
+
+        val periodYear = PERIOD_YEAR_REGEX.find(input.periodLabel)?.groupValues?.get(1)?.toIntOrNull()
+        val metricLines = buildAggregateCompactMetricLines(
+            totalFeedings = input.totalFeedings,
+            totalSupplementMl = input.totalSupplementMl,
+            supplementPerFeedingMl = computeSupplementPerFeedingMl(input.totalSupplementMl, input.totalFeedings),
+            totalUrineCount = input.totalUrineCount,
+            totalStoolCount = input.totalStoolCount,
+            latestWeight = input.latestWeight,
+            latestWeightDelta = input.latestWeightDelta,
+            referenceYear = periodYear,
+        )
+
+        if (metricLines.isEmpty()) {
+            lines += "• Χωρίς καταγραφές για τον μήνα"
+        } else {
+            lines += metricLines
+        }
+
+        appendDatedCompactNotes(lines, input.notes)
+        return lines.joinToString("\n")
+    }
+
+    /**
      * Formats [dates] into a compact Greek label, merging contiguous day runs into ranges and
      * omitting repeated year suffixes when all dates fall within the same year.
      */
@@ -297,6 +344,133 @@ object SummaryShareFormatter {
         appendNotesSection(lines, summary.notes, includeDate = true)
 
         return lines.joinToString("\n")
+    }
+
+    /**
+     * Formats a compact multi-day selected-dates summary tailored for narrow chat bubbles.
+     *
+     * Omits horizontal dividers and empty/zero fields, separates header and bullets with blank
+     * lines, and keeps lines concise without Markdown markup.
+     */
+    fun formatSelectedDatesSummaryCompactChat(input: SelectedDatesShareSummaryInput): String {
+        val summary = input.summary
+        val lines = mutableListOf<String>()
+
+        val cleanName = normalizeWhitespace(input.babyName)
+        lines += if (cleanName != null) {
+            val genitiveName = BabyTitleFormatter.inflectGreekNameToGenitive(cleanName, input.babyGender)
+            "☀️ Σύνοψη επιλεγμένων $genitiveName"
+        } else {
+            "☀️ Σύνοψη επιλεγμένων"
+        }
+
+        val datesLabel = formatSelectedDatesLabel(summary.selectedDates)
+        if (datesLabel.isNotBlank()) {
+            lines += datesLabel
+        }
+        if (summary.selectedDaysCount > 0) {
+            val selectedUnit = if (summary.selectedDaysCount == 1) "ημέρα" else "ημέρες"
+            lines += when {
+                summary.loggedDaysCount == summary.selectedDaysCount ->
+                    "${summary.selectedDaysCount} $selectedUnit"
+                summary.loggedDaysCount == 0 ->
+                    "${summary.selectedDaysCount} $selectedUnit • χωρίς καταγραφές"
+                else ->
+                    "${summary.selectedDaysCount} $selectedUnit • ${summary.loggedDaysCount} με καταγραφή"
+            }
+        }
+        lines += ""
+
+        val sortedSelected = summary.selectedDates.distinct().sorted()
+        val spansMultipleYears = sortedSelected.isNotEmpty() &&
+            sortedSelected.first().year != sortedSelected.last().year
+        val metricLines = buildAggregateCompactMetricLines(
+            totalFeedings = summary.totalFeedings,
+            totalSupplementMl = summary.totalSupplementMl,
+            supplementPerFeedingMl = summary.supplementPerFeedingMl,
+            totalUrineCount = summary.totalUrineCount,
+            totalStoolCount = summary.totalStoolCount,
+            latestWeight = summary.latestWeight,
+            latestWeightDelta = summary.latestWeightDelta,
+            referenceYear = if (spansMultipleYears) null else sortedSelected.lastOrNull()?.year,
+        )
+
+        if (metricLines.isEmpty()) {
+            lines += "• Χωρίς καταγραφές για τις επιλεγμένες ημέρες"
+        } else {
+            lines += metricLines
+        }
+
+        appendDatedCompactNotes(lines, summary.notes)
+        return lines.joinToString("\n")
+    }
+
+    private fun buildAggregateCompactMetricLines(
+        totalFeedings: Int,
+        totalSupplementMl: Int,
+        supplementPerFeedingMl: Float?,
+        totalUrineCount: Int,
+        totalStoolCount: Int,
+        latestWeight: WeightDisplay?,
+        latestWeightDelta: WeightDeltaSummary?,
+        referenceYear: Int?,
+    ): List<String> {
+        val metricLines = mutableListOf<String>()
+        if (totalFeedings > 0) {
+            metricLines += "• Θηλασμοί: $totalFeedings"
+        }
+        if (totalSupplementMl > 0) {
+            metricLines += if (supplementPerFeedingMl != null) {
+                "• Συμπλήρωμα: $totalSupplementMl ml (${SupplementKpiFormatter.formatCompact(supplementPerFeedingMl)})"
+            } else {
+                "• Συμπλήρωμα: $totalSupplementMl ml"
+            }
+        }
+        when {
+            totalUrineCount > 0 && totalStoolCount > 0 ->
+                metricLines += "• Πάνες: Ούρηση $totalUrineCount • Κένωση $totalStoolCount"
+            totalUrineCount > 0 ->
+                metricLines += "• Πάνες: Ούρηση $totalUrineCount"
+            totalStoolCount > 0 ->
+                metricLines += "• Πάνες: Κένωση $totalStoolCount"
+        }
+        latestWeight?.let { weight ->
+            val dateRef = if (referenceYear != null && weight.measuredOnDate.year == referenceYear) {
+                DAY_MONTH_SHORT_FORMATTER.format(weight.measuredOnDate)
+            } else {
+                DATE_NUMERIC_FORMATTER.format(weight.measuredOnDate)
+            }
+            if (weight.isActual) {
+                metricLines += "• Βάρος: ${formatWeightGramsAndKg(weight.grams)} ($dateRef)"
+                latestWeightDelta?.takeIf { it.hasAnyDelta }?.let { delta ->
+                    metricLines += "  ${WeightDeltaFormatter.formatCompact(delta)}"
+                }
+            } else {
+                metricLines += "• Βάρος: ${formatWeightGramsCompact(weight.grams)} (από $dateRef)"
+            }
+        }
+        return metricLines
+    }
+
+    private fun appendDatedCompactNotes(
+        lines: MutableList<String>,
+        notes: List<SummaryNoteEntry>,
+    ) {
+        val normalizedNotes = normalizeSortedNotes(notes)
+        if (normalizedNotes.isEmpty()) return
+
+        val spansMultipleYears = normalizedNotes.first().date.year != normalizedNotes.last().date.year
+        lines += ""
+        lines += "Σημειώσεις:"
+        for (entry in normalizedNotes) {
+            val dateText = if (spansMultipleYears) {
+                DATE_NUMERIC_FORMATTER.format(entry.date)
+            } else {
+                DAY_MONTH_SHORT_FORMATTER.format(entry.date)
+            }
+            val timeText = formatTimeMinutes(entry.timeMinutesOfDay)
+            lines += "• $dateText $timeText — ${entry.note}"
+        }
     }
 
     private fun formatSummaryHeaderTitle(

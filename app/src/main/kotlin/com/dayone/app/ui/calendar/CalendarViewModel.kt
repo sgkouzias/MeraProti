@@ -113,33 +113,41 @@ data class CalendarUiState(
     val selectedDatesLabel: String
         get() = SummaryShareFormatter.formatSelectedDatesLabel(selectedDates)
 
-    val selectedDatesShareSummaryText: String?
+    val selectedDatesShareSummaryInput: SelectedDatesShareSummaryInput?
         get() = selectedDatesSummary?.let { summary ->
-            SummaryShareFormatter.formatSelectedDatesSummary(
-                SelectedDatesShareSummaryInput(
-                    babyName = babyProfile?.name,
-                    babyGender = babyProfile?.gender,
-                    summary = summary,
-                ),
+            SelectedDatesShareSummaryInput(
+                babyName = babyProfile?.name,
+                babyGender = babyProfile?.gender,
+                summary = summary,
             )
         }
 
-    val periodShareSummaryText: String
-        get() = SummaryShareFormatter.formatPeriodSummary(
-            PeriodShareSummaryInput(
-                babyName = babyProfile?.name,
-                babyGender = babyProfile?.gender,
-                periodLabel = monthYearLabel,
-                loggedDaysCount = loggedDaysCount,
-                totalFeedings = monthTotalFeedings,
-                totalSupplementMl = monthTotalSupplementMl,
-                totalUrineCount = monthTotalUrine,
-                totalStoolCount = monthTotalStool,
-                latestWeight = latestDisplayWeight,
-                latestWeightDelta = latestWeightDelta,
-                notes = monthNotes,
-            ),
+    val selectedDatesShareSummaryText: String?
+        get() = selectedDatesShareSummaryInput?.let(SummaryShareFormatter::formatSelectedDatesSummary)
+
+    val selectedDatesCompactChatShareSummaryText: String?
+        get() = selectedDatesShareSummaryInput?.let(SummaryShareFormatter::formatSelectedDatesSummaryCompactChat)
+
+    val periodShareSummaryInput: PeriodShareSummaryInput
+        get() = PeriodShareSummaryInput(
+            babyName = babyProfile?.name,
+            babyGender = babyProfile?.gender,
+            periodLabel = monthYearLabel,
+            loggedDaysCount = loggedDaysCount,
+            totalFeedings = monthTotalFeedings,
+            totalSupplementMl = monthTotalSupplementMl,
+            totalUrineCount = monthTotalUrine,
+            totalStoolCount = monthTotalStool,
+            latestWeight = latestDisplayWeight,
+            latestWeightDelta = latestWeightDelta,
+            notes = monthNotes,
         )
+
+    val periodShareSummaryText: String
+        get() = SummaryShareFormatter.formatPeriodSummary(periodShareSummaryInput)
+
+    val periodCompactChatShareSummaryText: String
+        get() = SummaryShareFormatter.formatPeriodSummaryCompactChat(periodShareSummaryInput)
 }
 
 private fun formatLatestWeightSubtitle(weight: WeightDisplay): String {

@@ -1,18 +1,24 @@
 package com.dayone.app
 
 import com.dayone.app.domain.formatter.DayShareSummaryInput
+import com.dayone.app.domain.formatter.PeriodShareSummaryInput
+import com.dayone.app.domain.formatter.SelectedDatesShareSummaryInput
 import com.dayone.app.domain.formatter.SummaryShareFormatter
 import com.dayone.app.domain.model.BabyGender
+import com.dayone.app.domain.model.BabyProfile
 import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
+import com.dayone.app.domain.model.SelectedDatesSummary
 import com.dayone.app.domain.model.SummaryNoteEntry
 import com.dayone.app.domain.model.WeightDeltaSummary
 import com.dayone.app.domain.model.WeightDisplay
+import com.dayone.app.ui.calendar.CalendarUiState
 import com.dayone.app.ui.dayentry.DayEntryUiState
 import com.dayone.app.ui.share.DaySummaryCardRenderer
 import com.dayone.app.ui.share.DaySummaryShareManager
 import com.dayone.app.ui.share.LogoBounds
 import com.dayone.app.ui.share.SummaryCardLogoLoader
+import com.dayone.app.ui.share.SummarySharePayload
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -22,6 +28,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.time.LocalDate
+import java.time.YearMonth
 
 class DaySummaryShareTest {
 
@@ -330,13 +337,88 @@ class DaySummaryShareTest {
 
     @Test
     fun `DaySummaryShareManager formats date filename and cleans only old png files`() {
+        val dec16 = LocalDate.of(2026, 12, 16)
         assertEquals(
-            "summary_2026-12-16.png",
-            DaySummaryShareManager.shareFileNameForDate(LocalDate.of(2026, 12, 16)),
+            "summary_day_2026-12-16.png",
+            DaySummaryShareManager.shareFileNameForDate(dec16),
+        )
+        assertEquals(
+            "summary_day_2026-12-16.png",
+            DaySummaryShareManager.shareFileNameFor(
+                SummarySharePayload.Day(
+                    DayShareSummaryInput(
+                        babyName = null,
+                        date = dec16,
+                        feedingCount = 0,
+                        hasBreastMilk = false,
+                        totalSupplementMl = 0,
+                        urineCount = 0,
+                        stoolCount = 0,
+                        weightDisplay = null,
+                        weightDelta = null,
+                    ),
+                ),
+            ),
+        )
+        assertEquals(
+            "summary_month_2026-12.png",
+            DaySummaryShareManager.shareFileNameFor(
+                SummarySharePayload.Month(
+                    input = PeriodShareSummaryInput(
+                        babyName = null,
+                        periodLabel = "Δεκέμβριος 2026",
+                        loggedDaysCount = 0,
+                        totalFeedings = 0,
+                        totalSupplementMl = 0,
+                        totalUrineCount = 0,
+                        totalStoolCount = 0,
+                        latestWeight = null,
+                        latestWeightDelta = null,
+                    ),
+                    yearMonth = YearMonth.of(2026, 12),
+                ),
+            ),
+        )
+        val multiSelectedInput = SelectedDatesShareSummaryInput(
+            babyName = null,
+            summary = SelectedDatesSummary(
+                selectedDates = listOf(LocalDate.of(2026, 12, 14), LocalDate.of(2026, 12, 10)),
+                loggedDaysCount = 2,
+                totalFeedings = 10,
+                totalSupplementMl = 100,
+                totalUrineCount = 8,
+                totalStoolCount = 3,
+                latestWeight = null,
+                latestWeightDelta = null,
+            ),
+        )
+        assertEquals(
+            "summary_selected_2026-12-10_to_2026-12-14.png",
+            DaySummaryShareManager.shareFileNameFor(SummarySharePayload.SelectedDates(multiSelectedInput)),
+        )
+        assertEquals(
+            "summary_selected_2026-12-16.png",
+            DaySummaryShareManager.shareFileNameFor(
+                SummarySharePayload.SelectedDates(
+                    multiSelectedInput.copy(
+                        summary = multiSelectedInput.summary.copy(selectedDates = listOf(dec16)),
+                    ),
+                ),
+            ),
+        )
+        assertEquals(
+            "summary_selected.png",
+            DaySummaryShareManager.shareFileNameFor(
+                SummarySharePayload.SelectedDates(
+                    multiSelectedInput.copy(
+                        summary = multiSelectedInput.summary.copy(selectedDates = emptyList()),
+                    ),
+                ),
+            ),
         )
 
         val shareDir = tempFolder.newFolder("share")
-        val oldPng1 = File(shareDir, "summary_2026-12-14.png").apply { writeText("old1") }
+        val oldPng1 = File(shareDir, "summary_day_2026-12-14.png").apply { writeText("old1") }
         val oldPng2 = File(shareDir, "OLD.PNG").apply { writeText("old2") }
         val keepTxt = File(shareDir, "notes.txt").apply { writeText("keep") }
         val subDir = File(shareDir, "nested").apply { mkdirs() }
@@ -348,5 +430,288 @@ class DaySummaryShareTest {
         assertFalse(oldPng2.exists())
         assertTrue(keepTxt.exists())
         assertTrue(nestedPng.exists())
+    }
+
+    @Test
+    fun `formatPeriodSummaryCompactChat formats full empty and cross-year months without dividers`() {
+        val fullInput = PeriodShareSummaryInput(
+            babyName = "Μαρία",
+            babyGender = BabyGender.GIRL,
+            periodLabel = "Δεκέμβριος 2026",
+            loggedDaysCount = 10,
+            totalFeedings = 60,
+            totalSupplementMl = 1500,
+            totalUrineCount = 48,
+            totalStoolCount = 18,
+            latestWeight = WeightDisplay(
+                grams = 3520f,
+                isActual = true,
+                measuredOnDate = LocalDate.of(2026, 12, 16),
+            ),
+            latestWeightDelta = WeightDeltaSummary(
+                currentWeightGrams = 3520f,
+                currentDate = LocalDate.of(2026, 12, 16),
+                previousActualWeightGrams = 3400f,
+                previousActualDate = LocalDate.of(2026, 12, 12),
+                deltaFromPreviousGrams = 120,
+            ),
+            notes = listOf(
+                SummaryNoteEntry(LocalDate.of(2026, 12, 16), 18 * 60 + 5, "Βραδινό"),
+                SummaryNoteEntry(LocalDate.of(2026, 12, 5), 8 * 60, "  Πρωινό "),
+                SummaryNoteEntry(LocalDate.of(2026, 12, 7), 12 * 60, "   "),
+            ),
+        )
+        val fullText = SummaryShareFormatter.formatPeriodSummaryCompactChat(fullInput)
+        assertFalse(fullText.contains("────"))
+        assertFalse(fullText.contains("─"))
+        assertFalse(fullText.contains("*"))
+        assertEquals(
+            listOf(
+                "☀️ Σύνοψη μήνα Μαρίας",
+                "Δεκέμβριος 2026 (10 ημέρες)",
+                "",
+                "• Θηλασμοί: 60",
+                "• Συμπλήρωμα: 1500 ml (25 ml/θηλ.)",
+                "• Πάνες: Ούρηση 48 • Κένωση 18",
+                "• Βάρος: 3.520 g (3,52 kg) (16/12)",
+                "  +120 g από 12/12",
+                "",
+                "Σημειώσεις:",
+                "• 05/12 08:00 — Πρωινό",
+                "• 16/12 18:05 — Βραδινό",
+            ).joinToString("\n"),
+            fullText,
+        )
+
+        val emptyMonth = SummaryShareFormatter.formatPeriodSummaryCompactChat(
+            PeriodShareSummaryInput(
+                babyName = "  ",
+                periodLabel = "Ιανουάριος 2027",
+                loggedDaysCount = 0,
+                totalFeedings = 0,
+                totalSupplementMl = 0,
+                totalUrineCount = 0,
+                totalStoolCount = 0,
+                latestWeight = null,
+                latestWeightDelta = null,
+            ),
+        )
+        assertEquals(
+            listOf(
+                "☀️ Σύνοψη μήνα",
+                "Ιανουάριος 2027",
+                "",
+                "• Χωρίς καταγραφές για τον μήνα",
+            ).joinToString("\n"),
+            emptyMonth,
+        )
+
+        val crossYearCarry = SummaryShareFormatter.formatPeriodSummaryCompactChat(
+            PeriodShareSummaryInput(
+                babyName = null,
+                periodLabel = "Ιανουάριος 2027",
+                loggedDaysCount = 1,
+                totalFeedings = 0,
+                totalSupplementMl = 50,
+                totalUrineCount = 2,
+                totalStoolCount = 0,
+                latestWeight = WeightDisplay(
+                    grams = 3300f,
+                    isActual = false,
+                    measuredOnDate = LocalDate.of(2026, 12, 29),
+                ),
+                latestWeightDelta = null,
+                notes = listOf(
+                    SummaryNoteEntry(LocalDate.of(2026, 12, 31), 23 * 60, "Τέλος έτους"),
+                    SummaryNoteEntry(LocalDate.of(2027, 1, 1), 6 * 60, "Πρωτοχρονιά"),
+                ),
+            ),
+        )
+        assertTrue(crossYearCarry.contains("Ιανουάριος 2027 (1 ημέρα)"))
+        assertTrue(crossYearCarry.contains("• Συμπλήρωμα: 50 ml"))
+        assertFalse(crossYearCarry.contains("ml/θηλ."))
+        assertTrue(crossYearCarry.contains("• Πάνες: Ούρηση 2"))
+        assertFalse(crossYearCarry.contains("Κένωση"))
+        assertTrue(crossYearCarry.contains("• Βάρος: 3.300 g (από 29/12/2026)"))
+        assertTrue(crossYearCarry.contains("• 31/12/2026 23:00 — Τέλος έτους"))
+        assertTrue(crossYearCarry.contains("• 01/01/2027 06:00 — Πρωτοχρονιά"))
+
+        val uiState = CalendarUiState(
+            displayedMonth = YearMonth.of(2026, 12),
+            babyProfile = BabyProfile(name = "Μαρία", gender = BabyGender.GIRL),
+            monthYearLabel = "Δεκέμβριος 2026",
+            loggedDaysCount = 10,
+            monthTotalFeedings = 60,
+            monthTotalSupplementMl = 1500,
+            monthTotalUrine = 48,
+            monthTotalStool = 18,
+            latestDisplayWeight = fullInput.latestWeight,
+            latestWeightDelta = fullInput.latestWeightDelta,
+            monthNotes = fullInput.notes,
+        )
+        assertEquals(fullText, uiState.periodCompactChatShareSummaryText)
+    }
+
+    @Test
+    fun `formatSelectedDatesSummaryCompactChat handles contiguous partial empty and cross-year selections`() {
+        val dec10 = LocalDate.of(2026, 12, 10)
+        val dec11 = LocalDate.of(2026, 12, 11)
+        val dec12 = LocalDate.of(2026, 12, 12)
+        val contiguous = SelectedDatesShareSummaryInput(
+            babyName = "Νίκος",
+            babyGender = BabyGender.BOY,
+            summary = SelectedDatesSummary(
+                selectedDates = listOf(dec10, dec11, dec12),
+                loggedDaysCount = 3,
+                totalFeedings = 20,
+                totalSupplementMl = 360,
+                totalUrineCount = 18,
+                totalStoolCount = 7,
+                latestWeight = WeightDisplay(3450f, isActual = true, measuredOnDate = dec12),
+                latestWeightDelta = WeightDeltaSummary(
+                    currentWeightGrams = 3450f,
+                    currentDate = dec12,
+                    previousActualWeightGrams = 3350f,
+                    previousActualDate = dec10,
+                    deltaFromPreviousGrams = 100,
+                ),
+            ),
+        )
+        val contiguousText = SummaryShareFormatter.formatSelectedDatesSummaryCompactChat(contiguous)
+        assertFalse(contiguousText.contains("────"))
+        assertFalse(contiguousText.contains("─"))
+        assertFalse(contiguousText.contains("*"))
+        assertEquals(
+            listOf(
+                "☀️ Σύνοψη επιλεγμένων Νίκου",
+                "10/12 – 12/12/2026",
+                "3 ημέρες",
+                "",
+                "• Θηλασμοί: 20",
+                "• Συμπλήρωμα: 360 ml (18 ml/θηλ.)",
+                "• Πάνες: Ούρηση 18 • Κένωση 7",
+                "• Βάρος: 3.450 g (3,45 kg) (12/12)",
+                "  +100 g από 10/12",
+            ).joinToString("\n"),
+            contiguousText,
+        )
+
+        val partialCrossYear = SummaryShareFormatter.formatSelectedDatesSummaryCompactChat(
+            SelectedDatesShareSummaryInput(
+                babyName = null,
+                summary = SelectedDatesSummary(
+                    selectedDates = listOf(LocalDate.of(2026, 12, 30), LocalDate.of(2027, 1, 2)),
+                    loggedDaysCount = 1,
+                    totalFeedings = 0,
+                    totalSupplementMl = 0,
+                    totalUrineCount = 0,
+                    totalStoolCount = 0,
+                    latestWeight = null,
+                    latestWeightDelta = null,
+                ),
+            ),
+        )
+        assertEquals(
+            listOf(
+                "☀️ Σύνοψη επιλεγμένων",
+                "30/12/2026, 02/01/2027",
+                "2 ημέρες • 1 με καταγραφή",
+                "",
+                "• Χωρίς καταγραφές για τις επιλεγμένες ημέρες",
+            ).joinToString("\n"),
+            partialCrossYear,
+        )
+
+        val zeroLoggedSingle = SummaryShareFormatter.formatSelectedDatesSummaryCompactChat(
+            SelectedDatesShareSummaryInput(
+                babyName = null,
+                summary = SelectedDatesSummary(
+                    selectedDates = listOf(dec10),
+                    loggedDaysCount = 0,
+                    totalFeedings = 0,
+                    totalSupplementMl = 0,
+                    totalUrineCount = 0,
+                    totalStoolCount = 0,
+                    latestWeight = null,
+                    latestWeightDelta = null,
+                ),
+            ),
+        )
+        assertTrue(zeroLoggedSingle.contains("10/12/2026\n1 ημέρα • χωρίς καταγραφές"))
+
+        val emptySelection = SummaryShareFormatter.formatSelectedDatesSummaryCompactChat(
+            SelectedDatesShareSummaryInput(
+                babyName = null,
+                summary = SelectedDatesSummary(
+                    selectedDates = emptyList(),
+                    loggedDaysCount = 0,
+                    totalFeedings = 0,
+                    totalSupplementMl = 0,
+                    totalUrineCount = 0,
+                    totalStoolCount = 0,
+                    latestWeight = null,
+                    latestWeightDelta = null,
+                ),
+            ),
+        )
+        assertTrue(emptySelection.contains("• Χωρίς καταγραφές για τις επιλεγμένες ημέρες"))
+
+        val uiState = CalendarUiState(
+            babyProfile = BabyProfile(name = "Νίκος", gender = BabyGender.BOY),
+            selectedDates = setOf(dec10, dec11, dec12),
+            selectedDatesSummary = contiguous.summary,
+        )
+        assertEquals(contiguousText, uiState.selectedDatesCompactChatShareSummaryText)
+    }
+
+    @Test
+    fun `buildPeriodSummaryCardModel and buildSelectedDatesSummaryCardModel map Greek fields cleanly`() {
+        val dec10 = LocalDate.of(2026, 12, 10)
+        val dec12 = LocalDate.of(2026, 12, 12)
+        val monthModel = DaySummaryCardRenderer.buildPeriodSummaryCardModel(
+            PeriodShareSummaryInput(
+                babyName = "Μαρία",
+                babyGender = BabyGender.GIRL,
+                periodLabel = "Δεκέμβριος 2026",
+                loggedDaysCount = 5,
+                totalFeedings = 30,
+                totalSupplementMl = 300,
+                totalUrineCount = 22,
+                totalStoolCount = 9,
+                latestWeight = WeightDisplay(3450f, isActual = true, measuredOnDate = dec12),
+                latestWeightDelta = null,
+                notes = listOf(SummaryNoteEntry(dec10, 9 * 60, "Καλή μέρα")),
+            ),
+        )
+        assertEquals("Σύνοψη μήνα Μαρίας", monthModel.headerTitle)
+        assertEquals("5 ημέρες", monthModel.numericDateLabel)
+        assertEquals("Δεκέμβριος 2026", monthModel.fullDateLabel)
+        assertEquals("30", monthModel.feedingsValue)
+        assertEquals("300 ml", monthModel.supplementValue)
+        assertEquals("10 ml/θηλ.", monthModel.supplementSubtitle)
+        assertEquals("Πραγματική (12/12/2026)", monthModel.weightStatusBadge)
+        assertEquals(listOf("• 10/12 09:00 — Καλή μέρα"), monthModel.notes)
+
+        val selectedModel = DaySummaryCardRenderer.buildSelectedDatesSummaryCardModel(
+            SelectedDatesShareSummaryInput(
+                babyName = null,
+                summary = SelectedDatesSummary(
+                    selectedDates = listOf(dec10, dec12),
+                    loggedDaysCount = 1,
+                    totalFeedings = 0,
+                    totalSupplementMl = 0,
+                    totalUrineCount = 4,
+                    totalStoolCount = 1,
+                    latestWeight = WeightDisplay(3300f, isActual = false, measuredOnDate = LocalDate.of(2026, 12, 1)),
+                    latestWeightDelta = null,
+                ),
+            ),
+        )
+        assertEquals("Σύνοψη επιλεγμένων", selectedModel.headerTitle)
+        assertEquals("2 ημέρες", selectedModel.numericDateLabel)
+        assertEquals("10/12, 12/12 (2026) • 1 με καταγραφή", selectedModel.fullDateLabel)
+        assertEquals("χωρίς καταγραφή", selectedModel.feedingsSubtitle)
+        assertEquals("χωρίς συμπλήρωμα", selectedModel.supplementSubtitle)
+        assertEquals("Από 01/12/2026", selectedModel.weightStatusBadge)
     }
 }
