@@ -77,7 +77,7 @@ jobs:
 
       - name: Upload Lint reports on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: meraproti-release-lint-reports
           path: app/build/reports/lint-results-*.html
@@ -133,7 +133,7 @@ jobs:
           cat SHA256SUMS.txt
 
       - name: Upload signed release APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: meraproti-release-apk
           path: |
