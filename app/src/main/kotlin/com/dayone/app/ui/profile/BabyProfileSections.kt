@@ -585,7 +585,8 @@ internal fun HistoryDataManagementSection(
                             lineHeight = 18.sp,
                         ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
+                        softWrap = true,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

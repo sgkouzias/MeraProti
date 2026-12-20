@@ -158,7 +158,7 @@ class ProfileHistoryAndSummaryPreviewUiTest {
             .action?.invoke(subtitleLayouts)
         assertTrue("Expected subtitle TextLayoutResult", subtitleLayouts.isNotEmpty())
         val subtitleLayout = subtitleLayouts.first()
-        assertEquals("Expected single-line subtitle", 1, subtitleLayout.lineCount)
+        assertTrue("Expected subtitle <= 2 lines, got ${subtitleLayout.lineCount}", subtitleLayout.lineCount in 1..2)
         assertTrue("Expected subtitle without visual overflow", !subtitleLayout.hasVisualOverflow)
 
         val titleNode = composeRule.onNodeWithText("Εξαγωγή & Ενημέρωση ιστορικού")
