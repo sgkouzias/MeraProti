@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Info
@@ -183,10 +184,19 @@ internal fun WeightSection(
                     }
                 }
 
+                val clearButtonAutoSize = remember {
+                    TextAutoSize.StepBased(
+                        minFontSize = 11.sp,
+                        maxFontSize = 14.sp,
+                        stepSize = 0.5.sp,
+                    )
+                }
+
                 TextButton(
                     onClick = onClearTodayWeight,
+                    modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.DeleteOutline,
@@ -196,10 +206,13 @@ internal fun WeightSection(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Καθαρισμός ζύγισης",
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            lineHeight = 1.35.em,
+                        ),
                         maxLines = 2,
                         softWrap = true,
                         overflow = TextOverflow.Ellipsis,
+                        autoSize = clearButtonAutoSize,
                         modifier = Modifier.weight(1f, fill = false),
                     )
                 }
