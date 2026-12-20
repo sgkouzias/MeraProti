@@ -95,6 +95,19 @@ class GoogleSheetsSyncViewModel(
         }
     }
 
+    private fun tryStartWork(): Boolean {
+        while (true) {
+            val current = _uiState.value
+            if (current.isWorking) return false
+            val next = current.copy(
+                isWorking = true,
+                statusMessage = null,
+                errorMessage = null,
+            )
+            if (_uiState.compareAndSet(current, next)) return true
+        }
+    }
+
     fun refreshSummary() {
         viewModelScope.launch {
             val (days, slots) = syncUseCase.getCurrentDatabaseSummary()
@@ -208,6 +221,17 @@ class GoogleSheetsSyncViewModel(
                             latestDataChangeEpochMs = latestDataChange,
                         )
                         backupSettingsStore.recordBackupSuccess(epochMs = recordedEpochMs)
+                        val updatedSettings = runCatchingExceptCancellation {
+                            backupSettingsStore.getSettings()
+                        }.getOrNull()
+                        if (updatedSettings != null &&
+                            updatedSettings.autoBackupEnabled &&
+                            !updatedSettings.autoBackupTreeUri.isNullOrBlank()
+                        ) {
+                            runCatchingExceptCancellation {
+                                backupScheduler.syncSchedule(updatedSettings)
+                            }
+                        }
                         _uiState.update {
                             it.copy(
                                 isWorking = false,
@@ -556,36 +580,47 @@ class GoogleSheetsSyncViewModel(
     }
 
     fun onRunAutoBackupNow() {
-        if (_uiState.value.isWorking) return
-        _uiState.update { it.copy(isWorking = true, statusMessage = null, errorMessage = null) }
+        if (!tryStartWork()) return
         viewModelScope.launch {
-            when (val result = autoBackupExecutor.runBackup(force = true)) {
-                is AutoBackupRunResult.Success -> {
-                    _uiState.update {
-                        it.copy(
-                            isWorking = false,
-                            statusMessage = "Αποθηκεύτηκε το αυτόματο backup: ${result.fileName}.",
-                            errorMessage = result.rotationWarning,
-                        )
+            try {
+                when (val result = autoBackupExecutor.runBackup(force = true)) {
+                    is AutoBackupRunResult.Success -> {
+                        val updatedSettings = runCatchingExceptCancellation {
+                            backupSettingsStore.getSettings()
+                        }.getOrNull()
+                        if (updatedSettings != null) {
+                            runCatchingExceptCancellation {
+                                backupScheduler.syncSchedule(updatedSettings)
+                            }
+                        }
+                        _uiState.update {
+                            it.copy(
+                                isWorking = false,
+                                statusMessage = "Αποθηκεύτηκε το αυτόματο backup: ${result.fileName}.",
+                                errorMessage = result.rotationWarning,
+                            )
+                        }
+                    }
+                    is AutoBackupRunResult.Skipped -> {
+                        _uiState.update {
+                            it.copy(
+                                isWorking = false,
+                                statusMessage = result.reason,
+                                errorMessage = null,
+                            )
+                        }
+                    }
+                    is AutoBackupRunResult.Error -> {
+                        _uiState.update {
+                            it.copy(
+                                isWorking = false,
+                                errorMessage = result.message,
+                            )
+                        }
                     }
                 }
-                is AutoBackupRunResult.Skipped -> {
-                    _uiState.update {
-                        it.copy(
-                            isWorking = false,
-                            statusMessage = result.reason,
-                            errorMessage = null,
-                        )
-                    }
-                }
-                is AutoBackupRunResult.Error -> {
-                    _uiState.update {
-                        it.copy(
-                            isWorking = false,
-                            errorMessage = result.message,
-                        )
-                    }
-                }
+            } finally {
+                _uiState.update { if (it.isWorking) it.copy(isWorking = false) else it }
             }
         }
     }

@@ -11,24 +11,92 @@ import com.dayone.app.domain.backup.resolveRecordedBackupEpochMs
 import com.dayone.app.domain.backup.rethrowIfCancellation
 import com.dayone.app.domain.backup.runCatchingExceptCancellation
 import com.dayone.app.domain.usecase.BackupZipUseCase
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 
 /**
  * Shared execution coordinator invoked by both [AutoBackupWorker] and the manual
- * "Backup τώρα" UI action. Serializes runs with manual full backups and restores via [backupMutex],
- * preserves cooperative cancellation, and persists failures/warnings to `lastAutoBackupError`
- * without letting non-cancellation DataStore errors crash the run.
+ * "Backup τώρα" UI action. Deduplicates overlapping runs via single-flight coalescing,
+ * serializes with manual full backups and restores via [backupMutex], preserves cooperative
+ * cancellation, and persists failures/warnings to `lastAutoBackupError` without letting
+ * non-cancellation DataStore errors crash the run.
  */
 class AutoBackupExecutor(
     private val settingsStore: BackupSettingsStore,
     private val backupZipUseCase: BackupZipUseCase,
     private val safBackupStorage: SafBackupGateway,
     private val backupMutex: Mutex = Mutex(),
+    private val onLog: (String) -> Unit = {},
     private val clockEpochMs: () -> Long = { System.currentTimeMillis() },
 ) {
-    suspend fun runBackup(force: Boolean): AutoBackupRunResult = backupMutex.withLock {
+    private class InFlightRun(
+        val deferred: CompletableDeferred<AutoBackupRunResult>,
+        val isForced: Boolean,
+    )
+
+    private val inFlightLock = Any()
+    private var inFlightRun: InFlightRun? = null
+
+    suspend fun runBackup(force: Boolean): AutoBackupRunResult {
+        while (true) {
+            var ownedRun: InFlightRun? = null
+            val activeRun: InFlightRun
+            synchronized(inFlightLock) {
+                val current = inFlightRun
+                if (current != null && !current.deferred.isCompleted) {
+                    activeRun = current
+                } else {
+                    val created = InFlightRun(
+                        deferred = CompletableDeferred(),
+                        isForced = force,
+                    )
+                    inFlightRun = created
+                    ownedRun = created
+                    activeRun = created
+                }
+            }
+
+            if (ownedRun == null) {
+                onLog("Coalescing overlapping auto-backup request (force=$force, leaderForced=${activeRun.isForced})")
+                val joined = try {
+                    activeRun.deferred.await()
+                } catch (e: CancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    continue
+                }
+                if (force && !activeRun.isForced && joined is AutoBackupRunResult.Skipped) {
+                    continue
+                }
+                return joined
+            }
+
+            val myRun = ownedRun
+            try {
+                val result = executeSerializedBackup(force = myRun.isForced)
+                myRun.deferred.complete(result)
+                return result
+            } catch (e: CancellationException) {
+                myRun.deferred.cancel(e)
+                throw e
+            } catch (t: Throwable) {
+                myRun.deferred.completeExceptionally(t)
+                throw t
+            } finally {
+                synchronized(inFlightLock) {
+                    if (inFlightRun === myRun) {
+                        inFlightRun = null
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun executeSerializedBackup(force: Boolean): AutoBackupRunResult = backupMutex.withLock {
         val settings = runCatchingExceptCancellation {
             settingsStore.getSettings()
         }.getOrElse { err ->

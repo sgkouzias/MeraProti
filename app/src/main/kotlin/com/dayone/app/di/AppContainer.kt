@@ -1,6 +1,7 @@
 package com.dayone.app.di
 
 import android.content.Context
+import android.util.Log
 import com.dayone.app.data.backup.AutoBackupExecutor
 import com.dayone.app.data.backup.DataStoreBackupSettingsStore
 import com.dayone.app.data.backup.SafBackupStorage
@@ -115,6 +116,7 @@ class AppContainer(context: Context) {
             backupZipUseCase = backupZipUseCase,
             safBackupStorage = safBackupStorage,
             backupMutex = backupMutex,
+            onLog = { message -> Log.i("MeraProtiAutoBackup", message) },
         )
     }
 

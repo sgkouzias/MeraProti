@@ -22,7 +22,7 @@ class DayOneApplication : Application() {
         appScope.launch {
             runCatching {
                 val settings = container.backupSettingsStore.getSettings()
-                container.backupScheduler.syncSchedule(settings)
+                container.backupScheduler.ensureScheduled(settings)
             }
         }
     }

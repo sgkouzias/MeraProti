@@ -260,7 +260,10 @@ class SafBackupStorage(
             val actualName = runCatching { doc.name }.getOrNull()?.takeIf { it.isNotBlank() }
                 ?: runCatching { DocumentFile.fromSingleUri(appContext, newUri)?.name }.getOrNull()
                     ?.takeIf { it.isNotBlank() }
-                ?: return null
+                ?: runCatching {
+                    treeDir.listFiles().firstOrNull { it.uri == newUri }?.name
+                }.getOrNull()?.takeIf { it.isNotBlank() }
+                ?: ""
             val modified = runCatching { doc.lastModified() }.getOrDefault(0L)
             return SafDocEntry(
                 id = newId,

@@ -1,6 +1,7 @@
 package com.dayone.app.data.backup
 
 import android.content.Context
+import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.ListenableWorker
 import androidx.work.WorkerParameters
@@ -18,7 +19,22 @@ class AutoBackupWorker(
 
     override suspend fun doWork(): Result {
         val app = applicationContext as? DayOneApplication ?: return Result.failure()
+        Log.i(TAG, "AutoBackupWorker starting (attempt=$runAttemptCount)")
         val runResult = app.container.autoBackupExecutor.runBackup(force = false)
+        when (runResult) {
+            is AutoBackupRunResult.Success -> Log.i(
+                TAG,
+                "AutoBackupWorker completed: Success (hasWarning=${runResult.rotationWarning != null}, attempt=$runAttemptCount)",
+            )
+            is AutoBackupRunResult.Skipped -> Log.i(
+                TAG,
+                "AutoBackupWorker completed: Skipped (attempt=$runAttemptCount)",
+            )
+            is AutoBackupRunResult.Error -> Log.w(
+                TAG,
+                "AutoBackupWorker completed: Error(retryable=${runResult.isRetryable}, permissionRevoked=${runResult.isPermissionRevoked}, attempt=$runAttemptCount)",
+            )
+        }
         return resolveAutoBackupWorkResult(
             runResult = runResult,
             runAttemptCount = runAttemptCount,
@@ -27,6 +43,7 @@ class AutoBackupWorker(
 
     companion object {
         const val MAX_RETRY_ATTEMPTS = 3
+        private const val TAG = "MeraProtiAutoBackup"
     }
 }
 
