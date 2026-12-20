@@ -148,6 +148,10 @@ class ProfileHistoryAndSummaryPreviewUiTest {
             .performScrollTo()
             .assertIsDisplayed()
 
+        composeRule.onNodeWithText("Αντίγραφα .zip/.xlsx/.csv, επαναφορά & διαγραφή")
+            .performScrollTo()
+            .assertIsDisplayed()
+
         composeRule.onNodeWithText("Εξαγωγή & Ενημέρωση ιστορικού")
             .performScrollTo()
             .assertIsDisplayed()
