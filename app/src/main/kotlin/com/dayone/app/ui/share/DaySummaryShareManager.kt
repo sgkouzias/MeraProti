@@ -472,6 +472,7 @@ object DaySummaryShareManager {
             clipData = ClipData.newUri(appContext.contentResolver, SHARE_CLIP_LABEL, uri)
         }
         return Intent.createChooser(sendIntent, chooserTitle).apply {
+            clipData = sendIntent.clipData
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     }

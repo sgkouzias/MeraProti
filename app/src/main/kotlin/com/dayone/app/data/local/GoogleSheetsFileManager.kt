@@ -106,10 +106,11 @@ class GoogleSheetsFileManager(
             putExtra(Intent.EXTRA_STREAM, exported.contentUri)
             putExtra(Intent.EXTRA_SUBJECT, exported.displayName)
             putExtra(Intent.EXTRA_TEXT, "Δεδομένα ιστορικού Μέρα Πρώτη")
-            clipData = ClipData.newRawUri(exported.displayName, exported.contentUri)
+            clipData = ClipData.newUri(appContext.contentResolver, exported.displayName, exported.contentUri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         return Intent.createChooser(sendIntent, "Κοινοποίηση αρχείου ιστορικού").apply {
+            clipData = sendIntent.clipData
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     }

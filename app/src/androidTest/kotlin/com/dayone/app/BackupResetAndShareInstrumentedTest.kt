@@ -384,6 +384,14 @@ class BackupResetAndShareInstrumentedTest {
         ).getOrThrow()
         assertTrue(summaryFile1.name != summaryFile2.name)
         assertTrue(summaryFile1.exists() && summaryFile2.exists())
+        val summaryChooser = DaySummaryShareManager.buildImageShareIntent(context, summaryFile2)
+        assertFileProviderShareIntentGrantAndReadBack(
+            chooserIntent = summaryChooser,
+            expectedMimeType = "image/png",
+            expectedBytes = summaryFile2.readBytes(),
+            expectedHeaderPrefix = pngMagic,
+            verifyMimeType = { resolved -> assertEquals("image/png", resolved) },
+        )
 
         // 2. Chart preview -> exact written bytes (and does not delete summary PNGs)
         val chartInput = ChartShareInput(
@@ -420,34 +428,135 @@ class BackupResetAndShareInstrumentedTest {
         assertTrue(chartFile.readBytes().contentEquals(preview.pngBytes))
 
         val chartChooser = DaySummaryShareManager.buildImageShareIntent(context, chartFile, "Κοινοποίηση γραφήματος")
-        @Suppress("DEPRECATION")
-        val chartInner = chartChooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
-        @Suppress("DEPRECATION")
-        val chartUri = chartInner.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)!!
-        assertEquals("image/png", context.contentResolver.getType(chartUri))
-        assertTrue((chartInner.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0)
-        context.grantUriPermission(context.packageName, chartUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        assertEquals(
-            PackageManager.PERMISSION_GRANTED,
-            context.checkUriPermission(chartUri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION),
+        assertFileProviderShareIntentGrantAndReadBack(
+            chooserIntent = chartChooser,
+            expectedMimeType = "image/png",
+            expectedBytes = preview.pngBytes,
+            expectedHeaderPrefix = pngMagic,
+            verifyMimeType = { resolved -> assertEquals("image/png", resolved) },
         )
-        val readChartBytes = context.contentResolver.openInputStream(chartUri)?.use { it.readBytes() }
-        assertNotNull(readChartBytes)
-        assertTrue(readChartBytes!!.take(8).toByteArray().contentEquals(pngMagic))
-        assertTrue(readChartBytes.contentEquals(preview.pngBytes))
 
         // 3. Spreadsheet export share intent via FileProvider
         val csvBytes = sheetsCodec.exportToCsv(listOf(sampleDay(d16)))
         val exported = fileManager.writeExportFile(csvBytes, SheetsFileFormat.CSV, d16).getOrThrow()
         val sheetChooser = fileManager.buildShareIntent(exported)
+        assertFileProviderShareIntentGrantAndReadBack(
+            chooserIntent = sheetChooser,
+            expectedMimeType = "text/csv",
+            expectedBytes = csvBytes,
+            verifyMimeType = { resolved ->
+                assertNotNull(resolved)
+                assertTrue("Expected text/* MIME type for CSV, got $resolved", resolved!!.startsWith("text/"))
+            },
+        )
+    }
+
+    private fun resolveExternalGrantTarget(innerSendIntent: Intent): Pair<String, Int> {
+        val myUid = Process.myUid()
+        val pm = context.packageManager
+
+        fun isDistinctNonSystemUid(uid: Int): Boolean =
+            uid > 0 && uid != myUid && uid != Process.SYSTEM_UID
+
+        // 1. Prefer the instrumentation test APK package (distinct UID from app under test).
+        val testContext = InstrumentationRegistry.getInstrumentation().context
+        val testPackage = testContext.packageName
+        if (testPackage != context.packageName) {
+            val testUid = runCatching {
+                testContext.applicationInfo.uid
+            }.getOrElse { -1 }
+            if (isDistinctNonSystemUid(testUid)) {
+                return testPackage to testUid
+            }
+        }
+
+        // 2. Fallback to com.android.shell (always installed on AOSP emulators).
+        runCatching {
+            val shellInfo = pm.getApplicationInfo("com.android.shell", 0)
+            if (isDistinctNonSystemUid(shellInfo.uid)) {
+                return shellInfo.packageName to shellInfo.uid
+            }
+        }
+
+        // 3. Fallback to first resolved ACTION_SEND target with a distinct non-system UID.
+        val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.queryIntentActivities(innerSendIntent, PackageManager.ResolveInfoFlags.of(0L))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.queryIntentActivities(innerSendIntent, 0)
+        }
+        val candidate = resolved.firstOrNull { info ->
+            val appInfo = info.activityInfo?.applicationInfo
+            appInfo != null && isDistinctNonSystemUid(appInfo.uid)
+        }
+        if (candidate != null) {
+            val appInfo = candidate.activityInfo.applicationInfo
+            return appInfo.packageName to appInfo.uid
+        }
+
+        throw AssertionError("No distinct non-system package found to verify FileProvider URI grant")
+    }
+
+    private fun assertFileProviderShareIntentGrantAndReadBack(
+        chooserIntent: Intent,
+        expectedMimeType: String,
+        expectedBytes: ByteArray,
+        expectedHeaderPrefix: ByteArray? = null,
+        verifyMimeType: (String?) -> Unit,
+    ) {
+        assertEquals(Intent.ACTION_CHOOSER, chooserIntent.action)
+        assertTrue((chooserIntent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0)
+
         @Suppress("DEPRECATION")
-        val sheetInner = sheetChooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+        val innerIntent = chooserIntent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+        assertNotNull(innerIntent)
+        assertEquals(Intent.ACTION_SEND, innerIntent!!.action)
+        assertEquals(expectedMimeType, innerIntent.type)
+        assertTrue((innerIntent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0)
+
         @Suppress("DEPRECATION")
-        val sheetUri = sheetInner.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)!!
-        assertTrue((sheetInner.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0)
-        assertNotNull(sheetInner.clipData)
-        val readCsvBytes = context.contentResolver.openInputStream(sheetUri)?.use { it.readBytes() }
-        assertTrue(readCsvBytes != null && readCsvBytes.contentEquals(csvBytes))
+        val streamUri = innerIntent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+        assertNotNull(streamUri)
+        assertEquals("content", streamUri!!.scheme)
+        assertEquals("${context.packageName}.fileprovider", streamUri.authority)
+
+        assertNotNull(innerIntent.clipData)
+        assertTrue(innerIntent.clipData!!.itemCount > 0)
+        assertEquals(streamUri, innerIntent.clipData!!.getItemAt(0).uri)
+
+        assertNotNull(chooserIntent.clipData)
+        assertTrue(chooserIntent.clipData!!.itemCount > 0)
+        assertEquals(streamUri, chooserIntent.clipData!!.getItemAt(0).uri)
+
+        verifyMimeType(context.contentResolver.getType(streamUri))
+
+        val readBytes = context.contentResolver.openInputStream(streamUri)?.use { it.readBytes() }
+        assertNotNull(readBytes)
+        if (expectedHeaderPrefix != null) {
+            assertTrue(readBytes!!.size >= expectedHeaderPrefix.size)
+            assertTrue(readBytes.take(expectedHeaderPrefix.size).toByteArray().contentEquals(expectedHeaderPrefix))
+        }
+        assertTrue(readBytes!!.contentEquals(expectedBytes))
+
+        val (targetPackage, targetUid) = resolveExternalGrantTarget(innerIntent)
+        context.revokeUriPermission(targetPackage, streamUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            context.grantUriPermission(targetPackage, streamUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            assertEquals(
+                PackageManager.PERMISSION_GRANTED,
+                context.checkUriPermission(streamUri, -1, targetUid, Intent.FLAG_GRANT_READ_URI_PERMISSION),
+            )
+            assertEquals(
+                PackageManager.PERMISSION_DENIED,
+                context.checkUriPermission(streamUri, -1, targetUid, Intent.FLAG_GRANT_WRITE_URI_PERMISSION),
+            )
+        } finally {
+            context.revokeUriPermission(targetPackage, streamUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        assertEquals(
+            PackageManager.PERMISSION_DENIED,
+            context.checkUriPermission(streamUri, -1, targetUid, Intent.FLAG_GRANT_READ_URI_PERMISSION),
+        )
     }
 
     @Test
