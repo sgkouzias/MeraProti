@@ -124,11 +124,21 @@ jobs:
           echo "Verifying APK signature with: $APKSIGNER"
           "$APKSIGNER" verify --verbose --print-certs "$APK_PATH"
 
+      - name: Generate and verify SHA256SUMS.txt
+        run: |
+          set -euo pipefail
+          cd app/build/outputs/apk/release
+          sha256sum app-release.apk > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
       - name: Upload signed release APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: meraproti-release-apk
-          path: app/build/outputs/apk/release/app-release.apk
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/apk/release/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
 
@@ -138,10 +148,15 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ github.ref_name }}
         run: |
+          set -euo pipefail
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
-            gh release upload "$TAG_NAME" app/build/outputs/apk/release/app-release.apk --clobber
+            gh release upload "$TAG_NAME" \
+              app/build/outputs/apk/release/app-release.apk \
+              app/build/outputs/apk/release/SHA256SUMS.txt
           else
-            gh release create "$TAG_NAME" app/build/outputs/apk/release/app-release.apk \
+            gh release create "$TAG_NAME" \
+              app/build/outputs/apk/release/app-release.apk \
+              app/build/outputs/apk/release/SHA256SUMS.txt \
               --title "Μέρα Πρώτη $TAG_NAME" \
               --generate-notes
           fi
