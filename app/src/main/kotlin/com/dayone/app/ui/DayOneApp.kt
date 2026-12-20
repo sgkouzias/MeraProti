@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -35,6 +36,7 @@ import com.dayone.app.ui.dayentry.DayEntryViewModel
 import com.dayone.app.ui.navigation.DayOneRoute
 import com.dayone.app.ui.profile.BabyProfileScreen
 import com.dayone.app.ui.profile.BabyProfileViewModel
+import com.dayone.app.ui.share.SummaryClipboardHelper
 import com.dayone.app.ui.sheets.GoogleSheetsSyncScreen
 import com.dayone.app.ui.sheets.GoogleSheetsSyncViewModel
 import com.dayone.app.ui.theme.DayOneMotion
@@ -316,6 +318,13 @@ private fun DayOneNavHost(
                             ),
                         )
                         val uiState by vm.uiState.collectAsStateWithLifecycle()
+                        val appContext = LocalContext.current
+                        val completeResetNavigation: () -> Unit = {
+                            clearBabyAvatarCache()
+                            SummaryClipboardHelper.clearIfAppSummary(appContext)
+                            backStack.clear()
+                            backStack.add(DayOneRoute.BabyProfile(isOnboarding = true))
+                        }
 
                         LaunchedEffect(Unit) {
                             vm.refreshSummary()
@@ -347,11 +356,13 @@ private fun DayOneNavHost(
                             onResetAllData = { deleteExternalAutoBackups ->
                                 vm.onResetAllData(
                                     deleteExternalAutoBackups = deleteExternalAutoBackups,
-                                ) {
-                                    clearBabyAvatarCache()
-                                    backStack.clear()
-                                    backStack.add(DayOneRoute.BabyProfile(isOnboarding = true))
-                                }
+                                    onResetCompleted = completeResetNavigation,
+                                )
+                            },
+                            onAcknowledgeExternalBackupCleanupWarning = {
+                                vm.onAcknowledgeExternalBackupCleanupWarning(
+                                    onContinue = completeResetNavigation,
+                                )
                             },
                         )
                     }

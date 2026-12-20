@@ -3,9 +3,11 @@ package com.dayone.app.data.backup
 import com.dayone.app.domain.backup.AutoBackupRunResult
 import com.dayone.app.domain.backup.BackupReminderPolicy
 import com.dayone.app.domain.backup.BackupSettingsStore
+import com.dayone.app.domain.backup.BackupZipTooLargeException
 import com.dayone.app.domain.backup.SafBackupGateway
 import com.dayone.app.domain.backup.SafBackupWriteException
 import com.dayone.app.domain.backup.formatAutoBackupZipFileName
+import com.dayone.app.domain.backup.resolveRecordedBackupEpochMs
 import com.dayone.app.domain.usecase.BackupZipUseCase
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -13,8 +15,8 @@ import java.io.IOException
 
 /**
  * Shared execution coordinator invoked by both [AutoBackupWorker] and the manual
- * "Backup τώρα" UI action. Serializes runs with manual full backups via [backupMutex] and never
- * throws; failures are persisted to `lastAutoBackupError`.
+ * "Backup τώρα" UI action. Serializes runs with manual full backups and restores via [backupMutex]
+ * and never throws; failures and rotation warnings are persisted to `lastAutoBackupError`.
  */
 class AutoBackupExecutor(
     private val settingsStore: BackupSettingsStore,
@@ -44,14 +46,19 @@ class AutoBackupExecutor(
         }
 
         val now = clockEpochMs()
-        val zipBytes = runCatching {
-            backupZipUseCase.createBackupZip()
+        val snapshot = runCatching {
+            backupZipUseCase.createBackupZipSnapshot(snapshotEpochMs = now)
         }.getOrElse { err ->
-            val message = "Αποτυχία δημιουργίας backup (.zip): ${err.message ?: "άγνωστο σφάλμα"}."
+            val message = if (err is BackupZipTooLargeException) {
+                err.message ?: "Το πλήρες αντίγραφο (.zip) υπερβαίνει το μέγιστο επιτρεπτό όριο μεγέθους."
+            } else {
+                "Αποτυχία δημιουργίας backup (.zip): ${err.message ?: "άγνωστο σφάλμα"}."
+            }
             settingsStore.setLastAutoBackupError(message)
             return@withLock AutoBackupRunResult.Error(
                 message = message,
                 isRetryable = err is IOException,
+                isPermissionRevoked = false,
             )
         }
 
@@ -59,11 +66,23 @@ class AutoBackupExecutor(
         safBackupStorage.writeZipWithRotation(
             treeUriString = treeUri,
             fileName = fileName,
-            zipBytes = zipBytes,
+            zipBytes = snapshot.bytes,
         ).fold(
-            onSuccess = { writtenName ->
-                settingsStore.recordBackupSuccess(epochMs = now, clearAutoBackupError = true)
-                AutoBackupRunResult.Success(writtenName)
+            onSuccess = { writeResult ->
+                val latestDataChange = settingsStore.getSettings().lastDataChangeEpochMs
+                val recordedEpochMs = resolveRecordedBackupEpochMs(
+                    snapshotEpochMs = snapshot.snapshotEpochMs,
+                    capturedDataChangeEpochMs = snapshot.capturedDataChangeEpochMs,
+                    latestDataChangeEpochMs = latestDataChange,
+                )
+                settingsStore.recordBackupSuccess(epochMs = recordedEpochMs, clearAutoBackupError = true)
+                if (writeResult.rotationWarning != null) {
+                    settingsStore.setLastAutoBackupError(writeResult.rotationWarning)
+                }
+                AutoBackupRunResult.Success(
+                    fileName = writeResult.fileName,
+                    rotationWarning = writeResult.rotationWarning,
+                )
             },
             onFailure = { err ->
                 val message = err.message ?: "Αποτυχία αποθήκευσης backup στον επιλεγμένο φάκελο."

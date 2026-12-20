@@ -25,7 +25,11 @@ interface DayOneRepository {
     fun observeLatestActualWeightBefore(date: LocalDate): Flow<WeightDisplay?>
     suspend fun getAllDayRecords(): List<DayRecord>
     suspend fun importDayRecords(records: List<DayRecord>, strategy: ImportStrategy)
-    /** Atomically commits restored records and optional baby profile in a single transaction. */
+    /**
+     * Atomically commits restored records and optional baby profile in a single transaction.
+     * Callers (`BackupZipUseCase`) are responsible for recording `lastDataChangeEpochMs`
+     * atomically alongside restored settings.
+     */
     suspend fun restoreBackupSnapshot(
         records: List<DayRecord>,
         strategy: ImportStrategy,

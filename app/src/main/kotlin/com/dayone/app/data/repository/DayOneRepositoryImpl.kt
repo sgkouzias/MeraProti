@@ -71,7 +71,6 @@ class DayOneRepositoryImpl(
             ImportStrategy.MERGE_UPSERT -> dao.restoreBackupMerge(mapped, profileEntity)
             ImportStrategy.REPLACE_ALL -> dao.restoreBackupReplaceAll(mapped, profileEntity)
         }
-        onDataChanged()
     }
 
     override suspend fun restoreExactSnapshot(

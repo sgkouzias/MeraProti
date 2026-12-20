@@ -108,6 +108,7 @@ fun GoogleSheetsSyncScreen(
     onDismissAutoBackupError: () -> Unit,
     onDismissMessages: () -> Unit,
     onResetAllData: (deleteExternalAutoBackups: Boolean) -> Unit,
+    onAcknowledgeExternalBackupCleanupWarning: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -288,7 +289,7 @@ fun GoogleSheetsSyncScreen(
                         }
 
                         Text(
-                            text = "Τα .xlsx / .csv περιλαμβάνουν μόνο τις ημερήσιες καταγραφές και τα διαστήματα ταΐσματος. Το πλήρες .zip είναι μη κρυπτογραφημένο (plaintext) και περιέχει ιστορικό, προφίλ νεογνού, ρυθμίσεις και προαιρετικά τη φωτογραφία — αποθηκεύστε το μόνο σε έμπιστη τοποθεσία.",
+                            text = "Τα .xlsx / .csv περιλαμβάνουν μόνο τις ημερήσιες καταγραφές και τα διαστήματα ταΐσματος. Το πλήρες .zip είναι μη κρυπτογραφημένο (plaintext) και περιέχει ιστορικό, προφίλ νεογνού, ρυθμίσεις και προαιρετικά τη φωτογραφία — αποθηκεύστε το μόνο σε έμπιστη τοποθεσία. Μέγιστο μέγεθος αντιγράφου: 25 MB.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -726,6 +727,32 @@ fun GoogleSheetsSyncScreen(
                 ) {
                     Text(
                         text = "Άκυρο",
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            },
+        )
+    }
+
+    val externalCleanupWarning = uiState.externalBackupCleanupWarning
+    if (externalCleanupWarning != null) {
+        AlertDialog(
+            onDismissRequest = {},
+            shape = RoundedCornerShape(24.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Προειδοποίηση εξωτερικών backup") },
+            text = {
+                Text(
+                    text = externalCleanupWarning,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                Button(onClick = onAcknowledgeExternalBackupCleanupWarning) {
+                    Text(
+                        text = "Συνέχεια",
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,

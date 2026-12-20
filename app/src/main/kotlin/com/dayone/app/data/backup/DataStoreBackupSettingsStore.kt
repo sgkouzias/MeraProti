@@ -63,7 +63,8 @@ class DataStoreBackupSettingsStore internal constructor(
 
     override suspend fun recordBackupSuccess(epochMs: Long, clearAutoBackupError: Boolean) {
         dataStore.edit { prefs ->
-            prefs[KEY_LAST_BACKUP] = epochMs
+            val current = prefs[KEY_LAST_BACKUP] ?: 0L
+            prefs[KEY_LAST_BACKUP] = maxOf(current, epochMs)
             prefs[KEY_REMINDER_SNOOZED_UNTIL] = 0L
             if (clearAutoBackupError) {
                 prefs.remove(KEY_LAST_AUTO_BACKUP_ERROR)
@@ -145,7 +146,10 @@ class DataStoreBackupSettingsStore internal constructor(
         }
     }
 
-    override suspend fun applyRestoredSettings(snapshot: BackupAppSettingsSnapshot) {
+    override suspend fun applyRestoredSettings(
+        snapshot: BackupAppSettingsSnapshot,
+        nowEpochMs: Long,
+    ) {
         dataStore.edit { prefs ->
             prefs[KEY_REMINDER_ENABLED] = snapshot.reminderEnabled
             prefs[KEY_REMINDER_INTERVAL_DAYS] =
@@ -154,6 +158,8 @@ class DataStoreBackupSettingsStore internal constructor(
                 BackupReminderPolicy.normalizeIntervalDays(snapshot.autoBackupIntervalDays)
             val hasLocalTreeUri = !prefs[KEY_AUTO_BACKUP_TREE_URI].isNullOrBlank()
             prefs[KEY_AUTO_BACKUP_ENABLED] = hasLocalTreeUri && snapshot.autoBackupEnabled
+            val currentDataChange = prefs[KEY_LAST_DATA_CHANGE] ?: 0L
+            prefs[KEY_LAST_DATA_CHANGE] = maxOf(currentDataChange, nowEpochMs)
         }
     }
 

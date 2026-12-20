@@ -12,11 +12,13 @@ import com.dayone.app.domain.backup.BackupScheduler
 import com.dayone.app.domain.backup.BackupSettings
 import com.dayone.app.domain.backup.BackupSettingsStore
 import com.dayone.app.domain.backup.BackupZipParseResult
+import com.dayone.app.domain.backup.BackupZipTooLargeException
 import com.dayone.app.domain.backup.DEFAULT_SNOOZE_MILLIS
 import com.dayone.app.domain.backup.ParsedBackupZip
 import com.dayone.app.domain.backup.SafBackupGateway
 import com.dayone.app.domain.backup.SheetsExportGateway
 import com.dayone.app.domain.backup.formatBackupZipFileName
+import com.dayone.app.domain.backup.resolveRecordedBackupEpochMs
 import com.dayone.app.domain.sheets.ImportStrategy
 import com.dayone.app.domain.sheets.ParsedSheetsImport
 import com.dayone.app.domain.sheets.SheetsFileFormat
@@ -48,6 +50,7 @@ data class GoogleSheetsSyncUiState(
     val daysSinceLastBackup: Int? = null,
     val statusMessage: String? = null,
     val errorMessage: String? = null,
+    val externalBackupCleanupWarning: String? = null,
 )
 
 /**
@@ -175,22 +178,32 @@ class GoogleSheetsSyncViewModel(
         }
         viewModelScope.launch {
             backupMutex.withLock {
-                val now = nowEpochMsProvider()
-                val bytes = runCatching {
-                    backupZipUseCase.createBackupZip()
+                val snapshot = runCatching {
+                    backupZipUseCase.createBackupZipSnapshot(snapshotEpochMs = nowEpochMsProvider())
                 }.getOrElse { err ->
+                    val message = if (err is BackupZipTooLargeException) {
+                        err.message ?: "Το πλήρες αντίγραφο (.zip) υπερβαίνει το μέγιστο επιτρεπτό όριο μεγέθους."
+                    } else {
+                        "Αποτυχία δημιουργίας πακέτου .zip: ${err.message ?: "άγνωστο σφάλμα"}."
+                    }
                     _uiState.update {
                         it.copy(
                             isWorking = false,
-                            errorMessage = "Αποτυχία δημιουργίας πακέτου .zip: ${err.message ?: "άγνωστο σφάλμα"}.",
+                            errorMessage = message,
                         )
                     }
                     return@withLock
                 }
 
-                writeZip(bytes).fold(
+                writeZip(snapshot.bytes).fold(
                     onSuccess = { savedName ->
-                        backupSettingsStore.recordBackupSuccess(epochMs = now)
+                        val latestDataChange = backupSettingsStore.getSettings().lastDataChangeEpochMs
+                        val recordedEpochMs = resolveRecordedBackupEpochMs(
+                            snapshotEpochMs = snapshot.snapshotEpochMs,
+                            capturedDataChangeEpochMs = snapshot.capturedDataChangeEpochMs,
+                            latestDataChangeEpochMs = latestDataChange,
+                        )
+                        backupSettingsStore.recordBackupSuccess(epochMs = recordedEpochMs)
                         _uiState.update {
                             it.copy(
                                 isWorking = false,
@@ -200,10 +213,15 @@ class GoogleSheetsSyncViewModel(
                         }
                     },
                     onFailure = { err ->
+                        val message = if (err is BackupZipTooLargeException) {
+                            err.message ?: "Το πλήρες αντίγραφο (.zip) υπερβαίνει το μέγιστο επιτρεπτό όριο μεγέθους."
+                        } else {
+                            "Αδυναμία αποθήκευσης .zip: ${err.message ?: "άγνωστο σφάλμα"}."
+                        }
                         _uiState.update {
                             it.copy(
                                 isWorking = false,
-                                errorMessage = "Αδυναμία αποθήκευσης .zip: ${err.message ?: "άγνωστο σφάλμα"}.",
+                                errorMessage = message,
                             )
                         }
                     },
@@ -240,20 +258,25 @@ class GoogleSheetsSyncViewModel(
         viewModelScope.launch {
             backupMutex.withLock {
                 val now = nowEpochMsProvider()
-                val bytes = runCatching {
-                    backupZipUseCase.createBackupZip()
+                val snapshot = runCatching {
+                    backupZipUseCase.createBackupZipSnapshot(snapshotEpochMs = now)
                 }.getOrElse { err ->
+                    val message = if (err is BackupZipTooLargeException) {
+                        err.message ?: "Το πλήρες αντίγραφο (.zip) υπερβαίνει το μέγιστο επιτρεπτό όριο μεγέθους."
+                    } else {
+                        "Αποτυχία δημιουργίας πακέτου .zip: ${err.message ?: "άγνωστο σφάλμα"}."
+                    }
                     _uiState.update {
                         it.copy(
                             isWorking = false,
-                            errorMessage = "Αποτυχία δημιουργίας πακέτου .zip: ${err.message ?: "άγνωστο σφάλμα"}.",
+                            errorMessage = message,
                         )
                     }
                     return@withLock
                 }
 
-                val fileName = formatBackupZipFileName(now)
-                writeZip(bytes, fileName).fold(
+                val fileName = formatBackupZipFileName(snapshot.snapshotEpochMs)
+                writeZip(snapshot.bytes, fileName).fold(
                     onSuccess = { (displayName, onReady) ->
                         _uiState.update {
                             it.copy(
@@ -278,13 +301,17 @@ class GoogleSheetsSyncViewModel(
     }
 
     fun onImportFileSelected(uri: Uri) {
+        importFromSource { fileManager.readImportBytes(uri) }
+    }
+
+    internal fun importFromSource(readImport: suspend () -> Result<Pair<String, ByteArray>>) {
         if (_uiState.value.isWorking) return
 
         _uiState.update {
             it.copy(isWorking = true, statusMessage = null, errorMessage = null)
         }
         viewModelScope.launch {
-            fileManager.readImportBytes(uri).fold(
+            readImport().fold(
                 onSuccess = { (fileName, bytes) ->
                     if (backupZipUseCase.isBackupZip(bytes)) {
                         when (val zipResult = backupZipUseCase.parseBackupZip(bytes)) {
@@ -374,65 +401,70 @@ class GoogleSheetsSyncViewModel(
 
         _uiState.update { it.copy(isWorking = true, statusMessage = null, errorMessage = null) }
         viewModelScope.launch {
-            runCatching {
-                val pendingZip = current.pendingBackupZip
-                val photoChanged = if (pendingZip != null) {
-                    val changed = backupZipUseCase.restoreFromBackupZip(
-                        parsed = pendingZip,
-                        strategy = current.selectedStrategy,
-                        restoreProfileAndSettings = current.restoreProfileAndSettings,
-                    )
-                    if (current.restoreProfileAndSettings && pendingZip.metadata != null) {
-                        val updatedSettings = backupSettingsStore.getSettings()
-                        backupScheduler.syncSchedule(updatedSettings)
-                    }
-                    changed
-                } else {
-                    syncUseCase.applyImport(pending.records, current.selectedStrategy)
-                    false
-                }
-                val summary = syncUseCase.getCurrentDatabaseSummary()
-                Triple(summary.first, summary.second, photoChanged)
-            }.fold(
-                onSuccess = { (daysCount, slotsCount, photoChanged) ->
-                    if (photoChanged) {
-                        onProfilePhotoRestored()
-                    }
-                    val strategyDesc = when (current.selectedStrategy) {
-                        ImportStrategy.MERGE_UPSERT -> "συγχώνευση"
-                        ImportStrategy.REPLACE_ALL -> "πλήρης αντικατάσταση"
-                    }
-                    val restoredExtra = if (
-                        current.pendingBackupZip?.metadata != null &&
-                        current.restoreProfileAndSettings
-                    ) {
-                        " & επαναφορά προφίλ/ρυθμίσεων"
+            backupMutex.withLock {
+                runCatching {
+                    val pendingZip = current.pendingBackupZip
+                    val photoChanged = if (pendingZip != null) {
+                        val changed = backupZipUseCase.restoreFromBackupZip(
+                            parsed = pendingZip,
+                            strategy = current.selectedStrategy,
+                            restoreProfileAndSettings = current.restoreProfileAndSettings,
+                        )
+                        if (current.restoreProfileAndSettings && pendingZip.metadata != null) {
+                            val updatedSettings = backupSettingsStore.getSettings()
+                            runCatching { backupScheduler.syncSchedule(updatedSettings) }
+                        }
+                        changed
                     } else {
-                        ""
+                        syncUseCase.applyImport(pending.records, current.selectedStrategy)
+                        false
                     }
-                    _uiState.update {
-                        it.copy(
-                            isWorking = false,
-                            currentDaysCount = daysCount,
-                            currentSlotsCount = slotsCount,
-                            pendingImport = null,
-                            pendingBackupZip = null,
-                            restoreProfileAndSettings = false,
-                            pendingFileName = null,
-                            statusMessage = "Ολοκληρώθηκε επιτυχώς ($strategyDesc$restoredExtra): ${pending.records.size} ημέρες, ${pending.totalSlotsCount} διαστήματα ταΐσματος.",
-                            errorMessage = null,
-                        )
-                    }
-                },
-                onFailure = { err ->
-                    _uiState.update {
-                        it.copy(
-                            isWorking = false,
-                            errorMessage = "Αποτυχία ενημέρωσης βάσης: ${err.message ?: "άγνωστο σφάλμα"}.",
-                        )
-                    }
-                },
-            )
+                    val summary = syncUseCase.getCurrentDatabaseSummary()
+                    Triple(summary.first, summary.second, photoChanged)
+                }.fold(
+                    onSuccess = { (daysCount, slotsCount, photoChanged) ->
+                        if (photoChanged) {
+                            onProfilePhotoRestored()
+                        }
+                        val strategyDesc = when (current.selectedStrategy) {
+                            ImportStrategy.MERGE_UPSERT -> "συγχώνευση"
+                            ImportStrategy.REPLACE_ALL -> "πλήρης αντικατάσταση"
+                        }
+                        val restoredExtra = if (
+                            current.pendingBackupZip?.metadata != null &&
+                            current.restoreProfileAndSettings
+                        ) {
+                            " & επαναφορά προφίλ/ρυθμίσεων"
+                        } else {
+                            ""
+                        }
+                        _uiState.update {
+                            it.copy(
+                                isWorking = false,
+                                currentDaysCount = daysCount,
+                                currentSlotsCount = slotsCount,
+                                pendingImport = null,
+                                pendingBackupZip = null,
+                                restoreProfileAndSettings = false,
+                                pendingFileName = null,
+                                statusMessage = "Ολοκληρώθηκε επιτυχώς ($strategyDesc$restoredExtra): ${pending.records.size} ημέρες, ${pending.totalSlotsCount} διαστήματα ταΐσματος.",
+                                errorMessage = null,
+                            )
+                        }
+                    },
+                    onFailure = { err ->
+                        val refreshedSummary = runCatching { syncUseCase.getCurrentDatabaseSummary() }.getOrNull()
+                        _uiState.update {
+                            it.copy(
+                                isWorking = false,
+                                currentDaysCount = refreshedSummary?.first ?: it.currentDaysCount,
+                                currentSlotsCount = refreshedSummary?.second ?: it.currentSlotsCount,
+                                errorMessage = "Αποτυχία ενημέρωσης βάσης: ${err.message ?: "άγνωστο σφάλμα"}.",
+                            )
+                        }
+                    },
+                )
+            }
         }
     }
 
@@ -525,7 +557,7 @@ class GoogleSheetsSyncViewModel(
                         it.copy(
                             isWorking = false,
                             statusMessage = "Αποθηκεύτηκε το αυτόματο backup: ${result.fileName}.",
-                            errorMessage = null,
+                            errorMessage = result.rotationWarning,
                         )
                     }
                 }
@@ -567,20 +599,57 @@ class GoogleSheetsSyncViewModel(
     ) {
         if (_uiState.value.isWorking) return
 
-        _uiState.update { it.copy(isWorking = true, statusMessage = null, errorMessage = null) }
+        _uiState.update {
+            it.copy(
+                isWorking = true,
+                statusMessage = null,
+                errorMessage = null,
+                externalBackupCleanupWarning = null,
+            )
+        }
         viewModelScope.launch {
             backupMutex.withLock {
-                runCatching {
-                    val previousTreeUri = backupSettingsStore.getSettings().autoBackupTreeUri
-                    backupScheduler.cancelScheduledAutoBackup()
-                    if (deleteExternalAutoBackups && !previousTreeUri.isNullOrBlank()) {
-                        runCatching { safBackupStorage.deleteAutoBackupFiles(previousTreeUri) }
+                val previousTreeUri = runCatching {
+                    backupSettingsStore.getSettings().autoBackupTreeUri
+                }.getOrElse { err ->
+                    _uiState.update {
+                        it.copy(
+                            isWorking = false,
+                            errorMessage = "Αποτυχία διαγραφής δεδομένων: ${err.message ?: "άγνωστο σφάλμα"}.",
+                        )
                     }
-                    safBackupStorage.releasePersistableTreePermission(previousTreeUri)
+                    return@withLock
+                }
+
+                // 1. Perform core local reset FIRST; if it fails, never touch SAF permissions or external backups.
+                val coreResetResult = runCatching {
                     resetAllDataUseCase()
                     backupSettingsStore.onAllDataReset()
-                }.fold(
-                    onSuccess = {
+                }
+                if (coreResetResult.isFailure) {
+                    val err = coreResetResult.exceptionOrNull()
+                    _uiState.update {
+                        it.copy(
+                            isWorking = false,
+                            errorMessage = "Αποτυχία διαγραφής δεδομένων: ${err?.message ?: "άγνωστο σφάλμα"}.",
+                        )
+                    }
+                    return@withLock
+                }
+
+                // 2. Core reset succeeded: cancel schedule, optionally delete & verify external backups, then release SAF permission.
+                runCatching { backupScheduler.cancelScheduledAutoBackup() }
+                if (deleteExternalAutoBackups && !previousTreeUri.isNullOrBlank()) {
+                    val externalResult = runCatching {
+                        safBackupStorage.deleteAutoBackupFiles(previousTreeUri)
+                    }.fold(
+                        onSuccess = { it },
+                        onFailure = { Result.failure(it) },
+                    )
+                    safBackupStorage.releasePersistableTreePermission(previousTreeUri)
+                    if (externalResult.isFailure) {
+                        val reason = externalResult.exceptionOrNull()?.message ?: "άγνωστο σφάλμα"
+                        val warning = "Τα τοπικά δεδομένα διαγράφηκαν, αλλά δεν ολοκληρώθηκε ή δεν επαληθεύτηκε η διαγραφή των εξωτερικών αυτόματων backup: $reason. Διαγράψτε τα χειροκίνητα από τον φάκελο backup."
                         _uiState.update {
                             it.copy(
                                 isWorking = false,
@@ -591,22 +660,43 @@ class GoogleSheetsSyncViewModel(
                                 restoreProfileAndSettings = false,
                                 pendingFileName = null,
                                 statusMessage = null,
-                                errorMessage = null,
+                                errorMessage = warning,
+                                externalBackupCleanupWarning = warning,
                             )
                         }
-                        onResetCompleted()
-                    },
-                    onFailure = { err ->
-                        _uiState.update {
-                            it.copy(
-                                isWorking = false,
-                                errorMessage = "Αποτυχία διαγραφής δεδομένων: ${err.message ?: "άγνωστο σφάλμα"}.",
-                            )
-                        }
-                    },
-                )
+                        return@withLock
+                    }
+                } else {
+                    safBackupStorage.releasePersistableTreePermission(previousTreeUri)
+                }
+
+                _uiState.update {
+                    it.copy(
+                        isWorking = false,
+                        currentDaysCount = 0,
+                        currentSlotsCount = 0,
+                        pendingImport = null,
+                        pendingBackupZip = null,
+                        restoreProfileAndSettings = false,
+                        pendingFileName = null,
+                        statusMessage = null,
+                        errorMessage = null,
+                        externalBackupCleanupWarning = null,
+                    )
+                }
+                onResetCompleted()
             }
         }
+    }
+
+    fun onAcknowledgeExternalBackupCleanupWarning(onContinue: () -> Unit) {
+        _uiState.update {
+            it.copy(
+                errorMessage = null,
+                externalBackupCleanupWarning = null,
+            )
+        }
+        onContinue()
     }
 
     fun onDismissMessages() {

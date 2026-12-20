@@ -187,7 +187,7 @@ class BackupZipCodec {
 
     companion object {
         private const val MAX_ZIP_ENTRIES = 32
-        private const val MAX_TOTAL_UNCOMPRESSED_BYTES = 25L * 1024L * 1024L
+        private const val MAX_TOTAL_UNCOMPRESSED_BYTES = MAX_BACKUP_ZIP_BYTES
         private const val MAX_PHOTO_BYTES = 10L * 1024L * 1024L
     }
 }

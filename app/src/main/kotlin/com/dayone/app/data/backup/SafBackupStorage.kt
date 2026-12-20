@@ -5,10 +5,11 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
-import com.dayone.app.domain.backup.BackupReminderPolicy
-import com.dayone.app.domain.backup.MAX_AUTO_BACKUP_FILES
+import com.dayone.app.domain.backup.MAX_BACKUP_ZIP_BYTES
 import com.dayone.app.domain.backup.SafBackupGateway
 import com.dayone.app.domain.backup.SafBackupWriteException
+import com.dayone.app.domain.backup.SafBackupWriteResult
+import com.dayone.app.domain.backup.formatBackupZipTooLargeMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -57,8 +58,17 @@ class SafBackupStorage(
         fileName: String,
         zipBytes: ByteArray,
         maxKeep: Int,
-    ): Result<String> = withContext(Dispatchers.IO) {
+    ): Result<SafBackupWriteResult> = withContext(Dispatchers.IO) {
         try {
+            if (zipBytes.size.toLong() > MAX_BACKUP_ZIP_BYTES) {
+                return@withContext Result.failure(
+                    SafBackupWriteException(
+                        message = formatBackupZipTooLargeMessage(zipBytes.size.toLong(), MAX_BACKUP_ZIP_BYTES),
+                        isRetryable = false,
+                    ),
+                )
+            }
+
             val treeUri = treeUriString.toUri()
             if (!hasPersistedReadWritePermission(treeUri)) {
                 return@withContext Result.failure(
@@ -86,14 +96,14 @@ class SafBackupStorage(
                 )
             }
 
-            val writtenName = SafAtomicZipWriter.writeAndRotate(
+            val writeResult = SafAtomicZipWriter.writeAndRotate(
                 dir = DocumentFileDirectoryOps(treeDir),
                 requestedFileName = fileName,
                 zipBytes = zipBytes,
                 maxKeep = maxKeep,
                 nowEpochMs = System.currentTimeMillis(),
             )
-            Result.success(writtenName)
+            Result.success(writeResult)
         } catch (e: SafBackupWriteException) {
             Result.failure(e)
         } catch (e: SecurityException) {
@@ -129,23 +139,44 @@ class SafBackupStorage(
      * Manual backups and unrelated files are never deleted.
      */
     override suspend fun deleteAutoBackupFiles(treeUriString: String): Result<Int> = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             val treeUri = treeUriString.toUri()
             if (!hasPersistedReadWritePermission(treeUri)) {
-                return@runCatching 0
+                return@withContext Result.failure(
+                    SafBackupWriteException(
+                        message = "Δεν υπάρχει πλέον άδεια πρόσβασης στον φάκελο backup για διαγραφή των εξωτερικών αντιγράφων.",
+                        isRetryable = false,
+                        isPermissionRevoked = true,
+                    ),
+                )
             }
-            val treeDir = DocumentFile.fromTreeUri(appContext, treeUri) ?: return@runCatching 0
-            if (!treeDir.exists() || !treeDir.isDirectory) return@runCatching 0
-            var deletedCount = 0
-            treeDir.listFiles().forEach { doc ->
-                val name = doc.name
-                if (doc.isFile && name != null && BackupReminderPolicy.isAutoBackupZipFileName(name)) {
-                    if (runCatching { doc.delete() }.getOrDefault(false)) {
-                        deletedCount++
-                    }
-                }
+            val treeDir = DocumentFile.fromTreeUri(appContext, treeUri)
+            if (treeDir == null || !treeDir.exists() || !treeDir.isDirectory) {
+                return@withContext Result.failure(
+                    SafBackupWriteException(
+                        message = "Ο επιλεγμένος φάκελος backup δεν είναι διαθέσιμος για επαλήθευση ή διαγραφή των εξωτερικών αντιγράφων.",
+                        isRetryable = false,
+                    ),
+                )
             }
-            deletedCount
+            SafAtomicZipWriter.deleteAutoBackupFiles(DocumentFileDirectoryOps(treeDir))
+        } catch (e: SecurityException) {
+            Result.failure(
+                SafBackupWriteException(
+                    message = "Δεν υπάρχει πλέον άδεια πρόσβασης στον φάκελο backup για διαγραφή των εξωτερικών αντιγράφων.",
+                    isRetryable = false,
+                    isPermissionRevoked = true,
+                    cause = e,
+                ),
+            )
+        } catch (e: Exception) {
+            Result.failure(
+                SafBackupWriteException(
+                    message = e.message ?: "Αποτυχία διαγραφής των εξωτερικών αυτόματων αντιγράφων.",
+                    isRetryable = false,
+                    cause = e,
+                ),
+            )
         }
     }
 
@@ -201,7 +232,7 @@ class SafBackupStorage(
                 var read = input.read(buffer)
                 while (read > 0) {
                     total += read
-                    if (total > MAX_READ_BACK_BYTES) {
+                    if (total > MAX_BACKUP_ZIP_BYTES) {
                         throw IOException("Το αρχείο επαλήθευσης υπερβαίνει το επιτρεπτό όριο.")
                     }
                     out.write(buffer, 0, read)
@@ -211,9 +242,26 @@ class SafBackupStorage(
             }
         }
 
-        override fun renameTo(id: String, newName: String): Boolean {
-            val doc = cachedDocs[id] ?: return false
-            return runCatching { doc.renameTo(newName) }.getOrDefault(false)
+        override fun renameTo(id: String, newName: String): SafDocEntry? {
+            val doc = cachedDocs[id] ?: return null
+            val renamed = runCatching { doc.renameTo(newName) }.getOrDefault(false)
+            if (!renamed) return null
+            val newUri = doc.uri
+            val newId = newUri.toString()
+            if (newId != id) {
+                cachedDocs.remove(id)
+                cachedDocs[newId] = doc
+            }
+            val actualName = runCatching { doc.name }.getOrNull()?.takeIf { it.isNotBlank() }
+                ?: runCatching { DocumentFile.fromSingleUri(appContext, newUri)?.name }.getOrNull()
+                    ?.takeIf { it.isNotBlank() }
+                ?: return null
+            val modified = runCatching { doc.lastModified() }.getOrDefault(0L)
+            return SafDocEntry(
+                id = newId,
+                name = actualName,
+                lastModifiedEpochMs = modified,
+            )
         }
 
         override fun delete(id: String): Boolean {
@@ -233,9 +281,5 @@ class SafBackupStorage(
         val lastSegment = treeUri.lastPathSegment?.let(Uri::decode)?.takeIf { it.isNotBlank() }
         return lastSegment?.substringAfterLast(':')?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
             ?: "Επιλεγμένος φάκελος"
-    }
-
-    companion object {
-        private const val MAX_READ_BACK_BYTES = 25L * 1024L * 1024L
     }
 }

@@ -21,7 +21,10 @@ interface BackupSettingsStore {
     suspend fun setAutoBackupIntervalDays(days: Int, nowEpochMs: Long = System.currentTimeMillis())
     suspend fun setAutoBackupFolder(treeUri: String?, displayName: String?)
     suspend fun setLastAutoBackupError(errorMessage: String?)
-    suspend fun applyRestoredSettings(snapshot: BackupAppSettingsSnapshot)
+    suspend fun applyRestoredSettings(
+        snapshot: BackupAppSettingsSnapshot,
+        nowEpochMs: Long = System.currentTimeMillis(),
+    )
     /** Clears timestamps/errors and disables auto-backup after a full app reset. */
     suspend fun onAllDataReset()
 }

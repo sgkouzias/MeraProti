@@ -2,17 +2,22 @@ package com.dayone.app.domain.usecase
 
 import com.dayone.app.domain.backup.BACKUP_SCHEMA_VERSION
 import com.dayone.app.domain.backup.BackupAppSettingsSnapshot
+import com.dayone.app.domain.backup.BackupJsonCodec
 import com.dayone.app.domain.backup.BackupMetadataPayload
 import com.dayone.app.domain.backup.BackupProfileSnapshot
 import com.dayone.app.domain.backup.BackupSettingsStore
 import com.dayone.app.domain.backup.BackupZipCodec
 import com.dayone.app.domain.backup.BackupZipParseResult
+import com.dayone.app.domain.backup.BackupZipSnapshot
+import com.dayone.app.domain.backup.BackupZipTooLargeException
+import com.dayone.app.domain.backup.MAX_BACKUP_ZIP_BYTES
 import com.dayone.app.domain.backup.ParsedBackupZip
 import com.dayone.app.domain.model.BabyProfile
 import com.dayone.app.domain.repository.DayOneRepository
 import com.dayone.app.domain.sheets.GoogleSheetsCodec
 import com.dayone.app.domain.sheets.ImportStrategy
 import com.dayone.app.domain.storage.BabyPhotoStore
+import java.nio.charset.StandardCharsets
 
 /**
  * Coordinates creating, validating, and restoring full offline `.zip` backups containing:
@@ -25,10 +30,15 @@ class BackupZipUseCase(
     private val settingsStore: BackupSettingsStore,
     private val zipCodec: BackupZipCodec = BackupZipCodec(),
     private val clockEpochMs: () -> Long = { System.currentTimeMillis() },
+    private val maxBackupZipBytes: Long = MAX_BACKUP_ZIP_BYTES,
 ) {
 
-    /** Builds a full backup `.zip` byte array from current database, settings, and photo state. */
-    suspend fun createBackupZip(): ByteArray {
+    /**
+     * Builds a full backup `.zip` snapshot bound to the `lastDataChangeEpochMs` captured before
+     * reading DB/profile/photo state, enforcing [maxBackupZipBytes] upfront.
+     */
+    suspend fun createBackupZipSnapshot(snapshotEpochMs: Long = clockEpochMs()): BackupZipSnapshot {
+        val capturedDataChangeEpochMs = settingsStore.getSettings().lastDataChangeEpochMs
         val records = repository.getAllDayRecords()
         val historyXlsxBytes = sheetsCodec.exportToXlsx(records)
         val profile = repository.getBabyProfile()
@@ -40,7 +50,7 @@ class BackupZipUseCase(
 
         val metadata = BackupMetadataPayload(
             backupSchemaVersion = BACKUP_SCHEMA_VERSION,
-            exportedAtEpochMs = clockEpochMs(),
+            exportedAtEpochMs = snapshotEpochMs,
             profile = profile?.let {
                 BackupProfileSnapshot(
                     name = it.name,
@@ -59,12 +69,32 @@ class BackupZipUseCase(
             ),
         )
 
-        return zipCodec.encode(
+        val metadataBytes = BackupJsonCodec.encode(metadata).toByteArray(StandardCharsets.UTF_8)
+        val zipBytes = zipCodec.encode(
             historyXlsxBytes = historyXlsxBytes,
             metadata = metadata,
             babyPhotoBytes = photoBytes,
         )
+        val uncompressedBytes = historyXlsxBytes.size.toLong() +
+            metadataBytes.size.toLong() +
+            (photoBytes?.size?.toLong() ?: 0L)
+        val effectiveBytes = maxOf(zipBytes.size.toLong(), uncompressedBytes)
+        if (effectiveBytes > maxBackupZipBytes) {
+            throw BackupZipTooLargeException(
+                actualBytes = effectiveBytes,
+                maxBytes = maxBackupZipBytes,
+            )
+        }
+
+        return BackupZipSnapshot(
+            bytes = zipBytes,
+            snapshotEpochMs = snapshotEpochMs,
+            capturedDataChangeEpochMs = capturedDataChangeEpochMs,
+        )
     }
+
+    /** Builds a full backup `.zip` byte array from current database, settings, and photo state. */
+    suspend fun createBackupZip(): ByteArray = createBackupZipSnapshot().bytes
 
     /** Returns `true` when [bytes] is a full backup `.zip` containing `history.xlsx`. */
     fun isBackupZip(bytes: ByteArray): Boolean = zipCodec.isBackupZip(bytes)
@@ -148,19 +178,41 @@ class BackupZipUseCase(
                 profile = targetProfile,
             )
         } catch (err: Throwable) {
-            stagedNewPhotoPath?.let { runCatching { photoStore.deletePhoto(it) } }
+            if (stagedNewPhotoPath != null) {
+                // Only remove the staged photo if we confirm the DB profile does not reference it.
+                val currentProfileResult = runCatching { repository.getBabyProfile() }
+                if (currentProfileResult.isSuccess && currentProfileResult.getOrNull()?.photoPath != stagedNewPhotoPath) {
+                    runCatching { photoStore.deletePhoto(stagedNewPhotoPath) }
+                }
+            }
             throw err
         }
 
-        // 6. Apply restored settings; roll back DB & staged photo if DataStore fails.
+        // 6. Apply restored settings; roll back DB & staged photo only if rollback succeeds.
         if (shouldRestoreMeta) {
             try {
-                settingsStore.applyRestoredSettings(metadata.settings)
+                settingsStore.applyRestoredSettings(
+                    snapshot = metadata.settings,
+                    nowEpochMs = clockEpochMs(),
+                )
             } catch (err: Throwable) {
-                runCatching { repository.restoreExactSnapshot(previousRecords, previousProfile) }
-                stagedNewPhotoPath?.let { runCatching { photoStore.deletePhoto(it) } }
-                throw err
+                val rollbackResult = runCatching {
+                    repository.restoreExactSnapshot(previousRecords, previousProfile)
+                }
+                if (rollbackResult.isSuccess) {
+                    stagedNewPhotoPath?.let { runCatching { photoStore.deletePhoto(it) } }
+                    throw err
+                }
+                // Rollback failed: keep stagedNewPhotoPath because Room may still reference it.
+                val combined = IllegalStateException(
+                    "Αποτυχία επαναφοράς ρυθμίσεων και αποτυχία επαναφοράς της βάσης στην προηγούμενη κατάσταση: ${err.message ?: "άγνωστο σφάλμα"}.",
+                    err,
+                )
+                rollbackResult.exceptionOrNull()?.let { combined.addSuppressed(it) }
+                throw combined
             }
+        } else {
+            runCatching { settingsStore.recordDataChanged(clockEpochMs()) }
         }
 
         // 7. Only after DB + settings succeed, clean up orphaned old photo files if replaced.

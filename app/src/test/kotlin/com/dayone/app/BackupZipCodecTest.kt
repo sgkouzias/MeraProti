@@ -382,13 +382,17 @@ private class InMemoryBackupSettingsStore(
         state.value = state.value.copy(lastAutoBackupError = errorMessage)
     }
 
-    override suspend fun applyRestoredSettings(snapshot: BackupAppSettingsSnapshot) {
+    override suspend fun applyRestoredSettings(
+        snapshot: BackupAppSettingsSnapshot,
+        nowEpochMs: Long,
+    ) {
         val hasLocalTree = !state.value.autoBackupTreeUri.isNullOrBlank()
         state.value = state.value.copy(
             reminderEnabled = snapshot.reminderEnabled,
             reminderIntervalDays = snapshot.reminderIntervalDays,
             autoBackupIntervalDays = snapshot.autoBackupIntervalDays,
             autoBackupEnabled = hasLocalTree && snapshot.autoBackupEnabled,
+            lastDataChangeEpochMs = maxOf(state.value.lastDataChangeEpochMs, nowEpochMs),
         )
     }
 

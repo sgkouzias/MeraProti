@@ -1,8 +1,5 @@
 package com.dayone.app.ui.components
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
@@ -68,6 +65,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dayone.app.ui.share.DaySummaryShareManager
+import com.dayone.app.ui.share.SummaryClipboardHelper
 import com.dayone.app.ui.share.SummarySharePayload
 import com.dayone.app.ui.theme.DayOneMotion
 import com.dayone.app.ui.theme.dayOneAnimateContentSize
@@ -251,12 +249,11 @@ fun SummaryShareDialog(
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
-                            text = "Αντιγράφηκε στο πρόχειρο",
+                            text = "Αντιγράφηκε στο πρόχειρο (εκκαθάριση σε 60″)",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.tertiary,
-                            maxLines = 1,
-                            softWrap = false,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -270,8 +267,7 @@ fun SummaryShareDialog(
             ) {
                 OutlinedButton(
                     onClick = {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        clipboard?.setPrimaryClip(ClipData.newPlainText(shareSubject, summaryText))
+                        SummaryClipboardHelper.copySummary(context, shareSubject, summaryText)
                         haptic.performConfirm()
                         copiedFeedback = true
                     },

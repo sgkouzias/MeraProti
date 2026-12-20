@@ -17,6 +17,8 @@ const val AUTO_BACKUP_FILE_PREFIX = "meraproti_autobackup_"
 const val BACKUP_FILE_SUFFIX = ".zip"
 const val TEMP_BACKUP_FILE_SUFFIX = ".tmp"
 const val MAX_AUTO_BACKUP_FILES = 5
+const val MAX_BACKUP_ZIP_MB = 25
+const val MAX_BACKUP_ZIP_BYTES = MAX_BACKUP_ZIP_MB.toLong() * 1024L * 1024L
 const val MILLIS_PER_DAY = 86_400_000L
 const val DEFAULT_SNOOZE_MILLIS = 24L * 60L * 60L * 1000L
 
@@ -105,9 +107,73 @@ data class BackupRotationEntry(
     val lastModifiedEpochMs: Long,
 )
 
+/** Non-retryable exception raised when a backup `.zip` exceeds the configured max size policy. */
+class BackupZipTooLargeException(
+    val actualBytes: Long,
+    val maxBytes: Long = MAX_BACKUP_ZIP_BYTES,
+    message: String = formatBackupZipTooLargeMessage(actualBytes, maxBytes),
+) : Exception(message)
+
+/** Formats a clear, user-facing Greek message when a backup `.zip` exceeds [maxBytes]. */
+fun formatBackupZipTooLargeMessage(
+    actualBytes: Long,
+    maxBytes: Long = MAX_BACKUP_ZIP_BYTES,
+): String {
+    val bytesPerMb = 1024.0 * 1024.0
+    val actualMb = String.format(Locale.US, "%.1f", actualBytes / bytesPerMb).replace('.', ',')
+    val maxMb = String.format(Locale.US, "%.0f", maxBytes / bytesPerMb)
+    return "Το πλήρες αντίγραφο (.zip) ($actualMb MB) υπερβαίνει το μέγιστο επιτρεπτό όριο των $maxMb MB. Αφαιρέστε ή αντικαταστήστε τη φωτογραφία προφίλ ή εξαγάγετε ξεχωριστά το ιστορικό (.xlsx/.csv)."
+}
+
+/** Snapshot of a generated backup `.zip` bound to the data-change state when reading began. */
+data class BackupZipSnapshot(
+    val bytes: ByteArray,
+    val snapshotEpochMs: Long,
+    val capturedDataChangeEpochMs: Long,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is BackupZipSnapshot) return false
+        return snapshotEpochMs == other.snapshotEpochMs &&
+            capturedDataChangeEpochMs == other.capturedDataChangeEpochMs &&
+            bytes.contentEquals(other.bytes)
+    }
+
+    override fun hashCode(): Int {
+        var result = bytes.contentHashCode()
+        result = 31 * result + snapshotEpochMs.hashCode()
+        result = 31 * result + capturedDataChangeEpochMs.hashCode()
+        return result
+    }
+}
+
+/**
+ * Resolves the `lastBackupEpochMs` to record after a backup write succeeds so that mutations made
+ * during snapshot creation/writing (even within the same millisecond) stay pending for backup.
+ */
+fun resolveRecordedBackupEpochMs(
+    snapshotEpochMs: Long,
+    capturedDataChangeEpochMs: Long,
+    latestDataChangeEpochMs: Long,
+): Long =
+    if (latestDataChangeEpochMs > capturedDataChangeEpochMs && latestDataChangeEpochMs <= snapshotEpochMs) {
+        (latestDataChangeEpochMs - 1L).coerceAtLeast(1L)
+    } else {
+        snapshotEpochMs
+    }
+
+/** Outcome of writing and rotating a SAF auto-backup archive. */
+data class SafBackupWriteResult(
+    val fileName: String,
+    val rotationWarning: String? = null,
+)
+
 /** Outcome of a single scheduled or manual SAF auto-backup execution. */
 sealed interface AutoBackupRunResult {
-    data class Success(val fileName: String) : AutoBackupRunResult
+    data class Success(
+        val fileName: String,
+        val rotationWarning: String? = null,
+    ) : AutoBackupRunResult
     data class Skipped(val reason: String) : AutoBackupRunResult
     data class Error(
         val message: String,

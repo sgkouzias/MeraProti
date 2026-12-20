@@ -26,6 +26,6 @@ interface SafBackupGateway {
         fileName: String,
         zipBytes: ByteArray,
         maxKeep: Int = MAX_AUTO_BACKUP_FILES,
-    ): Result<String>
+    ): Result<SafBackupWriteResult>
     suspend fun deleteAutoBackupFiles(treeUriString: String): Result<Int>
 }

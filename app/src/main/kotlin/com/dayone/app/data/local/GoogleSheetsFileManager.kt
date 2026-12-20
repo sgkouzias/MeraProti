@@ -6,6 +6,8 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
+import com.dayone.app.domain.backup.BackupZipTooLargeException
+import com.dayone.app.domain.backup.MAX_BACKUP_ZIP_BYTES
 import com.dayone.app.domain.backup.SheetsExportGateway
 import com.dayone.app.domain.sheets.SheetsFileFormat
 import com.dayone.app.domain.storage.ExportFileCleaner
@@ -121,6 +123,10 @@ class GoogleSheetsFileManager(
         bytes: ByteArray,
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
+            if (bytes.size.toLong() > MAX_BACKUP_ZIP_BYTES) {
+                throw BackupZipTooLargeException(bytes.size.toLong(), MAX_BACKUP_ZIP_BYTES)
+            }
+
             val outputStream = appContext.contentResolver.openOutputStream(uri, "wt")
                 ?: appContext.contentResolver.openOutputStream(uri)
                 ?: throw IOException("Δεν ήταν δυνατή η εγγραφή στον επιλεγμένο προορισμό.")
@@ -129,24 +135,27 @@ class GoogleSheetsFileManager(
                 out.flush()
             }
 
-            val readBack = appContext.contentResolver.openInputStream(uri)?.use { input ->
-                val out = ByteArrayOutputStream()
+            val inputStream = appContext.contentResolver.openInputStream(uri)
+                ?: throw IOException("Δεν ήταν δυνατή η επαλήθευση του αποθηκευμένου αντιγράφου.")
+            inputStream.use { input ->
                 val buffer = ByteArray(8192)
-                var total = 0L
+                var offset = 0
                 var read = input.read(buffer)
                 while (read > 0) {
-                    total += read
-                    if (total > MAX_IMPORT_BYTES) {
-                        throw IOException("Το αποθηκευμένο αρχείο υπερβαίνει το επιτρεπτό όριο μεγέθους.")
+                    if (offset + read > bytes.size) {
+                        throw IOException("Η επαλήθευση μεγέθους/περιεχομένου του αντιγράφου .zip απέτυχε.")
                     }
-                    out.write(buffer, 0, read)
+                    for (i in 0 until read) {
+                        if (buffer[i] != bytes[offset + i]) {
+                            throw IOException("Η επαλήθευση μεγέθους/περιεχομένου του αντιγράφου .zip απέτυχε.")
+                        }
+                    }
+                    offset += read
                     read = input.read(buffer)
                 }
-                out.toByteArray()
-            } ?: throw IOException("Δεν ήταν δυνατή η επαλήθευση του αποθηκευμένου αντιγράφου.")
-
-            if (readBack.size != bytes.size || !readBack.contentEquals(bytes)) {
-                throw IOException("Η επαλήθευση μεγέθους/περιεχομένου του αντιγράφου .zip απέτυχε.")
+                if (offset != bytes.size) {
+                    throw IOException("Η επαλήθευση μεγέθους/περιεχομένου του αντιγράφου .zip απέτυχε.")
+                }
             }
 
             resolveDisplayName(uri) ?: "meraproti_backup.zip"
@@ -163,7 +172,7 @@ class GoogleSheetsFileManager(
                 var read = input.read(buffer)
                 while (read > 0) {
                     total += read
-                    if (total > MAX_IMPORT_BYTES) {
+                    if (total > MAX_BACKUP_ZIP_BYTES) {
                         error("Το επιλεγμένο αρχείο υπερβαίνει το επιτρεπτό όριο μεγέθους (25 MB).")
                     }
                     out.write(buffer, 0, read)
@@ -219,6 +228,5 @@ class GoogleSheetsFileManager(
         private const val MIME_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         private const val MIME_CSV = "text/csv"
         private const val MIME_ZIP = "application/zip"
-        private const val MAX_IMPORT_BYTES = 25L * 1024L * 1024L
     }
 }

@@ -74,11 +74,58 @@ class BackupRotationTest {
     fun `isAutoBackupZipFileName matches strictly auto-backup archives`() {
         assertTrue(BackupReminderPolicy.isAutoBackupZipFileName("meraproti_autobackup_2026-12-19_180542_123.zip"))
         assertTrue(BackupReminderPolicy.isAutoBackupZipFileName("meraproti_autobackup_2026-12-19_180542_123_2.zip"))
+        assertTrue(BackupReminderPolicy.isAutoBackupZipFileName("meraproti_autobackup_2026-12-19_180542_123 (1).zip"))
+        assertTrue(BackupReminderPolicy.isAutoBackupZipFileName("meraproti_autobackup_2026-12-19_180542_123_2 (12).zip"))
         assertTrue(BackupReminderPolicy.isAutoBackupZipFileName("meraproti_autobackup_2026-12-19_180542.zip"))
         assertFalse(BackupReminderPolicy.isAutoBackupZipFileName("meraproti_backup_2026-12-19_180542.zip"))
+        assertFalse(BackupReminderPolicy.isAutoBackupZipFileName("meraproti_backup_2026-12-19_180542 (1).zip"))
+        assertFalse(BackupReminderPolicy.isAutoBackupZipFileName("meraproti_autobackup_2026-12-19_180542_123 (keep).zip"))
+        assertFalse(BackupReminderPolicy.isAutoBackupZipFileName("meraproti_autobackup_2026-12-19_180542_123 copy.zip"))
         assertFalse(BackupReminderPolicy.isAutoBackupZipFileName("meraproti_backup_2026-12-19_1805.zip"))
         assertFalse(BackupReminderPolicy.isAutoBackupZipFileName("meraproti_autobackup_2026-12-19_180542_123.tmp"))
         assertFalse(BackupReminderPolicy.isAutoBackupZipFileName("custom.zip"))
+
+        assertTrue(BackupReminderPolicy.isAutoBackupTempFileName("meraproti_autobackup_2026-12-19_180542_123.tmp"))
+        assertTrue(BackupReminderPolicy.isAutoBackupTempFileName("meraproti_autobackup_2026-12-19_180542_123 (1).tmp"))
+        assertFalse(BackupReminderPolicy.isAutoBackupTempFileName("meraproti_autobackup_2026-12-19_180542_123.zip"))
+        assertFalse(BackupReminderPolicy.isAutoBackupTempFileName("other.tmp"))
+    }
+
+    @Test
+    fun `rotation orders paren and numeric suffixes properly and handles lastModified 0`() {
+        val filesWithZeroMod = listOf(
+            BackupRotationEntry("base", "meraproti_autobackup_2026-12-10_100000_001.zip", lastModifiedEpochMs = 0L),
+            BackupRotationEntry("paren1", "meraproti_autobackup_2026-12-10_100000_001 (1).zip", lastModifiedEpochMs = 0L),
+            BackupRotationEntry("u2", "meraproti_autobackup_2026-12-10_100000_001_2.zip", lastModifiedEpochMs = 0L),
+            BackupRotationEntry("u10", "meraproti_autobackup_2026-12-10_100000_001_10.zip", lastModifiedEpochMs = 0L),
+            BackupRotationEntry("older", "meraproti_autobackup_2026-12-09_100000_001.zip", lastModifiedEpochMs = 999_999L),
+        )
+        // Newest 2 by structured filename key: u10, u2. Older (despite positive mtime), base, paren1 are deleted.
+        val toDelete = BackupReminderPolicy.selectBackupsToDelete(filesWithZeroMod, maxKeep = 2)
+        assertEquals(
+            listOf("paren1", "base", "older"),
+            toDelete.map { it.id },
+        )
+
+        // When keeping 1 and base is newest-by-collision with (1): (1) must outrank base.
+        val tieFiles = listOf(
+            BackupRotationEntry("base", "meraproti_autobackup_2026-12-10_100000_001.zip", lastModifiedEpochMs = 500L),
+            BackupRotationEntry("paren1", "meraproti_autobackup_2026-12-10_100000_001 (1).zip", lastModifiedEpochMs = 500L),
+        )
+        assertEquals(
+            listOf("base"),
+            BackupReminderPolicy.selectBackupsToDelete(tieFiles, maxKeep = 1).map { it.id },
+        )
+
+        // Protected ID counts toward maxKeep budget so total kept never exceeds maxKeep when possible.
+        val protectedToDelete = BackupReminderPolicy.selectBackupsToDelete(
+            files = filesWithZeroMod,
+            maxKeep = 2,
+            protectedIds = setOf("paren1"),
+        )
+        assertFalse("paren1" in protectedToDelete.map { it.id })
+        assertEquals(3, protectedToDelete.size)
+        assertEquals(listOf("u2", "base", "older"), protectedToDelete.map { it.id })
     }
 
     @Test
