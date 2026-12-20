@@ -10,7 +10,11 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,15 +25,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,8 +52,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -72,6 +84,7 @@ import com.dayone.app.ui.theme.tabularNumbers
  * @param boldLineCount Number of leading lines rendered with [FontWeight.Bold] in the preview.
  * @param singleLineIndices Zero-based line indices constrained to `maxLines = 1` in the preview.
  * @param onDismiss Callback invoked when closing the dialog.
+ * @param onShareClick Optional override for the share button (e.g. opening a format chooser).
  */
 @Composable
 fun SummaryShareDialog(
@@ -81,6 +94,7 @@ fun SummaryShareDialog(
     boldLineCount: Int = 0,
     singleLineIndices: Set<Int> = emptySet(),
     onDismiss: () -> Unit,
+    onShareClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -272,13 +286,17 @@ fun SummaryShareDialog(
                         if (nowMs - lastShareClickMs < 600L) return@Button
                         lastShareClickMs = nowMs
                         haptic.performConfirm()
-                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_SUBJECT, shareSubject)
-                            putExtra(Intent.EXTRA_TEXT, summaryText)
-                        }
-                        runCatching {
-                            context.startActivity(Intent.createChooser(sendIntent, "Κοινοποίηση σύνοψης"))
+                        if (onShareClick != null) {
+                            onShareClick()
+                        } else {
+                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, shareSubject)
+                                putExtra(Intent.EXTRA_TEXT, summaryText)
+                            }
+                            runCatching {
+                                context.startActivity(Intent.createChooser(sendIntent, "Κοινοποίηση σύνοψης"))
+                            }
                         }
                     },
                     shape = RoundedCornerShape(14.dp),
@@ -301,6 +319,177 @@ fun SummaryShareDialog(
             }
         },
     )
+}
+
+/**
+ * Presents a focused two-option dialog letting the user share the daily summary either as
+ * compact chat-friendly text or as an offline-rendered PNG summary card.
+ */
+@Composable
+fun DaySummaryShareFormatDialog(
+    isRenderingImage: Boolean,
+    errorMessage: String?,
+    onShareText: () -> Unit,
+    onShareImage: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val haptic = LocalHapticFeedback.current
+    AlertDialog(
+        onDismissRequest = {
+            if (!isRenderingImage) onDismiss()
+        },
+        shape = RoundedCornerShape(24.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AutoSizeSingleLineText(
+                    text = "Κοινοποίηση σύνοψης",
+                    style = MaterialTheme.typography.titleLarge,
+                    minFontSize = 15.sp,
+                    maxFontSize = 20.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(
+                    onClick = onDismiss,
+                    enabled = !isRenderingImage,
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Κλείσιμο",
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .dayOneAnimateContentSize(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ShareFormatOptionCard(
+                    title = "Κείμενο",
+                    subtitle = "Compact σύνοψη για μηνύματα",
+                    icon = Icons.Rounded.ChatBubbleOutline,
+                    iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    enabled = !isRenderingImage,
+                    isLoading = false,
+                    onClick = {
+                        haptic.performConfirm()
+                        onShareText()
+                    },
+                )
+                ShareFormatOptionCard(
+                    title = "Εικόνα",
+                    subtitle = "Κάρτα σύνοψης PNG",
+                    icon = Icons.Rounded.Image,
+                    iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    enabled = !isRenderingImage,
+                    isLoading = isRenderingImage,
+                    onClick = {
+                        haptic.performConfirm()
+                        onShareImage()
+                    },
+                )
+                if (errorMessage != null) {
+                    Text(
+                        text = errorMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = {},
+    )
+}
+
+@Composable
+private fun ShareFormatOptionCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    iconContainerColor: Color,
+    iconTint: Color,
+    enabled: Boolean,
+    isLoading: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            0.75.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(42.dp)
+                    .background(color = iconContainerColor, shape = CircleShape),
+            ) {
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        strokeWidth = 2.2.dp,
+                        color = iconTint,
+                        modifier = Modifier.size(20.dp),
+                    )
+                } else {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(21.dp),
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
 }
 
 /**

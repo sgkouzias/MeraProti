@@ -89,6 +89,84 @@ object SummaryShareFormatter {
     }
 
     /**
+     * Formats a compact single-day summary tailored for narrow chat bubbles (e.g. Viber/Messenger).
+     *
+     * Omits horizontal dividers and empty/zero fields, separates header and bullets with blank
+     * lines, and keeps lines short and scannable without Markdown markup.
+     */
+    fun formatDaySummaryCompactChat(input: DayShareSummaryInput): String {
+        val lines = mutableListOf<String>()
+
+        val cleanName = normalizeWhitespace(input.babyName)
+        lines += if (cleanName != null) {
+            val genitiveName = BabyTitleFormatter.inflectGreekNameToGenitive(cleanName, input.babyGender)
+            "☀️ Σύνοψη ημέρας $genitiveName"
+        } else {
+            "☀️ Σύνοψη ημέρας"
+        }
+        lines += DATE_NUMERIC_FORMATTER.format(input.date)
+        lines += ""
+
+        val metricLines = mutableListOf<String>()
+        if (input.feedingCount > 0) {
+            val breastMilkSuffix = if (input.hasBreastMilk) " (μητρικό)" else ""
+            metricLines += "• Θηλασμοί: ${input.feedingCount}$breastMilkSuffix"
+        }
+
+        if (input.totalSupplementMl > 0) {
+            val kpi = computeSupplementPerFeedingMl(input.totalSupplementMl, input.feedingCount)
+            metricLines += if (kpi != null) {
+                "• Συμπλήρωμα: ${input.totalSupplementMl} ml (${SupplementKpiFormatter.formatCompact(kpi)})"
+            } else {
+                "• Συμπλήρωμα: ${input.totalSupplementMl} ml"
+            }
+        }
+
+        when {
+            input.urineCount > 0 && input.stoolCount > 0 ->
+                metricLines += "• Πάνες: Ούρηση ${input.urineCount} • Κένωση ${input.stoolCount}"
+            input.urineCount > 0 ->
+                metricLines += "• Πάνες: Ούρηση ${input.urineCount}"
+            input.stoolCount > 0 ->
+                metricLines += "• Πάνες: Κένωση ${input.stoolCount}"
+        }
+
+        input.weightDisplay?.let { weight ->
+            if (weight.isActual) {
+                metricLines += "• Βάρος: ${formatWeightGramsAndKg(weight.grams)}"
+                input.weightDelta?.takeIf { it.hasAnyDelta }?.let { delta ->
+                    metricLines += "  ${WeightDeltaFormatter.formatCompact(delta)}"
+                }
+            } else {
+                val dateRef = if (weight.measuredOnDate.year == input.date.year) {
+                    DAY_MONTH_SHORT_FORMATTER.format(weight.measuredOnDate)
+                } else {
+                    DATE_NUMERIC_FORMATTER.format(weight.measuredOnDate)
+                }
+                metricLines += "• Βάρος: ${formatWeightGramsCompact(weight.grams)} (από $dateRef)"
+            }
+        }
+
+        if (metricLines.isEmpty()) {
+            lines += "• Χωρίς καταγραφές για την ημέρα"
+        } else {
+            lines += metricLines
+        }
+
+        val normalizedNotes = normalizeSortedNotes(input.notes)
+        if (normalizedNotes.isNotEmpty()) {
+            lines += ""
+            lines += "Σημειώσεις:"
+            for (entry in normalizedNotes) {
+                val timeText = formatTimeMinutes(entry.timeMinutesOfDay)
+                lines += "• $timeText — ${entry.note}"
+            }
+        }
+
+        return lines.joinToString("\n")
+    }
+
+    /**
      * Formats a monthly summary using a clean 3-line header (`ΣΥΝΟΨΗ ΜΗΝΑ ...`, `Μήνας: ...`,
      * and optional `(N ημέρα/ημέρες)` on its own line) followed by [SUMMARY_DIVIDER] so the day
      * count never wraps mid-phrase on narrow viewports.
@@ -263,12 +341,9 @@ object SummaryShareFormatter {
         }
     }
 
-    private fun appendNotesSection(
-        lines: MutableList<String>,
-        notes: List<SummaryNoteEntry>,
-        includeDate: Boolean,
-    ) {
-        val normalized = notes
+    /** Normalizes whitespace, drops blank entries, and sorts notes chronologically. */
+    internal fun normalizeSortedNotes(notes: List<SummaryNoteEntry>): List<SummaryNoteEntry> =
+        notes
             .mapIndexedNotNull { originalIndex, entry ->
                 val cleaned = normalizeWhitespace(entry.note) ?: return@mapIndexedNotNull null
                 originalIndex to entry.copy(
@@ -285,6 +360,13 @@ object SummaryShareFormatter {
                 ),
             )
             .map { it.second }
+
+    private fun appendNotesSection(
+        lines: MutableList<String>,
+        notes: List<SummaryNoteEntry>,
+        includeDate: Boolean,
+    ) {
+        val normalized = normalizeSortedNotes(notes)
 
         if (normalized.isEmpty()) return
 

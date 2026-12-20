@@ -44,10 +44,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
@@ -61,8 +63,10 @@ import com.dayone.app.ui.components.AutoSizeSingleLineText
 import com.dayone.app.ui.components.CompactIconButton
 import com.dayone.app.ui.components.DayOneConfirmIconButton
 import com.dayone.app.ui.components.DayOneFeedbackBanner
+import com.dayone.app.ui.components.DaySummaryShareFormatDialog
 import com.dayone.app.ui.components.RetainedAnimatedVisibility
 import com.dayone.app.ui.components.SummaryShareDialog
+import com.dayone.app.ui.share.DaySummaryShareManager
 import com.dayone.app.ui.theme.DayOneMotion
 import com.dayone.app.ui.theme.SunAmber
 import com.dayone.app.ui.theme.SunBright
@@ -70,6 +74,7 @@ import com.dayone.app.ui.theme.performSegmentSwitch
 import com.dayone.app.ui.theme.performSelectionTick
 import com.dayone.app.ui.theme.tabularNumbers
 import com.dayone.app.ui.util.GreekFormatters
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 /**
@@ -97,8 +102,13 @@ fun DayEntryScreen(
     onDismissRecordAlerts: () -> Unit = onDismissFeedback,
 ) {
     var showShareDialog by remember { mutableStateOf(false) }
+    var showShareFormatDialog by remember { mutableStateOf(false) }
+    var isRenderingShareImage by remember { mutableStateOf(false) }
+    var shareImageError by remember { mutableStateOf<String?>(null) }
     var pendingNavigationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val layoutDirection = LocalLayoutDirection.current
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
 
     fun requestNavigation(action: () -> Unit) {
         if (uiState.hasUnsavedChanges) {
@@ -212,6 +222,49 @@ fun DayEntryScreen(
             summaryText = uiState.shareSummaryText,
             boldLineCount = 2,
             onDismiss = { showShareDialog = false },
+            onShareClick = {
+                shareImageError = null
+                showShareFormatDialog = true
+            },
+        )
+    }
+
+    if (showShareFormatDialog) {
+        DaySummaryShareFormatDialog(
+            isRenderingImage = isRenderingShareImage,
+            errorMessage = shareImageError,
+            onShareText = {
+                val intent = DaySummaryShareManager.buildCompactTextShareIntent(
+                    uiState.compactChatShareSummaryText,
+                )
+                runCatching { context.startActivity(intent) }
+                showShareFormatDialog = false
+            },
+            onShareImage = {
+                if (isRenderingShareImage) return@DaySummaryShareFormatDialog
+                isRenderingShareImage = true
+                shareImageError = null
+                val inputSnapshot = uiState.dayShareSummaryInput
+                coroutineScope.launch {
+                    try {
+                        DaySummaryShareManager.renderAndWriteSummaryPng(context, inputSnapshot)
+                            .onSuccess { outFile ->
+                                val intent = DaySummaryShareManager.buildImageShareIntent(context, outFile)
+                                runCatching { context.startActivity(intent) }
+                                showShareFormatDialog = false
+                            }
+                            .onFailure {
+                                shareImageError = "Δεν ήταν δυνατή η δημιουργία της εικόνας σύνοψης."
+                            }
+                    } finally {
+                        isRenderingShareImage = false
+                    }
+                }
+            },
+            onDismiss = {
+                shareImageError = null
+                showShareFormatDialog = false
+            },
         )
     }
 

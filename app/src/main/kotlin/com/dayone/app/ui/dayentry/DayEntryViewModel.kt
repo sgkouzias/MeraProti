@@ -95,22 +95,26 @@ data class DayEntryUiState(
     val weightDeltaLabel: String?
         get() = weightDelta?.let(WeightDeltaFormatter::formatCompact)
 
-    val shareSummaryText: String
-        get() = SummaryShareFormatter.formatDaySummary(
-            DayShareSummaryInput(
-                babyName = babyName,
-                babyGender = babyGender,
-                date = date,
-                feedingCount = feedingCount,
-                hasBreastMilk = hasBreastMilk,
-                totalSupplementMl = totalSupplementMl,
-                urineCount = urineCount,
-                stoolCount = stoolCount,
-                weightDisplay = effectiveWeight,
-                weightDelta = weightDelta,
-                notes = collectSummaryNotesFromSlots(feedingSlots),
-            ),
+    val dayShareSummaryInput: DayShareSummaryInput
+        get() = DayShareSummaryInput(
+            babyName = babyName,
+            babyGender = babyGender,
+            date = date,
+            feedingCount = feedingCount,
+            hasBreastMilk = hasBreastMilk,
+            totalSupplementMl = totalSupplementMl,
+            urineCount = urineCount,
+            stoolCount = stoolCount,
+            weightDisplay = effectiveWeight,
+            weightDelta = weightDelta,
+            notes = collectSummaryNotesFromSlots(feedingSlots),
         )
+
+    val shareSummaryText: String
+        get() = SummaryShareFormatter.formatDaySummary(dayShareSummaryInput)
+
+    val compactChatShareSummaryText: String
+        get() = SummaryShareFormatter.formatDaySummaryCompactChat(dayShareSummaryInput)
 
     val previewWeightKg: Float?
         get() = weightGramsText.trim().replace(',', '.').toFloatOrNull()

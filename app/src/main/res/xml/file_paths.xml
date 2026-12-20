@@ -3,4 +3,7 @@
     <files-path
         name="exports"
         path="exports/" />
+    <cache-path
+        name="share_images"
+        path="share/" />
 </paths>
