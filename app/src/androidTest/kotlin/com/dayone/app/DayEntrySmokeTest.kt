@@ -1,22 +1,40 @@
 package com.dayone.app
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.dayone.app.data.local.DayOneDatabase
 import com.dayone.app.data.repository.DayOneRepositoryImpl
+import com.dayone.app.domain.model.WeightDisplay
 import com.dayone.app.domain.usecase.ManageFeedingSlotUseCase
 import com.dayone.app.domain.usecase.ResolveWeightCarryForwardUseCase
 import com.dayone.app.domain.usecase.SaveDayRecordUseCase
 import com.dayone.app.ui.dayentry.DayEntryScreen
+import com.dayone.app.ui.dayentry.DayEntryUiState
 import com.dayone.app.ui.dayentry.DayEntryViewModel
 import com.dayone.app.ui.theme.DayOneTheme
 import kotlinx.coroutines.flow.first
@@ -30,6 +48,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Compose UI smoke test exercising logging diaper counts and weight on [DayEntryScreen] and
@@ -112,5 +131,157 @@ class DayEntrySmokeTest {
         assertEquals(1, persisted!!.urineCount)
         assertEquals(3450f, persisted.weightGrams!!, 0.01f)
         assertTrue(persisted.isActualWeightMeasurement)
+    }
+
+    @Test
+    fun diapersSection_hidesVerboseSubtitles_andPreservesSemanticsAndInteractions() {
+        val testDate = LocalDate.of(2026, 12, 20)
+
+        composeRule.setContent {
+            var uiState by mutableStateOf(
+                DayEntryUiState(
+                    date = testDate,
+                    urineCount = 10,
+                    stoolCount = 0,
+                ),
+            )
+            DayOneTheme {
+                DayEntryScreen(
+                    uiState = uiState,
+                    onBack = {},
+                    onSelectDate = {},
+                    onOpenAddSlot = {},
+                    onOpenEditSlot = {},
+                    onDismissSlotDialog = {},
+                    onSaveSlot = { _, _, _, _ -> },
+                    onDeleteSlot = {},
+                    onToggleUrineChecked = { checked ->
+                        uiState = uiState.copy(
+                            urineCount = if (checked) uiState.urineCount.coerceAtLeast(1) else 0,
+                        )
+                    },
+                    onUrineCountChange = { uiState = uiState.copy(urineCount = it) },
+                    onToggleStoolChecked = { checked ->
+                        uiState = uiState.copy(
+                            stoolCount = if (checked) uiState.stoolCount.coerceAtLeast(1) else 0,
+                        )
+                    },
+                    onStoolCountChange = { uiState = uiState.copy(stoolCount = it) },
+                    onWeightGramsChange = {},
+                    onClearTodayWeight = {},
+                    onSaveRecord = {},
+                    onDismissFeedback = {},
+                    onDismissRecordAlerts = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Ούρηση")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsOn()
+            .assert(hasStateDescription("Έγινε αλλαγή (10)"))
+
+        composeRule.onNodeWithText("Κένωση")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsOff()
+            .assert(hasStateDescription("Καμία καταχώρηση"))
+
+        composeRule.onNodeWithText("Έγινε αλλαγή", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Καμία καταχώρηση").assertDoesNotExist()
+
+        composeRule.onNodeWithContentDescription("Πλήθος Ούρηση: 10").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Πλήθος Κένωση: 0").assertIsDisplayed()
+
+        composeRule.onNodeWithContentDescription("Αύξηση Κένωση")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Κένωση")
+            .assertIsOn()
+            .assert(hasStateDescription("Έγινε αλλαγή (1)"))
+        composeRule.onNodeWithContentDescription("Πλήθος Κένωση: 1").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Ούρηση")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Ούρηση")
+            .assertIsOff()
+            .assert(hasStateDescription("Καμία καταχώρηση"))
+    }
+
+    @Test
+    fun weightSection_formats3675GramsAs368Kg_andClearButtonHasNoVisualOverflowOnNarrowLargeFont() {
+        val testDate = LocalDate.of(2026, 12, 20)
+        val clearClicks = AtomicInteger(0)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(
+                    density = baseDensity.density,
+                    fontScale = 1.35f,
+                ),
+            ) {
+                DayOneTheme {
+                    Box(modifier = Modifier.width(320.dp)) {
+                        DayEntryScreen(
+                            uiState = DayEntryUiState(
+                                date = testDate,
+                                weightGramsText = "3675",
+                                isActualWeightSavedToday = true,
+                                effectiveWeight = WeightDisplay(3675f, isActual = true, measuredOnDate = testDate),
+                            ),
+                            onBack = {},
+                            onSelectDate = {},
+                            onOpenAddSlot = {},
+                            onOpenEditSlot = {},
+                            onDismissSlotDialog = {},
+                            onSaveSlot = { _, _, _, _ -> },
+                            onDeleteSlot = {},
+                            onToggleUrineChecked = {},
+                            onUrineCountChange = {},
+                            onToggleStoolChecked = {},
+                            onStoolCountChange = {},
+                            onWeightGramsChange = {},
+                            onClearTodayWeight = { clearClicks.incrementAndGet() },
+                            onSaveRecord = {},
+                            onDismissFeedback = {},
+                            onDismissRecordAlerts = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Αντιστοιχεί σε 3,68 kg (Πραγματική ζύγιση)")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("3,67 kg", substring = true).assertDoesNotExist()
+
+        val clearButtonNode = composeRule.onNodeWithText("Καθαρισμός ζύγισης")
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        val textNode = composeRule.onNodeWithText("Καθαρισμός ζύγισης", useUnmergedTree = true)
+            .assertIsDisplayed()
+        val layouts = mutableListOf<TextLayoutResult>()
+        textNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+            .action?.invoke(layouts)
+        assertTrue("Expected clear button TextLayoutResult", layouts.isNotEmpty())
+        val layout = layouts.first()
+        assertEquals("Καθαρισμός ζύγισης", layout.layoutInput.text.text)
+        assertTrue("Expected clear button <= 2 lines, got ${layout.lineCount}", layout.lineCount in 1..2)
+        assertTrue(
+            "Expected clear button without visual overflow (didOverflowWidth=${layout.didOverflowWidth}, didOverflowHeight=${layout.didOverflowHeight})",
+            !layout.hasVisualOverflow,
+        )
+
+        clearButtonNode.performClick()
+        assertEquals(1, clearClicks.get())
     }
 }

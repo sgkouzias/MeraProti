@@ -55,8 +55,8 @@ sha256sum -c SHA256SUMS.txt
 5. Κάντε commit στον κλάδο `main`, περιμένετε πράσινο CI ([`build-apk.yml`](../.github/workflows/build-apk.yml), συμπεριλαμβανομένου του `connected-tests` job).
 6. Δημιουργήστε και στείλτε annotated tag:
    ```bash
-   git tag -a v1.0.5 -m "Μέρα Πρώτη v1.0.5"
-   git push origin v1.0.5
+   git tag -a v1.0.6 -m "Μέρα Πρώτη v1.0.6"
+   git push origin v1.0.6
    ```
 7. Επιβεβαιώστε ότι το workflow [`release.yml`](../.github/workflows/release.yml) ολοκληρώθηκε πράσινο (έλεγχος tag–`versionName`, `testDebugUnitTest`, `lintDebug`/`lintRelease`, `assembleRelease`, `apksigner verify`, αυτόματη δημιουργία/έλεγχος/upload του `SHA256SUMS.txt` χωρίς `--clobber`· τα `connectedDebugAndroidTest` καλύπτονται από το `build-apk.yml`). Κατεβάστε τα `app-release.apk` και `SHA256SUMS.txt` από το GitHub Release, τρέξτε `sha256sum -c SHA256SUMS.txt` (`OK`), συγκρίνετε το SHA-256 fingerprint με το keystore σας και δοκιμάστε εγκατάσταση σε συσκευή.
 

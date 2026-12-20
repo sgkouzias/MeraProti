@@ -2,11 +2,12 @@ package com.dayone.app.ui.util
 
 import com.dayone.app.domain.formatter.DATE_NUMERIC_FORMATTER
 import com.dayone.app.domain.formatter.DAY_MONTH_SHORT_FORMATTER
-import com.dayone.app.domain.formatter.GREEK_LOCALE
 import com.dayone.app.domain.formatter.SupplementKpiFormatter
 import com.dayone.app.domain.formatter.formatTimeMinutes as formatDomainTimeMinutes
 import com.dayone.app.domain.formatter.formatWeightGramsAndKg as formatDomainWeightGramsAndKg
 import com.dayone.app.domain.formatter.formatWeightGramsCompact as formatDomainWeightGramsCompact
+import com.dayone.app.domain.formatter.formatWeightKg as formatDomainWeightKg
+import com.dayone.app.domain.formatter.formatWeightKgCompact as formatDomainWeightKgCompact
 import com.dayone.app.domain.model.FeedingType
 import com.dayone.app.domain.model.TimeSeriesMetric
 import com.dayone.app.domain.model.TimeSeriesRange
@@ -71,8 +72,9 @@ object GreekFormatters {
 
     fun formatWeightGramsAndKg(grams: Float): String = formatDomainWeightGramsAndKg(grams)
 
-    fun formatWeightKgCompact(grams: Float): String =
-        String.format(GREEK_LOCALE, "%.2fkg", grams / 1000f)
+    fun formatWeightKg(grams: Float): String = formatDomainWeightKg(grams)
+
+    fun formatWeightKgCompact(grams: Float): String = formatDomainWeightKgCompact(grams)
 
     fun formatWeightGramsCompact(grams: Float): String = formatDomainWeightGramsCompact(grams)
 

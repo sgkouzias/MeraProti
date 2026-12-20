@@ -1,5 +1,7 @@
 package com.dayone.app.domain.formatter
 
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.text.Normalizer
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -23,11 +25,23 @@ fun formatTimeMinutes(minutesOfDay: Int): String {
     return String.format(Locale.US, "%02d:%02d", clamped / 60, clamped % 60)
 }
 
+private fun formatWeightKgNumber(grams: Float): String {
+    val roundedGrams = if (grams.isFinite()) grams.roundToInt() else 0
+    val kgDecimal = BigDecimal.valueOf(roundedGrams.toLong(), 3)
+        .setScale(2, RoundingMode.HALF_UP)
+    return String.format(GREEK_LOCALE, "%.2f", kgDecimal)
+}
+
+/** Formats [grams] as rounded Greek-localized kilograms (e.g. `3,68 kg`). */
+fun formatWeightKg(grams: Float): String = "${formatWeightKgNumber(grams)} kg"
+
+/** Formats [grams] as compact rounded Greek-localized kilograms (e.g. `3,68kg`). */
+fun formatWeightKgCompact(grams: Float): String = "${formatWeightKgNumber(grams)}kg"
+
 /** Formats [grams] as Greek-localized grams and kilograms (e.g. `3.450 g (3,45 kg)`). */
 fun formatWeightGramsAndKg(grams: Float): String {
-    val roundedGrams = grams.roundToInt()
-    val kg = grams / 1000f
-    return String.format(GREEK_LOCALE, "%,d g (%.2f kg)", roundedGrams, kg)
+    val roundedGrams = if (grams.isFinite()) grams.roundToInt() else 0
+    return String.format(GREEK_LOCALE, "%,d g (%s)", roundedGrams, formatWeightKg(grams))
 }
 
 /** Formats [grams] as rounded Greek-localized grams (e.g. `3.450 g`). */

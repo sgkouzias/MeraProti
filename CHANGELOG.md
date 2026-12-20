@@ -4,6 +4,21 @@
 
 ## [Unreleased]
 
+## [1.0.6] - 2026-12-20
+
+### Απλοποίηση «Πάνες» & διόρθωση «Καθαρισμός ζύγισης» στη Σημερινή καταγραφή
+- Αφαιρέθηκαν τα ολογράφως δευτερεύοντα σχόλια κάτω από την **Ούρηση** και την **Κένωση** στο `DiapersSection` ([`DayEntryCareSections.kt`](app/src/main/kotlin/com/dayone/app/ui/dayentry/DayEntryCareSections.kt)), ώστε να εμφανίζονται καθαρά μόνο οι τίτλοι **Ούρηση** / **Κένωση**, το checkbox και το stepper (`−` / αριθμός / `+`).
+- Διατηρήθηκε πλήρης προσβασιμότητα και testability μέσω `stateDescription` (`diaperCountStateDescription`: *«Έγινε αλλαγή (N)»* / *«Καμία καταχώρηση»*) και `contentDescription` (*«Πλήθος Ούρηση: N»* / *«Πλήθος Κένωση: N»*) στο merged toggleable row και στο counter, με διατήρηση του ελάχιστου ύψους touch target `48.dp`.
+- Διορθώθηκε το clipping/truncation του κουμπιού **«Καθαρισμός ζύγισης»** στην κάρτα **«Βάρος νεογνού»** ([`WeightSection.kt`](app/src/main/kotlin/com/dayone/app/ui/dayentry/WeightSection.kt)) με καθαρό κείμενο, `maxLines = 2`, `softWrap = true`, `TextOverflow.Ellipsis` και `PaddingValues(horizontal = 12.dp, vertical = 8.dp)` χωρίς visual overflow σε στενές οθόνες και αυξημένο `fontScale`.
+
+### Ακριβής στρογγυλοποίηση `g` → `kg`
+- Αντικαταστάθηκε η διαίρεση κινητής υποδιαστολής (`grams / 1000f`) με ακριβή δεκαδική στρογγυλοποίηση `BigDecimal` (`RoundingMode.HALF_UP`, 2 δεκαδικά) στα `formatWeightKg`, `formatWeightKgCompact` και `formatWeightGramsAndKg` ([`GreekFormattingCore.kt`](app/src/main/kotlin/com/dayone/app/domain/formatter/GreekFormattingCore.kt), [`GreekFormatters.kt`](app/src/main/kotlin/com/dayone/app/ui/util/GreekFormatters.kt)) και στο live preview της `DayEntryUiState` (`previewWeightKgLabel`, [`DayEntryViewModel.kt`](app/src/main/kotlin/com/dayone/app/ui/dayentry/DayEntryViewModel.kt)), ώστε το `3675 g` να αποδίδεται σωστά ως `3,68 kg` (όχι `3,67 kg`).
+
+### Tests, Τεκμηρίωση & Έκδοση
+- Προστέθηκαν unit tests ([`WeightKgFormattingAndDiaperSemanticsTest.kt`](app/src/test/kotlin/com/dayone/app/WeightKgFormattingAndDiaperSemanticsTest.kt)) για τη στρογγυλοποίηση `g` → `kg`, τα non-finite όρια, το `previewWeightKgLabel` και το `diaperCountStateDescription`.
+- Προστέθηκαν Compose/instrumented tests στο [`DayEntrySmokeTest.kt`](app/src/androidTest/kotlin/com/dayone/app/DayEntrySmokeTest.kt) για τις απλοποιημένες γραμμές Πάνες με semantics, την απόδοση `3675 g` → `3,68 kg` και την απουσία visual overflow στο κουμπί **«Καθαρισμός ζύγισης»** (`320.dp`, `fontScale = 1.35f`).
+- Ορισμός έκδοσης **`1.0.6`** (`versionCode = 7`) στο [`app/build.gradle.kts`](app/build.gradle.kts) και ενημέρωση των [`SECURITY.md`](SECURITY.md) και `docs/` (`qa-checklist.md`, `release.md`), με διατήρηση της offline-first και plaintext-first (χωρίς κρυπτογράφηση) φύσης.
+
 ## [1.0.5] - 2026-12-20
 
 ### Διόρθωση layout & truncation κάρτας «Διαχείριση δεδομένων & ιστορικού» στο Προφίλ

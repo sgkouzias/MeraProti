@@ -46,3 +46,4 @@
 - [ ] **Μεγάλο font scale (1.3x–2.0x)**: καμία κοπή κειμένου ή overlap σε top bars, chips, legends γραφήματος, κάρτες σύνοψης και dialogs.
 - [ ] **TalkBack**: λογική σειρά εστίασης και σαφείς περιγραφές (`contentDescription`) στα εικονίδια, κουμπιά αποθήκευσης/κοινοποίησης και dialog επιλογών.
 - [ ] **Rotation & Process Death**: εναλλαγή portrait/landscape και επιστροφή μετά από background kill («Don't keep activities» / `adb shell am kill gr.meraproti.app`) διατηρούν αποθηκευμένα δεδομένα και δεν προκαλούν crash.
+- [ ] **Σημερινή καταγραφή (1.0.6)**: οι γραμμές **Ούρηση** και **Κένωση** στην ενότητα **Πάνες** εμφανίζουν καθαρά μόνο τίτλο, checkbox και stepper (χωρίς ολογράφως υπότιτλο, με πλήρη `stateDescription` / `contentDescription` στο TalkBack), το κουμπί **«Καθαρισμός ζύγισης»** δεν κόβεται ούτε προκαλεί visual overflow σε στενή οθόνη/μεγάλο `fontScale`, και το `3675 g` στρογγυλοποιείται σωστά σε **`3,68 kg`** (preview, κάρτες, σύνοψη και ημερολόγιο).

@@ -2,6 +2,7 @@ package com.dayone.app.ui.dayentry
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,10 +27,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import com.dayone.app.domain.formatter.GREEK_LOCALE
 import com.dayone.app.ui.components.AutoSizeSingleLineText
 import com.dayone.app.ui.components.DayOneSectionCard
 import com.dayone.app.ui.components.trendIcon
@@ -117,10 +118,10 @@ internal fun WeightSection(
                     )
                 },
                 supportingText = {
-                    val kg = uiState.previewWeightKg
+                    val kgLabel = uiState.previewWeightKgLabel
                     Text(
-                        text = if (kg != null) {
-                            String.format(GREEK_LOCALE, "Αντιστοιχεί σε %.2f kg (Πραγματική ζύγιση)", kg)
+                        text = if (kgLabel != null) {
+                            "Αντιστοιχεί σε $kgLabel (Πραγματική ζύγιση)"
                         } else {
                             "Αφήστε κενό αν δεν έγινε ζύγιση σήμερα"
                         },
@@ -185,17 +186,21 @@ internal fun WeightSection(
                 TextButton(
                     onClick = onClearTodayWeight,
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.DeleteOutline,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Καθαρισμός σημερινής ζύγισης",
-                        maxLines = 1,
-                        softWrap = false,
+                        text = "Καθαρισμός ζύγισης",
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 2,
+                        softWrap = true,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                 }
             }

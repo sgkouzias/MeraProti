@@ -116,10 +116,15 @@ data class DayEntryUiState(
     val compactChatShareSummaryText: String
         get() = SummaryShareFormatter.formatDaySummaryCompactChat(dayShareSummaryInput)
 
-    val previewWeightKg: Float?
+    val previewWeightGrams: Float?
         get() = weightGramsText.trim().replace(',', '.').toFloatOrNull()
-            ?.takeIf { it > 0f }
-            ?.let { it / 1000f }
+            ?.takeIf { it.isFinite() && it > 0f }
+
+    val previewWeightKgLabel: String?
+        get() = previewWeightGrams?.let(GreekFormatters::formatWeightKg)
+
+    val previewWeightKg: Float?
+        get() = previewWeightGrams?.let { it / 1000f }
 }
 
 /**

@@ -15,10 +15,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -36,10 +38,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -225,6 +231,9 @@ internal fun MilkAndSupplementSection(
     }
 }
 
+internal fun diaperCountStateDescription(count: Int): String =
+    if (count > 0) "Έγινε αλλαγή ($count)" else "Καμία καταχώρηση"
+
 @Composable
 internal fun DiapersSection(
     urineCount: Int,
@@ -248,7 +257,6 @@ internal fun DiapersSection(
 
             DiaperCounterRow(
                 label = "Ούρηση",
-                subtitle = if (urineCount > 0) "Έγινε αλλαγή ($urineCount)" else "Καμία καταχώρηση",
                 count = urineCount,
                 accentContainer = MaterialTheme.dayOneColors.urineContainer,
                 onAccentContainer = MaterialTheme.dayOneColors.onUrineContainer,
@@ -263,7 +271,6 @@ internal fun DiapersSection(
 
             DiaperCounterRow(
                 label = "Κένωση",
-                subtitle = if (stoolCount > 0) "Έγινε αλλαγή ($stoolCount)" else "Καμία καταχώρηση",
                 count = stoolCount,
                 accentContainer = MaterialTheme.dayOneColors.stoolContainer,
                 onAccentContainer = MaterialTheme.dayOneColors.onStoolContainer,
@@ -278,7 +285,6 @@ internal fun DiapersSection(
 @Composable
 private fun DiaperCounterRow(
     label: String,
-    subtitle: String,
     count: Int,
     accentContainer: Color,
     onAccentContainer: Color,
@@ -286,6 +292,7 @@ private fun DiaperCounterRow(
     onDecrement: () -> Unit,
     onIncrement: () -> Unit,
 ) {
+    val statusDescription = diaperCountStateDescription(count)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -296,29 +303,36 @@ private fun DiaperCounterRow(
         val haptic = LocalHapticFeedback.current
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .toggleable(
+                    value = count > 0,
+                    role = Role.Checkbox,
+                    onValueChange = { checked ->
+                        haptic.performToggle(checked)
+                        onToggleChecked(checked)
+                    },
+                )
+                .semantics(mergeDescendants = true) {
+                    stateDescription = statusDescription
+                }
+                .padding(end = 8.dp),
         ) {
             Checkbox(
                 checked = count > 0,
-                onCheckedChange = { checked ->
-                    haptic.performToggle(checked)
-                    onToggleChecked(checked)
-                },
+                onCheckedChange = null,
+                modifier = Modifier.padding(start = 4.dp, end = 12.dp),
             )
-            Column {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall.tabularNumbers().copy(
-                        fontWeight = FontWeight.Normal,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                softWrap = true,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
 
         val decInteraction = remember { MutableInteractionSource() }
@@ -370,6 +384,7 @@ private fun DiaperCounterRow(
                 label = "diaper_count",
                 modifier = Modifier.widthIn(min = 32.dp),
             ) { animatedCount ->
+                val animatedStatusDescription = diaperCountStateDescription(animatedCount)
                 Text(
                     text = animatedCount.toString(),
                     style = MaterialTheme.typography.titleMedium.tabularNumbers().copy(
@@ -378,7 +393,12 @@ private fun DiaperCounterRow(
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                     softWrap = false,
-                    modifier = Modifier.widthIn(min = 32.dp),
+                    modifier = Modifier
+                        .widthIn(min = 32.dp)
+                        .semantics {
+                            contentDescription = "Πλήθος $label: $animatedCount"
+                            stateDescription = animatedStatusDescription
+                        },
                 )
             }
             Surface(
