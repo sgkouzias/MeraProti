@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+## [1.0.5] - 2026-12-20
+
+### Διόρθωση layout & truncation κάρτας «Διαχείριση δεδομένων & ιστορικού» στο Προφίλ
+- Περιορίστηκε ο τίτλος **«Εξαγωγή & Ενημέρωση ιστορικού»** στο `HistoryDataManagementSection` ([`BabyProfileSections.kt`](app/src/main/kotlin/com/dayone/app/ui/profile/BabyProfileSections.kt)) σε έως **2 συμπαγείς γραμμές** (`titleMedium` στα `15.sp` / `lineHeight = 20.sp`, `maxLines = 2`, `TextOverflow.Ellipsis`), ώστε να μη σπάει σε 3 ψηλές γραμμές.
+- Συμπτύχθηκε το subtitle σε **1 καθαρή γραμμή χωρίς αποσιωπητικά** (*«Αντίγραφα, επαναφορά & διαγραφή»*, `bodySmall` με `lineHeight = 18.sp`, `maxLines = 1`, `TextOverflow.Ellipsis` ως δίχτυ ασφαλείας), διατηρώντας πλήρως την offline-first και plaintext-first (χωρίς κρυπτογράφηση) συμπεριφορά.
+- Βελτιστοποιήθηκαν τα εσωτερικά paddings (`14.dp`) και spacing (`12.dp`) του `Row(Alignment.CenterVertically)` με σταθερό κυκλικό icon container `40.dp`, `Column(Modifier.weight(1f))` και trailing chevron `20.dp`, με επιβεβαίωση `lineCount` / `!hasVisualOverflow` στο [`ProfileHistoryAndSummaryPreviewUiTest.kt`](app/src/androidTest/kotlin/com/dayone/app/ProfileHistoryAndSummaryPreviewUiTest.kt).
+
+### Τεκμηρίωση & Έκδοση
+- Ορισμός έκδοσης **`1.0.5`** (`versionCode = 6`) στο [`app/build.gradle.kts`](app/build.gradle.kts) και ενημέρωση των [`SECURITY.md`](SECURITY.md) και `docs/` (`qa-checklist.md`, `release.md`).
+
 ## [1.0.4] - 2026-12-20
 
 ### Βελτίωση ενότητας «Διαχείριση δεδομένων & ιστορικού» στο Προφίλ

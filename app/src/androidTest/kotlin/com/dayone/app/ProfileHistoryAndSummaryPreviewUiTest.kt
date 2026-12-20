@@ -3,6 +3,7 @@ package com.dayone.app
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.dayone.app.domain.formatter.DayShareSummaryInput
@@ -148,14 +150,29 @@ class ProfileHistoryAndSummaryPreviewUiTest {
             .performScrollTo()
             .assertIsDisplayed()
 
-        composeRule.onNodeWithText("Αντίγραφα .zip/.xlsx/.csv, επαναφορά & διαγραφή")
+        val subtitleNode = composeRule.onNodeWithText("Αντίγραφα, επαναφορά & διαγραφή")
             .performScrollTo()
             .assertIsDisplayed()
+        val subtitleLayouts = mutableListOf<TextLayoutResult>()
+        subtitleNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+            .action?.invoke(subtitleLayouts)
+        assertTrue("Expected subtitle TextLayoutResult", subtitleLayouts.isNotEmpty())
+        val subtitleLayout = subtitleLayouts.first()
+        assertEquals("Expected single-line subtitle", 1, subtitleLayout.lineCount)
+        assertTrue("Expected subtitle without visual overflow", !subtitleLayout.hasVisualOverflow)
 
-        composeRule.onNodeWithText("Εξαγωγή & Ενημέρωση ιστορικού")
+        val titleNode = composeRule.onNodeWithText("Εξαγωγή & Ενημέρωση ιστορικού")
             .performScrollTo()
             .assertIsDisplayed()
-            .performClick()
+        val titleLayouts = mutableListOf<TextLayoutResult>()
+        titleNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+            .action?.invoke(titleLayouts)
+        assertTrue("Expected title TextLayoutResult", titleLayouts.isNotEmpty())
+        val titleLayout = titleLayouts.first()
+        assertTrue("Expected title <= 2 lines, got ${titleLayout.lineCount}", titleLayout.lineCount in 1..2)
+        assertTrue("Expected title without visual overflow", !titleLayout.hasVisualOverflow)
+
+        titleNode.performClick()
 
         assertEquals(1, clicks.get())
     }
