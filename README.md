@@ -46,7 +46,9 @@ Offline-first εφαρμογή Android στα Ελληνικά για την κ�
 
 ## Για Developers
 
-**Stack:** Kotlin `2.3.20` (JDK 17) • AGP `9.0.1` • Gradle `9.1.0` • Jetpack Compose (BOM `2026.03.01`, Material 3) • Room `2.8.4` (`v1→v5`) • DataStore `1.1.4` • WorkManager `2.10.0`.
+**Stack:** Kotlin `2.5.0` (JDK 17) • AGP `9.5.3` • Gradle `9.9.4` • `compileSdk 37.1` (`targetSdk 36`) • Jetpack Compose (BOM `2026.12.00`, Material 3) • Room `2.8.5` (`v1→v5`) • DataStore `1.1.4` • WorkManager `2.12.0`.
+
+> **Τοπικό Android SDK:** για το `compileSdk 37.1` (απαιτείται από `compose-bom:2026.12.00` / `androidx.core:1.19.0`) βεβαιωθείτε ότι είναι εγκατεστημένη η πλατφόρμα `platforms;android-37.1` (π.χ. `sdkmanager --install "platforms;android-37.1"`).
 
 ```bash
 ./gradlew testDebugUnitTest   # Unit tests

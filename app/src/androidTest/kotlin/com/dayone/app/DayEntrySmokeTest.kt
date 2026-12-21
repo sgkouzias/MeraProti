@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -138,13 +139,15 @@ class DayEntrySmokeTest {
         val testDate = LocalDate.of(2026, 12, 20)
 
         composeRule.setContent {
-            var uiState by mutableStateOf(
-                DayEntryUiState(
-                    date = testDate,
-                    urineCount = 10,
-                    stoolCount = 0,
-                ),
-            )
+            var uiState by remember {
+                mutableStateOf(
+                    DayEntryUiState(
+                        date = testDate,
+                        urineCount = 10,
+                        stoolCount = 0,
+                    ),
+                )
+            }
             DayOneTheme {
                 DayEntryScreen(
                     uiState = uiState,
