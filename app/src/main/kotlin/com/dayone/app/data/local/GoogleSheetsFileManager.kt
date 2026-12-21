@@ -89,7 +89,11 @@ internal object NonDestructiveFileWriter {
             }
             return finalTarget
         } catch (err: Throwable) {
-            runCatching { if (tempFile.exists()) tempFile.delete() }
+            runCatching {
+                if (tempFile.exists()) tempFile.delete()
+            }.onFailure { cleanupError ->
+                err.addSuppressed(cleanupError)
+            }
             throw err
         }
     }

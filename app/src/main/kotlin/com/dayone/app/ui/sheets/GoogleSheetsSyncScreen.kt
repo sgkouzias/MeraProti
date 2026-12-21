@@ -1,6 +1,7 @@
 package com.dayone.app.ui.sheets
 
 import android.net.Uri
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.expandVertically
@@ -80,6 +81,8 @@ import com.dayone.app.ui.theme.TABULAR_NUMBERS_FEATURE
 import com.dayone.app.ui.theme.performConfirm
 import com.dayone.app.ui.theme.tabularNumbers
 
+private const val SYNC_LOG_TAG = "GoogleSheetsSyncScreen"
+
 /**
  * Screen for local offline `.xlsx`/`.csv` export, import preview/confirmation, and double-confirmed
  * full data reset.
@@ -152,11 +155,15 @@ fun GoogleSheetsSyncScreen(
         }
     }
 
-    val launchShare = { exported: ExportedSheetsFile ->
+    val launchShare: (ExportedSheetsFile) -> Unit = { exported ->
         runCatching {
             context.startActivity(buildShareIntent(exported))
-        }
-        Unit
+        }.fold(
+            onSuccess = {},
+            onFailure = { error ->
+                Log.w(SYNC_LOG_TAG, "Failed to launch export share intent", error)
+            },
+        )
     }
 
     Scaffold(

@@ -9,6 +9,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import javax.xml.parsers.DocumentBuilderFactory
+import javax.xml.parsers.ParserConfigurationException
 
 /**
  * Result of extracting raw daily-summary and feeding-slot tables from an OOXML `.xlsx` archive.
@@ -182,11 +183,19 @@ internal object GoogleSheetsXlsxCodec {
         return name.split('/').none { it == ".." }
     }
 
+    private fun DocumentBuilderFactory.setFeatureIfSupported(name: String, value: Boolean) {
+        try {
+            setFeature(name, value)
+        } catch (_: ParserConfigurationException) {
+            // Feature not supported by the platform XML parser implementation.
+        }
+    }
+
     private fun newXmlDocument(bytes: ByteArray) = DocumentBuilderFactory.newInstance().apply {
         isNamespaceAware = true
-        runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
-        runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
-        runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+        setFeatureIfSupported("http://apache.org/xml/features/disallow-doctype-decl", true)
+        setFeatureIfSupported("http://xml.org/sax/features/external-general-entities", false)
+        setFeatureIfSupported("http://xml.org/sax/features/external-parameter-entities", false)
     }.newDocumentBuilder().parse(ByteArrayInputStream(bytes))
 
     private fun parseSharedStrings(bytes: ByteArray): List<String> {

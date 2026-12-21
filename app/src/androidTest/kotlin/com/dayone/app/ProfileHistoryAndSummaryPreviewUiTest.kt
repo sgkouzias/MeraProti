@@ -11,7 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -167,8 +167,9 @@ class ProfileHistoryAndSummaryPreviewUiTest {
             useUnmergedTree = true,
         ).assertIsDisplayed()
         val subtitleLayouts = mutableListOf<TextLayoutResult>()
-        subtitleNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
-            .action?.invoke(subtitleLayouts)
+        val subtitleActionInvoked = subtitleNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+            .action?.invoke(subtitleLayouts) == true
+        assertTrue("Expected subtitle GetTextLayoutResult action to succeed", subtitleActionInvoked)
         assertTrue("Expected subtitle TextLayoutResult", subtitleLayouts.isNotEmpty())
         val subtitleLayout = subtitleLayouts.first()
         assertEquals("Αντίγραφα, επαναφορά & διαγραφή", subtitleLayout.layoutInput.text.text)
@@ -183,8 +184,9 @@ class ProfileHistoryAndSummaryPreviewUiTest {
             useUnmergedTree = true,
         ).assertIsDisplayed()
         val titleLayouts = mutableListOf<TextLayoutResult>()
-        titleNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
-            .action?.invoke(titleLayouts)
+        val titleActionInvoked = titleNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+            .action?.invoke(titleLayouts) == true
+        assertTrue("Expected title GetTextLayoutResult action to succeed", titleActionInvoked)
         assertTrue("Expected title TextLayoutResult", titleLayouts.isNotEmpty())
         val titleLayout = titleLayouts.first()
         assertEquals("Εξαγωγή & Ενημέρωση ιστορικού", titleLayout.layoutInput.text.text)
@@ -247,8 +249,9 @@ class ProfileHistoryAndSummaryPreviewUiTest {
             useUnmergedTree = true,
         ).assertIsDisplayed()
         val titleLayouts = mutableListOf<TextLayoutResult>()
-        titleNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
-            .action?.invoke(titleLayouts)
+        val titleActionInvoked = titleNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+            .action?.invoke(titleLayouts) == true
+        assertTrue("Expected title GetTextLayoutResult action to succeed", titleActionInvoked)
         assertTrue("Expected title TextLayoutResult", titleLayouts.isNotEmpty())
         val titleLayout = titleLayouts.first()
         assertEquals("Εξαγωγή & Ενημέρωση ιστορικού", titleLayout.layoutInput.text.text)
@@ -263,8 +266,9 @@ class ProfileHistoryAndSummaryPreviewUiTest {
             useUnmergedTree = true,
         ).assertIsDisplayed()
         val subtitleLayouts = mutableListOf<TextLayoutResult>()
-        subtitleNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
-            .action?.invoke(subtitleLayouts)
+        val subtitleActionInvoked = subtitleNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+            .action?.invoke(subtitleLayouts) == true
+        assertTrue("Expected subtitle GetTextLayoutResult action to succeed", subtitleActionInvoked)
         assertTrue("Expected subtitle TextLayoutResult", subtitleLayouts.isNotEmpty())
         val subtitleLayout = subtitleLayouts.first()
         assertEquals("Αντίγραφα, επαναφορά & διαγραφή", subtitleLayout.layoutInput.text.text)

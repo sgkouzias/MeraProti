@@ -471,11 +471,9 @@ class BackupResetAndShareInstrumentedTest {
         }
 
         // 2. Fallback to com.android.shell (always installed on AOSP emulators).
-        runCatching {
-            val shellInfo = pm.getApplicationInfo("com.android.shell", 0)
-            if (isDistinctNonSystemUid(shellInfo.uid)) {
-                return shellInfo.packageName to shellInfo.uid
-            }
+        val shellInfo = runCatching { pm.getApplicationInfo("com.android.shell", 0) }.getOrNull()
+        if (shellInfo != null && isDistinctNonSystemUid(shellInfo.uid)) {
+            return shellInfo.packageName to shellInfo.uid
         }
 
         // 3. Fallback to first resolved ACTION_SEND target with a distinct non-system UID.

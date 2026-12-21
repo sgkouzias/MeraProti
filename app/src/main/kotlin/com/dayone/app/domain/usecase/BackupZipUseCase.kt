@@ -271,6 +271,7 @@ class BackupZipUseCase(
                     val currentProfileResult = runCatching { repository.getBabyProfile() }
                     if (currentProfileResult.isSuccess && currentProfileResult.getOrNull()?.photoPath != stagedNewPhotoPath) {
                         runCatching { photoStore.deletePhoto(stagedNewPhotoPath) }
+                            .onFailure { cleanupError -> err.addSuppressed(cleanupError) }
                     }
                 }
             }
@@ -304,6 +305,7 @@ class BackupZipUseCase(
                 }
                 if (dbRb.isSuccess && stagedNewPhotoPath != null) {
                     runCatching { photoStore.deletePhoto(stagedNewPhotoPath) }
+                        .onFailure { cleanupError -> err.addSuppressed(cleanupError) }
                 }
                 settingsRb to dbRb
             }

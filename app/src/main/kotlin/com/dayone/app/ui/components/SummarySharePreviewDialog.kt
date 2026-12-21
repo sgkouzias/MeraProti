@@ -1,6 +1,7 @@
 package com.dayone.app.ui.components
 
 import android.content.Context
+import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -57,6 +58,8 @@ import com.dayone.app.ui.theme.dayOneAnimateContentSize
 import com.dayone.app.ui.theme.performConfirm
 import kotlinx.coroutines.launch
 import java.io.File
+
+private const val PREVIEW_LOG_TAG = "SummarySharePreview"
 
 /**
  * Confirmation dialog displaying the exact rendered summary PNG before writing it to cache and
@@ -309,6 +312,9 @@ fun SummarySharePreviewDialog(
                                             }
                                             if (launched.isFailure) {
                                                 runCatching { file.delete() }
+                                                    .onFailure { error ->
+                                                        Log.w(PREVIEW_LOG_TAG, "Failed to delete temporary summary PNG after share launch failure", error)
+                                                    }
                                                 shareError = "Δεν βρέθηκε εφαρμογή για κοινοποίηση."
                                             } else {
                                                 onDismiss()

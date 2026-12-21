@@ -246,7 +246,7 @@ class BuildTimeSeriesUseCaseTest {
             minGapPx = minGap,
         )
         assertEquals(listOf(0, 3, 7, 10, 13), labels14.map { it.index })
-        labels14.zipWithNext { prev, next ->
+        for ((prev, next) in labels14.zipWithNext()) {
             assertTrue(
                 "Expected non-overlapping gap between ${prev.index} and ${next.index}",
                 next.leftX >= prev.leftX + labelWidth + minGap,
@@ -263,7 +263,7 @@ class BuildTimeSeriesUseCaseTest {
             minGapPx = minGap,
         )
         assertEquals(listOf(0, 2, 4, 6), labels7.map { it.index })
-        labels7.zipWithNext { prev, next ->
+        for ((prev, next) in labels7.zipWithNext()) {
             assertTrue(next.leftX >= prev.leftX + labelWidth + minGap)
         }
 
@@ -279,7 +279,7 @@ class BuildTimeSeriesUseCaseTest {
             )
             assertEquals(0, labels.first().index)
             assertEquals(count - 1, labels.last().index)
-            labels.zipWithNext { prev, next ->
+            for ((prev, next) in labels.zipWithNext()) {
                 assertTrue(next.leftX >= prev.leftX + labelWidth + minGap)
             }
         }
@@ -294,7 +294,7 @@ class BuildTimeSeriesUseCaseTest {
             minGapPx = 16f,
         )
         assertEquals(listOf(0, 13), narrowLabels.map { it.index })
-        narrowLabels.zipWithNext { prev, next ->
+        for ((prev, next) in narrowLabels.zipWithNext()) {
             assertTrue(next.leftX >= prev.leftX + 90f + 16f)
         }
     }
