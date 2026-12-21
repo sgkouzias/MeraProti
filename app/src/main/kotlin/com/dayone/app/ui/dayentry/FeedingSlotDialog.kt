@@ -17,6 +17,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.byValue
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccessTime
@@ -37,11 +42,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
@@ -82,23 +89,36 @@ internal fun FeedingSlotDialog(
 
     var hour by remember(initialSlot) { mutableIntStateOf(initialHour) }
     var minute by remember(initialSlot) { mutableIntStateOf(initialMinute) }
-    var hourText by remember(initialSlot) { mutableStateOf(formatTwoDigits(initialHour)) }
-    var minuteText by remember(initialSlot) { mutableStateOf(formatTwoDigits(initialMinute)) }
+    val hourState = remember(initialSlot) { TextFieldState(initialText = formatTwoDigits(initialHour)) }
+    val minuteState = remember(initialSlot) { TextFieldState(initialText = formatTwoDigits(initialMinute)) }
     var showClockPicker by remember(initialSlot) { mutableStateOf(false) }
 
     var selectedType by remember(initialSlot) { mutableStateOf(initialSlot.feedingType) }
     var amountMlRaw by remember(initialSlot) { mutableStateOf(initialSlot.amountMl?.toString().orEmpty()) }
     var note by remember(initialSlot) { mutableStateOf(initialSlot.note) }
 
+    LaunchedEffect(hourState) {
+        snapshotFlow { hourState.text.toString() }.collect { text ->
+            text.toIntOrNull()?.takeIf { it in 0..23 }?.let { hour = it }
+        }
+    }
+    LaunchedEffect(minuteState) {
+        snapshotFlow { minuteState.text.toString() }.collect { text ->
+            text.toIntOrNull()?.takeIf { it in 0..59 }?.let { minute = it }
+        }
+    }
+
     fun setExactTime(newHour: Int, newMinute: Int) {
         val h = newHour.coerceIn(0, 23)
         val m = newMinute.coerceIn(0, 59)
         hour = h
         minute = m
-        hourText = formatTwoDigits(h)
-        minuteText = formatTwoDigits(m)
+        hourState.setTextAndPlaceCursorAtEnd(formatTwoDigits(h))
+        minuteState.setTextAndPlaceCursorAtEnd(formatTwoDigits(m))
     }
 
+    val hourText = hourState.text.toString()
+    val minuteText = minuteState.text.toString()
     val parsedHour = hourText.toIntOrNull()?.takeIf { it in 0..23 }
     val parsedMinute = minuteText.toIntOrNull()?.takeIf { it in 0..59 }
     val isTimeValid = parsedHour != null && parsedMinute != null
@@ -191,30 +211,22 @@ internal fun FeedingSlotDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    val currentHour = parsedHour ?: hour
+                    val currentMinute = parsedMinute ?: minute
                     TimeUnitStepper(
                         label = "Ώρα",
-                        valueText = hourText,
+                        state = hourState,
                         isError = parsedHour == null,
-                        onValueTextChange = { raw ->
-                            val digits = raw.filter { it.isDigit() }.take(2)
-                            hourText = digits
-                            digits.toIntOrNull()?.takeIf { it in 0..23 }?.let { hour = it }
-                        },
-                        onMinus = { setExactTime((hour + 23) % 24, parsedMinute ?: minute) },
-                        onPlus = { setExactTime((hour + 1) % 24, parsedMinute ?: minute) },
+                        onMinus = { setExactTime((currentHour + 23) % 24, currentMinute) },
+                        onPlus = { setExactTime((currentHour + 1) % 24, currentMinute) },
                         modifier = Modifier.weight(1f),
                     )
                     TimeUnitStepper(
                         label = "Λεπτά",
-                        valueText = minuteText,
+                        state = minuteState,
                         isError = parsedMinute == null,
-                        onValueTextChange = { raw ->
-                            val digits = raw.filter { it.isDigit() }.take(2)
-                            minuteText = digits
-                            digits.toIntOrNull()?.takeIf { it in 0..59 }?.let { minute = it }
-                        },
-                        onMinus = { setExactTime(parsedHour ?: hour, (minute + 59) % 60) },
-                        onPlus = { setExactTime(parsedHour ?: hour, (minute + 1) % 60) },
+                        onMinus = { setExactTime(currentHour, (currentMinute + 59) % 60) },
+                        onPlus = { setExactTime(currentHour, (currentMinute + 1) % 60) },
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -372,9 +384,8 @@ internal fun FeedingSlotDialog(
 @Composable
 private fun TimeUnitStepper(
     label: String,
-    valueText: String,
+    state: TextFieldState,
     isError: Boolean,
-    onValueTextChange: (String) -> Unit,
     onMinus: () -> Unit,
     onPlus: () -> Unit,
     modifier: Modifier = Modifier,
@@ -430,9 +441,9 @@ private fun TimeUnitStepper(
                         contentAlignment = Alignment.Center,
                     ) {
                         BasicTextField(
-                            value = valueText,
-                            onValueChange = onValueTextChange,
-                            singleLine = true,
+                            state = state,
+                            inputTransformation = TwoDigitNumericInputTransformation,
+                            lineLimits = TextFieldLineLimits.SingleLine,
                             textStyle = MaterialTheme.typography.titleMedium.tabularNumbers().copy(
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center,
@@ -459,6 +470,14 @@ private fun TimeUnitStepper(
                 }
             }
         }
+    }
+}
+
+private val TwoDigitNumericInputTransformation = InputTransformation.byValue { _, proposed ->
+    if (proposed.length <= 2 && proposed.all { it.isDigit() }) {
+        proposed
+    } else {
+        proposed.filter { it.isDigit() }.take(2)
     }
 }
 

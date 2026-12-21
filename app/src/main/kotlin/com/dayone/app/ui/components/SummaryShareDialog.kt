@@ -2,6 +2,7 @@ package com.dayone.app.ui.components
 
 import android.content.Intent
 import android.os.SystemClock
+import android.util.Log
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -350,7 +351,12 @@ fun SummaryShareDialog(
                                 }
                                 runCatching {
                                     context.startActivity(Intent.createChooser(sendIntent, "Κοινοποίηση σύνοψης"))
-                                }
+                                }.fold(
+                                    onSuccess = {},
+                                    onFailure = { error ->
+                                        Log.w(SHARE_LOG_TAG, "Failed to launch summary share chooser", error)
+                                    },
+                                )
                             }
                         }
                     },
@@ -380,6 +386,9 @@ fun SummaryShareDialog(
             onShareText = {
                 val intent = DaySummaryShareManager.buildCompactTextShareIntent(effectiveCompactShareText)
                 runCatching { context.startActivity(intent) }
+                    .onFailure { error ->
+                        Log.w(SHARE_LOG_TAG, "Failed to launch compact text share intent", error)
+                    }
                 showShareFormatDialog = false
             },
             onShareImage = {
@@ -665,6 +674,8 @@ private fun ShareFormatOptionCard(
  * Builds an [AnnotatedString] that styles the first [boldLineCount] newline-delimited lines of
  * [summaryText] in [FontWeight.Bold] while keeping the underlying plain text identical.
  */
+private const val SHARE_LOG_TAG = "SummaryShareDialog"
+
 internal fun buildStyledSummaryText(
     summaryText: String,
     boldLineCount: Int,

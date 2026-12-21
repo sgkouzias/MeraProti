@@ -1,7 +1,9 @@
 package com.dayone.app
 
 import android.app.Application
+import android.util.Log
 import com.dayone.app.di.AppContainer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,7 +25,17 @@ class DayOneApplication : Application() {
             runCatching {
                 val settings = container.backupSettingsStore.getSettings()
                 container.backupScheduler.ensureScheduled(settings)
-            }
+            }.fold(
+                onSuccess = {},
+                onFailure = { error ->
+                    if (error is CancellationException) throw error
+                    Log.w(TAG, "Failed to ensure automatic backup schedule on startup", error)
+                },
+            )
         }
+    }
+
+    private companion object {
+        private const val TAG = "DayOneApplication"
     }
 }

@@ -15,7 +15,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasStateDescription
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -273,8 +273,9 @@ class DayEntrySmokeTest {
         val textNode = composeRule.onNodeWithText("Καθαρισμός ζύγισης", useUnmergedTree = true)
             .assertIsDisplayed()
         val layouts = mutableListOf<TextLayoutResult>()
-        textNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
-            .action?.invoke(layouts)
+        val layoutActionInvoked = textNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+            .action?.invoke(layouts) == true
+        assertTrue("Expected clear button GetTextLayoutResult action to succeed", layoutActionInvoked)
         assertTrue("Expected clear button TextLayoutResult", layouts.isNotEmpty())
         val layout = layouts.first()
         assertEquals("Καθαρισμός ζύγισης", layout.layoutInput.text.text)

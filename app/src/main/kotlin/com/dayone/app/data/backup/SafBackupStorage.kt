@@ -3,6 +3,7 @@ package com.dayone.app.data.backup
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.util.Log
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import com.dayone.app.domain.backup.MAX_BACKUP_ZIP_BYTES
@@ -41,6 +42,8 @@ class SafBackupStorage(
             val treeUri = treeUriString.toUri()
             val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             appContext.contentResolver.releasePersistableUriPermission(treeUri, flags)
+        }.onFailure { error ->
+            Log.w(TAG, "Best-effort release of persisted SAF URI permission failed", error)
         }
     }
 
@@ -289,5 +292,9 @@ class SafBackupStorage(
         val lastSegment = treeUri.lastPathSegment?.let(Uri::decode)?.takeIf { it.isNotBlank() }
         return lastSegment?.substringAfterLast(':')?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
             ?: "Επιλεγμένος φάκελος"
+    }
+
+    private companion object {
+        private const val TAG = "SafBackupStorage"
     }
 }

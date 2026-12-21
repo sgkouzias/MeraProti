@@ -74,7 +74,7 @@ object SafAtomicZipWriter {
             dir.writeBytes(tempDoc.id, zipBytes)
             val tempReadBack = dir.readBytes(tempDoc.id)
             if (tempReadBack == null || tempReadBack.size != zipBytes.size || !tempReadBack.contentEquals(zipBytes)) {
-                runCatching { dir.delete(tempDoc.id) }
+                deleteBestEffort(dir, tempDoc.id)
                 throw SafBackupWriteException(
                     message = "Αποτυχία επαλήθευσης εγγραφής του προσωρινού αρχείου backup.",
                     isRetryable = true,
@@ -94,7 +94,7 @@ object SafAtomicZipWriter {
                 val tempIdToCleanup = renamed?.id ?: tempDoc.id
                 val finalDoc = dir.createFile(MIME_ZIP, finalName)
                     ?: run {
-                        runCatching { dir.delete(tempIdToCleanup) }
+                        deleteBestEffort(dir, tempIdToCleanup)
                         throw SafBackupWriteException(
                             message = "Δεν ήταν δυνατή η δημιουργία του αρχείου $finalName στον φάκελο backup.",
                             isRetryable = true,
@@ -103,8 +103,8 @@ object SafAtomicZipWriter {
                 if (!isExpectedCommittedAutoBackupName(finalDoc.name, finalName) ||
                     finalDoc.name in existingNames
                 ) {
-                    runCatching { dir.delete(finalDoc.id) }
-                    runCatching { dir.delete(tempIdToCleanup) }
+                    deleteBestEffort(dir, finalDoc.id)
+                    deleteBestEffort(dir, tempIdToCleanup)
                     throw SafBackupWriteException(
                         message = "Ο πάροχος αποθήκευσης επέστρεψε μη αναμενόμενο όνομα αρχείου (${finalDoc.name}).",
                         isRetryable = false,
@@ -114,8 +114,8 @@ object SafAtomicZipWriter {
                     dir.writeBytes(finalDoc.id, zipBytes)
                     val finalReadBack = dir.readBytes(finalDoc.id)
                     if (finalReadBack == null || finalReadBack.size != zipBytes.size || !finalReadBack.contentEquals(zipBytes)) {
-                        runCatching { dir.delete(finalDoc.id) }
-                        runCatching { dir.delete(tempIdToCleanup) }
+                        deleteBestEffort(dir, finalDoc.id)
+                        deleteBestEffort(dir, tempIdToCleanup)
                         throw SafBackupWriteException(
                             message = "Αποτυχία επαλήθευσης του τελικού αρχείου backup ${finalDoc.name}.",
                             isRetryable = true,
@@ -124,8 +124,8 @@ object SafAtomicZipWriter {
                 } catch (e: SafBackupWriteException) {
                     throw e
                 } catch (t: Throwable) {
-                    runCatching { dir.delete(finalDoc.id) }
-                    runCatching { dir.delete(tempIdToCleanup) }
+                    deleteBestEffort(dir, finalDoc.id, suppressedOn = t)
+                    deleteBestEffort(dir, tempIdToCleanup, suppressedOn = t)
                     throw t
                 }
                 val tempDeleted = runCatching { dir.delete(tempIdToCleanup) }.getOrDefault(false)
@@ -138,7 +138,7 @@ object SafAtomicZipWriter {
         } catch (e: SafBackupWriteException) {
             throw e
         } catch (t: Throwable) {
-            runCatching { dir.delete(tempDoc.id) }
+            deleteBestEffort(dir, tempDoc.id, suppressedOn = t)
             throw t
         }
 
@@ -294,6 +294,21 @@ object SafAtomicZipWriter {
         }
 
         return Result.success(deletedCount)
+    }
+
+    private fun deleteBestEffort(
+        dir: SafDirectoryOps,
+        docId: String,
+        suppressedOn: Throwable? = null,
+    ) {
+        runCatching { dir.delete(docId) }.fold(
+            onSuccess = {},
+            onFailure = { cleanupError ->
+                if (suppressedOn != null) {
+                    suppressedOn.addSuppressed(cleanupError)
+                }
+            },
+        )
     }
 
     internal fun isExpectedCommittedAutoBackupName(

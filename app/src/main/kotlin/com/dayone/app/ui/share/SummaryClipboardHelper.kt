@@ -8,6 +8,9 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PersistableBundle
+import android.util.Log
+
+private const val CLIPBOARD_LOG_TAG = "SummaryClipboardHelper"
 
 /** Abstraction over platform clipboard reads/writes for pure-JVM unit testing. */
 internal interface ClipboardOps {
@@ -117,6 +120,9 @@ object SummaryClipboardHelper {
         override fun setSensitivePlainText(label: String, text: String) {
             val clip = buildSensitiveClipData(label, text)
             runCatching { clipboard?.setPrimaryClip(clip) }
+                .onFailure { error ->
+                    Log.w(CLIPBOARD_LOG_TAG, "Failed to copy summary text to clipboard", error)
+                }
         }
 
         override fun readPrimaryText(): String? = runCatching {
@@ -132,6 +138,8 @@ object SummaryClipboardHelper {
                 } else {
                     manager.setPrimaryClip(ClipData.newPlainText("", ""))
                 }
+            }.onFailure { error ->
+                Log.w(CLIPBOARD_LOG_TAG, "Failed to clear summary text from clipboard", error)
             }
         }
     }
