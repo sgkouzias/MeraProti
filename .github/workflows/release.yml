@@ -49,11 +49,16 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Grant execute permission for gradlew and accept Android SDK licenses
+      - name: Grant execute permission for gradlew and ensure Android SDK 37.1
         run: |
+          set -euo pipefail
           chmod +x ./gradlew
-          if [ -n "${ANDROID_HOME:-}" ] && [ -x "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" ]; then
-            (set +o pipefail; yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1) || true
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -n "$SDK_DIR" ] && [ -x "${SDK_DIR}/cmdline-tools/latest/bin/sdkmanager" ]; then
+            (set +o pipefail; yes | "${SDK_DIR}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1) || true
+            if [ ! -d "${SDK_DIR}/platforms/android-37.1" ]; then
+              "${SDK_DIR}/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.1"
+            fi
           fi
 
       - name: Verify required release signing secrets

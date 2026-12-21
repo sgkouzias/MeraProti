@@ -6,7 +6,11 @@ plugins {
 
 android {
   namespace = "com.dayone.app"
-  compileSdk = 36
+  compileSdk {
+    version = release(37) {
+      minorApiLevel = 1
+    }
+  }
   defaultConfig {
     applicationId = "gr.meraproti.app"
     minSdk = 26

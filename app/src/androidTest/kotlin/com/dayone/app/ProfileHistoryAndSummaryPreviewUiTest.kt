@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -357,8 +358,8 @@ class ProfileHistoryAndSummaryPreviewUiTest {
         val confirmedFileRef = AtomicReference<File?>(null)
 
         composeRule.setContent {
-            var includeName by mutableStateOf(true)
-            var includeNotes by mutableStateOf(true)
+            var includeName by remember { mutableStateOf(true) }
+            var includeNotes by remember { mutableStateOf(true) }
             DayOneTheme {
                 SummarySharePreviewDialog(
                     payload = payload,
