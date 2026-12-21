@@ -4,6 +4,21 @@
 
 ## [Unreleased]
 
+## [1.0.7] - 2026-12-21
+
+### Αναβάθμιση Core Tooling, `compileSdk 37.1` & Compose BOM `2026.12.00`
+- Αναβαθμίστηκαν τα core tooling & βιβλιοθήκες στο [`gradle/libs.versions.toml`](gradle/libs.versions.toml) και [`gradle/wrapper/gradle-wrapper.properties`](gradle/wrapper/gradle-wrapper.properties): **Gradle `9.9.4`**, **AGP `9.5.3`**, **Kotlin `2.5.0`**, **KSP `2.3.15`**, **Room `2.8.5`**, **WorkManager `2.12.0`** και **DocumentFile `1.1.0`** (PR #8).
+- Αναβαθμίστηκε το `compileSdk` σε **`37.1`** (`release(37) { minorApiLevel = 1 }`, διατηρώντας `targetSdk = 36`) στο [`app/build.gradle.kts`](app/build.gradle.kts) και ενεργοποιήθηκε το **`compose-bom:2026.12.00`** (με transitive `androidx.core:1.19.0`), με αυτόματη εγκατάσταση της πλατφόρμας `platforms;android-37.1` στα CI/Release workflows ([`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml), [`.github/workflows/release.yml`](.github/workflows/release.yml)) και ενημερωμένες οδηγίες στο [`README.md`](README.md) (PR #10).
+
+### Καθαρισμός Kotlin `2.5.0` & Compose `1.13.1` Warnings
+- Μετατράπηκε το `BasicTextField` των ωρών/λεπτών στο [`FeedingSlotDialog.kt`](app/src/main/kotlin/com/dayone/app/ui/dayentry/FeedingSlotDialog.kt) στο state-based `BasicTextField(state: TextFieldState, ...)` με `InputTransformation.byValue` (διατηρώντας ακριβώς την ίδια συμπεριφορά εισαγωγής, validation και focus).
+- Μεταφέρθηκαν τα Compose UI instrumented tests ([`DayEntrySmokeTest.kt`](app/src/androidTest/kotlin/com/dayone/app/DayEntrySmokeTest.kt), [`ProfileHistoryAndSummaryPreviewUiTest.kt`](app/src/androidTest/kotlin/com/dayone/app/ProfileHistoryAndSummaryPreviewUiTest.kt)) σε `androidx.compose.ui.test.junit4.v2.createComposeRule`, με διόρθωση των `UnrememberedMutableState` lint checks και ρητό έλεγχο των επιστρεφόμενων τιμών `GetTextLayoutResult`.
+- Καθαρίστηκαν όλα τα Kotlin `2.5.0` `RETURN_VALUE_NOT_USED` / `RETURN_VALUE_NOT_USED_COERCION` warnings με ρητό χειρισμό (`fold` / `onFailure` / `addSuppressed` / `setFeatureIfSupported` / `for` loops), επιτυγχάνοντας **0 compiler warnings** σε `main`, `test` και `androidTest` (PR #11).
+
+### Συνέχεια, Έκδοση & Τεκμηρίωση
+- Διατηρούνται πλήρως όλες οι διορθώσεις της `v1.0.6` (συμπεριλαμβανομένου του deduplicated αυτόματου SAF/WorkManager backup `.zip`) καθώς και η 100% offline-first και plaintext-first (χωρίς κρυπτογράφηση) αρχιτεκτονική.
+- Ορισμός έκδοσης **`1.0.7`** (`versionCode = 8`) στο [`app/build.gradle.kts`](app/build.gradle.kts) και ενημέρωση του [`SECURITY.md`](SECURITY.md).
+
 ## [1.0.6] - 2026-12-20
 
 ### Απλοποίηση «Πάνες» & διόρθωση «Καθαρισμός ζύγισης» στη Σημερινή καταγραφή
