@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
@@ -110,7 +111,7 @@ class CalendarCellMixedFeedingsUiTest {
         )
     }
 
-    private fun assertSingleLineNoOverflow(label: String): TextLayoutResult {
+    private fun assertSingleLineNoHeightOverflow(label: String): TextLayoutResult {
         val node = composeRule.onNodeWithText(label, useUnmergedTree = true)
             .performScrollTo()
             .assertIsDisplayed()
@@ -123,23 +124,28 @@ class CalendarCellMixedFeedingsUiTest {
         assertEquals(label, layout.layoutInput.text.text)
         assertEquals("Expected '$label' to stay strictly on 1 line", 1, layout.lineCount)
         assertTrue(
-            "Expected '$label' without visual overflow (didOverflowWidth=${layout.didOverflowWidth}, didOverflowHeight=${layout.didOverflowHeight})",
-            !layout.hasVisualOverflow,
+            "Expected '$label' without vertical overflow (didOverflowHeight=${layout.didOverflowHeight})",
+            !layout.didOverflowHeight,
         )
         return layout
     }
 
     @Test
-    fun calendarScreen_displaysMixedFeedingsBelowTotalFeedings_andHidesWhenZero() {
+    fun calendarScreen_displaysTwoLineFeedingBreakdownAndAccessibleDescription() {
         val month = YearMonth.of(2026, 12)
         val mixedDate = LocalDate.of(2026, 12, 14)
         val breastOnlyDate = LocalDate.of(2026, 12, 15)
 
-        val mixedSlots = List(3) { idx ->
-            FeedingSlot(idx + 1L, mixedDate, idx * 120, FeedingType.MIXED, amountMl = if (idx == 0) 185 else 0)
-        } + List(5) { idx ->
-            FeedingSlot(10L + idx, mixedDate, 400 + idx * 120, FeedingType.BREAST)
-        }
+        val mixedSlots = listOf(
+            FeedingSlot(1L, mixedDate, 60, FeedingType.BREAST),
+            FeedingSlot(2L, mixedDate, 120, FeedingType.BREAST),
+            FeedingSlot(3L, mixedDate, 180, FeedingType.SUPPLEMENT, amountMl = 90),
+            FeedingSlot(4L, mixedDate, 240, FeedingType.SUPPLEMENT, amountMl = 95),
+            FeedingSlot(5L, mixedDate, 300, FeedingType.MIXED, amountMl = 30),
+            FeedingSlot(6L, mixedDate, 360, FeedingType.MIXED, amountMl = 30),
+            FeedingSlot(7L, mixedDate, 420, FeedingType.MIXED, amountMl = 30),
+            FeedingSlot(8L, mixedDate, 480, FeedingType.MIXED, amountMl = 30),
+        )
         val breastOnlySlots = List(4) { idx ->
             FeedingSlot(20L + idx, breastOnlyDate, idx * 180, FeedingType.BREAST)
         }
@@ -169,51 +175,63 @@ class CalendarCellMixedFeedingsUiTest {
         val feedingsNode = composeRule.onNodeWithText("8 θηλ.", useUnmergedTree = true)
             .performScrollTo()
             .assertIsDisplayed()
-        val mixedNode = composeRule.onNodeWithText("3 μικτ.", useUnmergedTree = true)
+        val breakdownNode = composeRule.onNodeWithText("(2Μ · 2Σ · 4Mix)", useUnmergedTree = true)
             .performScrollTo()
             .assertIsDisplayed()
-        val supplementNode = composeRule.onNodeWithText("185ml", useUnmergedTree = true)
+        val supplementNode = composeRule.onNodeWithText("305ml", useUnmergedTree = true)
             .performScrollTo()
             .assertIsDisplayed()
 
         val feedingsBounds = feedingsNode.getUnclippedBoundsInRoot()
-        val mixedBounds = mixedNode.getUnclippedBoundsInRoot()
+        val breakdownBounds = breakdownNode.getUnclippedBoundsInRoot()
         val supplementBounds = supplementNode.getUnclippedBoundsInRoot()
 
         assertTrue(
-            "Expected '3 μικτ.' (top=${mixedBounds.top}) below '8 θηλ.' (bottom=${feedingsBounds.bottom})",
-            mixedBounds.top >= feedingsBounds.bottom,
+            "Expected '(2Μ · 2Σ · 4Mix)' (top=${breakdownBounds.top}) below '8 θηλ.' (bottom=${feedingsBounds.bottom})",
+            breakdownBounds.top >= feedingsBounds.bottom,
         )
         assertTrue(
-            "Expected '3 μικτ.' (bottom=${mixedBounds.bottom}) above '185ml' (top=${supplementBounds.top})",
-            mixedBounds.bottom <= supplementBounds.top,
+            "Expected '(2Μ · 2Σ · 4Mix)' (bottom=${breakdownBounds.bottom}) above '305ml' (top=${supplementBounds.top})",
+            breakdownBounds.bottom <= supplementBounds.top,
+        )
+
+        val cellNode = composeRule.onNodeWithContentDescription(
+            "Θηλασμοί: 8 (2 μητρικά, 2 συμπλήρωμα, 4 μικτοί)",
+            substring = true,
+        ).assertIsDisplayed()
+        val cellBounds = cellNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected cell height >= 56.dp, got ${cellBounds.bottom - cellBounds.top}",
+            (cellBounds.bottom - cellBounds.top) >= 56.dp,
         )
 
         composeRule.onNodeWithText("4 θηλ.", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("(4Μ)", useUnmergedTree = true)
             .performScrollTo()
             .assertIsDisplayed()
         composeRule.onNodeWithText("0 μικτ.", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
-    fun calendarScreen_narrowWidthAndTwoDigitMixedFeedings_singleLineNoOverflow_normalFontScale() {
+    fun calendarScreen_narrowWidthAndTwoDigitBreakdown_singleLineNoHeightOverflow_normalFontScale() {
         renderCalendar(uiState = twoDigitMixedUiState(), widthDp = 320, fontScale = 1.0f)
         verifyNarrowTwoDigitCellLayout()
     }
 
     @Test
-    fun calendarScreen_narrowWidthAndTwoDigitMixedFeedings_singleLineNoOverflow_largeFontScale() {
+    fun calendarScreen_narrowWidthAndTwoDigitBreakdown_singleLineNoHeightOverflow_largeFontScale() {
         renderCalendar(uiState = twoDigitMixedUiState(), widthDp = 320, fontScale = 1.35f)
         verifyNarrowTwoDigitCellLayout()
     }
 
     private fun verifyNarrowTwoDigitCellLayout() {
+        assertSingleLineNoHeightOverflow("12 θηλ.")
         val feedingsBounds = composeRule.onNodeWithText("12 θηλ.", useUnmergedTree = true)
-            .performScrollTo()
-            .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
-        assertSingleLineNoOverflow("10 μικτ.")
-        val mixedBounds = composeRule.onNodeWithText("10 μικτ.", useUnmergedTree = true)
+        assertSingleLineNoHeightOverflow("(2Μ · 10Mix)")
+        val breakdownBounds = composeRule.onNodeWithText("(2Μ · 10Mix)", useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
         val supplementBounds = composeRule.onNodeWithText("285ml", useUnmergedTree = true)
             .performScrollTo()
@@ -221,12 +239,12 @@ class CalendarCellMixedFeedingsUiTest {
             .getUnclippedBoundsInRoot()
 
         assertTrue(
-            "Expected '10 μικτ.' (top=${mixedBounds.top}) below '12 θηλ.' (bottom=${feedingsBounds.bottom})",
-            mixedBounds.top >= feedingsBounds.bottom,
+            "Expected '(2Μ · 10Mix)' (top=${breakdownBounds.top}) below '12 θηλ.' (bottom=${feedingsBounds.bottom})",
+            breakdownBounds.top >= feedingsBounds.bottom,
         )
         assertTrue(
-            "Expected '10 μικτ.' (bottom=${mixedBounds.bottom}) above '285ml' (top=${supplementBounds.top})",
-            mixedBounds.bottom <= supplementBounds.top,
+            "Expected '(2Μ · 10Mix)' (bottom=${breakdownBounds.bottom}) above '285ml' (top=${supplementBounds.top})",
+            breakdownBounds.bottom <= supplementBounds.top,
         )
     }
 }

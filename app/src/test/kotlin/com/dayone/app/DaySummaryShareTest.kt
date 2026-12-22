@@ -1,12 +1,14 @@
 package com.dayone.app
 
 import com.dayone.app.domain.formatter.DayShareSummaryInput
+import com.dayone.app.domain.formatter.FeedingBreakdownFormatter
 import com.dayone.app.domain.formatter.PeriodShareSummaryInput
 import com.dayone.app.domain.formatter.SelectedDatesShareSummaryInput
 import com.dayone.app.domain.formatter.SummaryShareFormatter
 import com.dayone.app.domain.formatter.SummarySharePrivacyOptions
 import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.domain.model.BabyProfile
+import com.dayone.app.domain.model.FeedingBreakdown
 import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
 import com.dayone.app.domain.model.SelectedDatesSummary
@@ -87,7 +89,7 @@ class DaySummaryShareTest {
             "☀️ Σύνοψη ημέρας Μαρίας",
             "16/12/2026",
             "",
-            "• Θηλασμοί: 8 (μητρικό)",
+            "• Θηλασμοί: 8",
             "• Συμπλήρωμα: 310 ml (38,8 ml/θηλ.)",
             "• Πάνες: Ούρηση 6 • Κένωση 3",
             "• Βάρος: 3.450 g (3,45 kg)",
@@ -330,7 +332,7 @@ class DaySummaryShareTest {
         assertEquals("16 Δεκεμβρίου 2026", model.fullDateLabel)
         assertEquals("Σύνοψη ημέρας Μαρίας", model.headerTitle)
         assertEquals("7", model.feedingsValue)
-        assertEquals("με μητρικό γάλα", model.feedingsSubtitle)
+        assertNull(model.feedingsSubtitle)
         assertEquals("210 ml", model.supplementValue)
         assertEquals("30 ml/θηλ.", model.supplementSubtitle)
         assertEquals("5", model.urineValue)
@@ -1033,18 +1035,44 @@ class DaySummaryShareTest {
     }
 
     @Test
-    fun `compact chat and PNG card models include mixed feedings for 0, 1, and 5 of 10 across all scopes`() {
+    fun `compact chat and PNG card models include 3-type feeding breakdown and omit breast-milk suffix`() {
         val dec10 = LocalDate.of(2026, 12, 10)
         val dec12 = LocalDate.of(2026, 12, 12)
 
-        for (mixedCount in listOf(0, 1, 5)) {
+        val cases = listOf(
+            Triple(FeedingBreakdown.EMPTY, "Θηλασμοί: 10", null),
+            Triple(
+                FeedingBreakdown(breastOnly = 8, formulaOnly = 0, mixed = 0),
+                "Θηλασμοί: 8 (8 μητρικά)",
+                "8 μητρικά",
+            ),
+            Triple(
+                FeedingBreakdown(breastOnly = 7, formulaOnly = 0, mixed = 3),
+                "Θηλασμοί: 10 (7 μητρικά, 3 μικτοί)",
+                "7 μητρικά, 3 μικτοί",
+            ),
+            Triple(
+                FeedingBreakdown(breastOnly = 2, formulaOnly = 2, mixed = 4),
+                "Θηλασμοί: 8 (2 μητρικά, 2 συμπλήρωμα, 4 μικτοί)",
+                "2 μητρικά, 2 συμπλήρωμα, 4 μικτοί",
+            ),
+            Triple(
+                FeedingBreakdown(breastOnly = 1, formulaOnly = 1, mixed = 1),
+                "Θηλασμοί: 3 (1 μητρικό, 1 συμπλήρωμα, 1 μικτός)",
+                "1 μητρικό, 1 συμπλήρωμα, 1 μικτός",
+            ),
+        )
+
+        for ((breakdown, expectedSummaryLine, expectedSubtitle) in cases) {
+            val total = if (breakdown == FeedingBreakdown.EMPTY) 10 else breakdown.total
             val dayInput = DayShareSummaryInput(
                 babyName = "Μαρία",
                 babyGender = BabyGender.GIRL,
                 date = dec12,
-                feedingCount = 10,
-                mixedFeedingCount = mixedCount,
-                hasBreastMilk = mixedCount > 0,
+                feedingCount = total,
+                mixedFeedingCount = breakdown.mixed,
+                feedingBreakdown = breakdown,
+                hasBreastMilk = breakdown.breastOnly > 0 || breakdown.mixed > 0,
                 totalSupplementMl = 0,
                 urineCount = 4,
                 stoolCount = 2,
@@ -1056,8 +1084,9 @@ class DaySummaryShareTest {
                 babyGender = BabyGender.GIRL,
                 periodLabel = "Δεκέμβριος 2026",
                 loggedDaysCount = 3,
-                totalFeedings = 10,
-                totalMixedFeedings = mixedCount,
+                totalFeedings = total,
+                totalMixedFeedings = breakdown.mixed,
+                feedingBreakdown = breakdown,
                 totalSupplementMl = 0,
                 totalUrineCount = 12,
                 totalStoolCount = 6,
@@ -1070,8 +1099,9 @@ class DaySummaryShareTest {
                 summary = SelectedDatesSummary(
                     selectedDates = listOf(dec10, dec12),
                     loggedDaysCount = 2,
-                    totalFeedings = 10,
-                    totalMixedFeedings = mixedCount,
+                    totalFeedings = total,
+                    totalMixedFeedings = breakdown.mixed,
+                    feedingBreakdown = breakdown,
                     totalSupplementMl = 0,
                     totalUrineCount = 8,
                     totalStoolCount = 4,
@@ -1080,22 +1110,26 @@ class DaySummaryShareTest {
                 ),
             )
 
-            val expectedClause = SummaryShareFormatter.formatMixedFeedingsClause(mixedCount)
-            val expectedBaseLine = "• ${SummaryShareFormatter.formatFeedingsSummaryLine(10, mixedCount)}"
-            val expectedDayCompactLine = if (mixedCount > 0) "$expectedBaseLine (μητρικό)" else expectedBaseLine
-            val expectedDayCardSubtitle = when (mixedCount) {
-                0 -> null
-                1 -> "εκ των οποίων ο 1 ήταν μικτός\nμε μητρικό γάλα"
-                else -> "εκ των οποίων οι 5 ήταν μικτοί\nμε μητρικό γάλα"
-            }
+            val expectedBullet = "• $expectedSummaryLine"
+            val dayCompact = SummaryShareFormatter.formatDaySummaryCompactChat(dayInput)
+            val monthCompact = SummaryShareFormatter.formatPeriodSummaryCompactChat(monthInput)
+            val selectedCompact = SummaryShareFormatter.formatSelectedDatesSummaryCompactChat(selectedInput)
 
-            assertTrue(SummaryShareFormatter.formatDaySummaryCompactChat(dayInput).lines().contains(expectedDayCompactLine))
-            assertTrue(SummaryShareFormatter.formatPeriodSummaryCompactChat(monthInput).lines().contains(expectedBaseLine))
-            assertTrue(SummaryShareFormatter.formatSelectedDatesSummaryCompactChat(selectedInput).lines().contains(expectedBaseLine))
+            assertTrue(dayCompact.lines().contains(expectedBullet))
+            assertTrue(monthCompact.lines().contains(expectedBullet))
+            assertTrue(selectedCompact.lines().contains(expectedBullet))
+            assertFalse(dayCompact.contains("με μητρικό γάλα"))
+            assertFalse(dayCompact.contains("(μητρικό)"))
+            assertFalse(monthCompact.contains("με μητρικό γάλα"))
+            assertFalse(selectedCompact.contains("με μητρικό γάλα"))
 
-            assertEquals(expectedDayCardSubtitle, DaySummaryCardRenderer.buildDaySummaryCardModel(dayInput).feedingsSubtitle)
-            assertEquals(expectedClause, DaySummaryCardRenderer.buildPeriodSummaryCardModel(monthInput).feedingsSubtitle)
-            assertEquals(expectedClause, DaySummaryCardRenderer.buildSelectedDatesSummaryCardModel(selectedInput).feedingsSubtitle)
+            assertEquals(expectedSubtitle, DaySummaryCardRenderer.buildDaySummaryCardModel(dayInput).feedingsSubtitle)
+            assertEquals(expectedSubtitle, DaySummaryCardRenderer.buildPeriodSummaryCardModel(monthInput).feedingsSubtitle)
+            assertEquals(expectedSubtitle, DaySummaryCardRenderer.buildSelectedDatesSummaryCardModel(selectedInput).feedingsSubtitle)
+            assertEquals(
+                expectedSubtitle,
+                FeedingBreakdownFormatter.formatGreekBreakdownDetails(total, breakdown),
+            )
         }
     }
 

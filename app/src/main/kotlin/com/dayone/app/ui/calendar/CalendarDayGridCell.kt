@@ -7,10 +7,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,9 +37,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +52,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.dayone.app.domain.formatter.FeedingBreakdownFormatter
+import com.dayone.app.domain.formatter.SupplementKpiFormatter
+import com.dayone.app.domain.model.FeedingBreakdown
 import com.dayone.app.domain.model.ResolvedDaySummary
 import com.dayone.app.domain.model.WeightDisplay
 import com.dayone.app.ui.theme.DayOneMotion
@@ -85,6 +89,24 @@ private val DayNumberBaseStyle = TextStyle(
 private val DayNumberBoldStyle = DayNumberBaseStyle.copy(fontWeight = FontWeight.Bold)
 private val DayNumberMediumStyle = DayNumberBaseStyle.copy(fontWeight = FontWeight.Medium)
 
+private val FeedingsPrimaryTextStyle = TextStyle(
+    fontFamily = FontFamily.SansSerif,
+    fontWeight = FontWeight.Medium,
+    fontSize = 11.sp,
+    lineHeight = 13.sp,
+    fontFeatureSettings = TABULAR_NUMBERS_FEATURE,
+    platformStyle = PlatformTextStyle(includeFontPadding = false),
+)
+
+private val FeedingsBreakdownTextStyle = TextStyle(
+    fontFamily = FontFamily.SansSerif,
+    fontWeight = FontWeight.Normal,
+    fontSize = 9.sp,
+    lineHeight = 11.sp,
+    fontFeatureSettings = TABULAR_NUMBERS_FEATURE,
+    platformStyle = PlatformTextStyle(includeFontPadding = false),
+)
+
 private val MetricLineBaseStyle = TextStyle(
     fontFamily = FontFamily.SansSerif,
     lineHeight = 1.25.em,
@@ -97,12 +119,6 @@ private val MetricLineCompactStyle = MetricLineBaseStyle.copy(letterSpacing = (-
 private val MetricLineAutoSize = TextAutoSize.StepBased(
     minFontSize = 7.sp,
     maxFontSize = 10.sp,
-    stepSize = 0.5.sp,
-)
-
-private val MetricLineMixedAutoSize = TextAutoSize.StepBased(
-    minFontSize = 6.sp,
-    maxFontSize = 9.5.sp,
     stepSize = 0.5.sp,
 )
 
@@ -119,16 +135,11 @@ private val MetricLineKpiAutoSize = TextAutoSize.StepBased(
 data class CalendarCellDisplayContent(
     val showDayOneBadge: Boolean = false,
     val feedingsLabel: String? = null,
-    val mixedFeedingsLabel: String? = null,
+    val feedingsBreakdownLabel: String? = null,
     val supplementLabel: String? = null,
     val supplementPerFeedingLabel: String? = null,
     val weightLabel: String? = null,
-    val styledFeedings: AnnotatedString? = feedingsLabel?.let {
-        styleLeadingMetric(text = it, valueWeight = FontWeight.Bold, unitWeight = FontWeight.Normal)
-    },
-    val styledMixedFeedings: AnnotatedString? = mixedFeedingsLabel?.let {
-        styleLeadingMetric(text = it, valueWeight = FontWeight.SemiBold, unitWeight = FontWeight.Normal)
-    },
+    val accessibilityDescription: String? = null,
     val styledSupplement: AnnotatedString? = supplementLabel?.let {
         styleLeadingMetric(text = it, valueWeight = FontWeight.Bold, unitWeight = FontWeight.Normal)
     },
@@ -139,11 +150,44 @@ data class CalendarCellDisplayContent(
         styleLeadingMetric(text = it, valueWeight = FontWeight.Bold, unitWeight = FontWeight.Normal)
     },
     val visibleIndicatorCount: Int = (if (feedingsLabel != null) 1 else 0) +
-        (if (mixedFeedingsLabel != null) 1 else 0) +
+        (if (feedingsBreakdownLabel != null) 1 else 0) +
         (if (supplementLabel != null) 1 else 0) +
         (if (supplementPerFeedingLabel != null) 1 else 0) +
         (if (weightLabel != null) 1 else 0),
 )
+
+internal fun buildCalendarCellContentDescription(
+    date: LocalDate,
+    isDayOne: Boolean,
+    summary: ResolvedDaySummary,
+): String {
+    val parts = buildList {
+        add(GreekFormatters.formatFullDate(date))
+        if (isDayOne) {
+            add("Ημέρα γέννησης")
+        }
+        if (summary.feedingCount > 0) {
+            add(
+                FeedingBreakdownFormatter.formatFullGreekSummary(
+                    total = summary.feedingCount,
+                    breakdown = summary.feedingBreakdown,
+                ),
+            )
+        }
+        if (summary.supplementMl > 0) {
+            val kpi = summary.supplementPerFeedingMl?.takeIf { it > 0f }
+            if (kpi != null) {
+                add("Συμπλήρωμα: ${summary.supplementMl} ml (${SupplementKpiFormatter.formatCompact(kpi)})")
+            } else {
+                add("Συμπλήρωμα: ${summary.supplementMl} ml")
+            }
+        }
+        summary.weightDisplay?.takeIf { it.isActual }?.let { weight ->
+            add("Βάρος: ${GreekFormatters.formatWeightKgCompact(weight.grams)}")
+        }
+    }
+    return parts.joinToString(", ")
+}
 
 internal fun buildCalendarCellDisplayContent(cell: CalendarDayCell): CalendarCellDisplayContent =
     buildCalendarCellDisplayContent(isDayOne = cell.isDayOne, summary = cell.summary)
@@ -155,8 +199,11 @@ internal fun buildCalendarCellDisplayContent(
     if (summary == null) return CalendarCellDisplayContent()
     return CalendarCellDisplayContent(
         showDayOneBadge = isDayOne,
-        feedingsLabel = summary.feedingCount.takeIf { it > 0 }?.let { "$it θηλ." },
-        mixedFeedingsLabel = summary.mixedFeedingCount.takeIf { it > 0 }?.let { "$it μικτ." },
+        feedingsLabel = FeedingBreakdownFormatter.formatMonthCellPrimary(summary.feedingCount),
+        feedingsBreakdownLabel = FeedingBreakdownFormatter.formatMonthCellCompactBreakdown(
+            total = summary.feedingCount,
+            breakdown = summary.feedingBreakdown,
+        ),
         supplementLabel = summary.supplementMl.takeIf { it > 0 }?.let { "${it}ml" },
         supplementPerFeedingLabel = summary.supplementPerFeedingMl
             ?.takeIf { it > 0f }
@@ -164,6 +211,11 @@ internal fun buildCalendarCellDisplayContent(
         weightLabel = summary.weightDisplay?.takeIf { it.isActual }?.let {
             GreekFormatters.formatWeightKgCompact(it.grams)
         },
+        accessibilityDescription = buildCalendarCellContentDescription(
+            date = summary.date,
+            isDayOne = isDayOne,
+            summary = summary,
+        ),
     )
 }
 
@@ -310,8 +362,6 @@ internal fun CalendarDayGridCell(
     }
 
     val visibleIndicatorCount = displayContent.visibleIndicatorCount
-    val isDenseCell = visibleIndicatorCount >= 4
-    val isExtraDenseCell = visibleIndicatorCount >= 5
 
     Box(
         modifier = modifier
@@ -371,6 +421,9 @@ internal fun CalendarDayGridCell(
             }
             .semantics {
                 selected = cell.isSelected
+                displayContent.accessibilityDescription?.let { description ->
+                    contentDescription = description
+                }
             },
         contentAlignment = Alignment.TopCenter,
     ) {
@@ -436,7 +489,8 @@ internal fun CalendarDayGridCell(
 
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
                 .graphicsLayer {
                     val isPressed = pressedDateProvider() == date
                     val scale = when {
@@ -447,15 +501,8 @@ internal fun CalendarDayGridCell(
                     scaleX = scale
                     scaleY = scale
                 }
-                .padding(
-                    horizontal = 1.dp,
-                    vertical = when {
-                        isExtraDenseCell -> 2.5.dp
-                        isDenseCell -> 3.5.dp
-                        else -> 5.dp
-                    },
-                ),
-            verticalArrangement = Arrangement.Top,
+                .padding(horizontal = 2.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
@@ -511,41 +558,34 @@ internal fun CalendarDayGridCell(
             }
 
             if (visibleIndicatorCount > 0) {
-                Spacer(
-                    modifier = Modifier.height(
-                        when {
-                            isExtraDenseCell -> 1.5.dp
-                            isDenseCell -> 2.dp
-                            else -> 3.5.dp
-                        },
-                    ),
-                )
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(
-                        when {
-                            isExtraDenseCell -> 0.5.dp
-                            isDenseCell -> 1.dp
-                            else -> 2.dp
-                        },
-                    ),
+                    verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    displayContent.styledFeedings?.let { styledFeedings ->
-                        CalendarMetricLine(
-                            styledText = styledFeedings,
+                    displayContent.feedingsLabel?.let { feedingsLabel ->
+                        Text(
+                            text = feedingsLabel,
+                            style = FeedingsPrimaryTextStyle,
                             color = MaterialTheme.colorScheme.onSurface,
-                            style = MetricLineBaseStyle,
-                            autoSize = MetricLineAutoSize,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
 
-                    displayContent.styledMixedFeedings?.let { styledMixed ->
-                        CalendarMetricLine(
-                            styledText = styledMixed,
-                            color = MaterialTheme.dayOneColors.feedings,
-                            style = MetricLineCompactStyle,
-                            autoSize = MetricLineMixedAutoSize,
+                    displayContent.feedingsBreakdownLabel?.let { breakdownLabel ->
+                        Text(
+                            text = breakdownLabel,
+                            style = FeedingsBreakdownTextStyle,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
 
@@ -603,17 +643,17 @@ private fun CalendarMetricLine(
 }
 
 private fun previewCalendarDayCell(
-    feedingCount: Int,
-    mixedFeedingCount: Int,
+    feedingBreakdown: FeedingBreakdown,
     supplementMl: Int,
     weightGrams: Float,
 ): CalendarDayCell {
     val date = LocalDate.of(2026, 12, 18)
     val summary = ResolvedDaySummary(
         date = date,
-        feedingCount = feedingCount,
-        mixedFeedingCount = mixedFeedingCount,
-        hasBreastMilk = true,
+        feedingCount = feedingBreakdown.total,
+        mixedFeedingCount = feedingBreakdown.mixed,
+        feedingBreakdown = feedingBreakdown,
+        hasBreastMilk = feedingBreakdown.breastOnly > 0 || feedingBreakdown.mixed > 0,
         supplementMl = supplementMl,
         urineCount = 4,
         stoolCount = 2,
@@ -641,8 +681,7 @@ private fun CalendarDayGridCellPreviewNormal() {
     DayOneTheme {
         CalendarDayGridCell(
             cell = previewCalendarDayCell(
-                feedingCount = 8,
-                mixedFeedingCount = 3,
+                feedingBreakdown = FeedingBreakdown(breastOnly = 2, formulaOnly = 2, mixed = 4),
                 supplementMl = 185,
                 weightGrams = 3450f,
             ),
@@ -664,8 +703,7 @@ private fun CalendarDayGridCellPreviewNarrowTwoDigit() {
     DayOneTheme {
         CalendarDayGridCell(
             cell = previewCalendarDayCell(
-                feedingCount = 12,
-                mixedFeedingCount = 10,
+                feedingBreakdown = FeedingBreakdown(breastOnly = 2, formulaOnly = 2, mixed = 10),
                 supplementMl = 285,
                 weightGrams = 3450f,
             ),
@@ -687,8 +725,7 @@ private fun CalendarDayGridCellPreviewNarrowLargeFont() {
     DayOneTheme {
         CalendarDayGridCell(
             cell = previewCalendarDayCell(
-                feedingCount = 12,
-                mixedFeedingCount = 10,
+                feedingBreakdown = FeedingBreakdown(breastOnly = 2, formulaOnly = 2, mixed = 10),
                 supplementMl = 285,
                 weightGrams = 3450f,
             ),

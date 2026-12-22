@@ -1,6 +1,7 @@
 package com.dayone.app.domain.usecase
 
 import com.dayone.app.domain.model.DayRecord
+import com.dayone.app.domain.model.FeedingBreakdown
 import com.dayone.app.domain.model.SelectedDatesSummary
 import com.dayone.app.domain.model.WeightDisplay
 import com.dayone.app.domain.model.collectSummaryNotesFromRecords
@@ -28,8 +29,9 @@ class BuildSelectedDatesSummaryUseCase(
         val selectedRecords = sortedDates.mapNotNull { recordsByDate[it] }
 
         val loggedDaysCount = selectedRecords.count { it.hasAnyLoggedData }
+        val feedingBreakdown = FeedingBreakdown.fromRecords(selectedRecords)
         val totalFeedings = selectedRecords.sumOf { it.feedingCount }
-        val totalMixedFeedings = selectedRecords.sumOf { it.mixedFeedingCount }
+        val totalMixedFeedings = feedingBreakdown.mixed
         val totalSupplementMl = selectedRecords.sumOf { it.supplementMl }
         val totalUrineCount = selectedRecords.sumOf { it.urineCount }
         val totalStoolCount = selectedRecords.sumOf { it.stoolCount }
@@ -74,6 +76,7 @@ class BuildSelectedDatesSummaryUseCase(
             loggedDaysCount = loggedDaysCount,
             totalFeedings = totalFeedings,
             totalMixedFeedings = totalMixedFeedings,
+            feedingBreakdown = feedingBreakdown,
             totalSupplementMl = totalSupplementMl,
             totalUrineCount = totalUrineCount,
             totalStoolCount = totalStoolCount,

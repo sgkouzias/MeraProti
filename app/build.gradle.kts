@@ -1,3 +1,6 @@
+import java.io.StringReader
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
@@ -15,22 +18,35 @@ android {
     applicationId = "gr.meraproti.app"
     minSdk = 26
     targetSdk = 36
-    versionCode = 10
-    versionName = "1.0.9"
+    versionCode = 11
+    versionName = "1.1.0"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
-  fun resolveSigningValue(key: String): String? =
+  val keystorePropertiesText = providers.fileContents(
+    rootProject.layout.projectDirectory.file("keystore.properties"),
+  ).asText.orNull
+  val keystoreProperties = Properties().apply {
+    if (!keystorePropertiesText.isNullOrBlank()) {
+      StringReader(keystorePropertiesText).use(::load)
+    }
+  }
+
+  fun resolveSigningValue(key: String, fallbackPropertyKey: String? = null): String? =
     providers.gradleProperty(key)
       .orElse(providers.environmentVariable(key))
       .orNull
       ?.trim()
       ?.takeIf { it.isNotEmpty() }
+      ?: keystoreProperties.getProperty(key)?.trim()?.takeIf { it.isNotEmpty() }
+      ?: fallbackPropertyKey?.let {
+        keystoreProperties.getProperty(it)?.trim()?.takeIf { value -> value.isNotEmpty() }
+      }
 
-  val releaseKeystorePath = resolveSigningValue("MERAPROTI_KEYSTORE_PATH")
-  val releaseKeystorePassword = resolveSigningValue("MERAPROTI_KEYSTORE_PASSWORD")
-  val releaseKeyAlias = resolveSigningValue("MERAPROTI_KEY_ALIAS")
-  val releaseKeyPassword = resolveSigningValue("MERAPROTI_KEY_PASSWORD")
+  val releaseKeystorePath = resolveSigningValue("MERAPROTI_KEYSTORE_PATH", "storeFile")
+  val releaseKeystorePassword = resolveSigningValue("MERAPROTI_KEYSTORE_PASSWORD", "storePassword")
+  val releaseKeyAlias = resolveSigningValue("MERAPROTI_KEY_ALIAS", "keyAlias")
+  val releaseKeyPassword = resolveSigningValue("MERAPROTI_KEY_PASSWORD", "keyPassword")
   val releaseKeystoreFile = releaseKeystorePath?.let { file(it) }
   val hasReleaseSigning = releaseKeystoreFile != null &&
     releaseKeystoreFile.exists() &&

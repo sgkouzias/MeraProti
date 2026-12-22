@@ -26,6 +26,76 @@ enum class FeedingType {
     MIXED,
 }
 
+/**
+ * Three-way feeding breakdown derived from [FeedingSlot] entries using the app's single
+ * [FeedingType] classification (`BREAST`, `SUPPLEMENT`, `MIXED`).
+ */
+data class FeedingBreakdown(
+    val breastOnly: Int = 0,
+    val formulaOnly: Int = 0,
+    val mixed: Int = 0,
+) {
+    val safeBreastOnly: Int
+        get() = breastOnly.coerceAtLeast(0)
+
+    val safeFormulaOnly: Int
+        get() = formulaOnly.coerceAtLeast(0)
+
+    val safeMixed: Int
+        get() = mixed.coerceAtLeast(0)
+
+    val total: Int
+        get() = safeBreastOnly + safeFormulaOnly + safeMixed
+
+    val hasAnyBreakdown: Boolean
+        get() = total > 0
+
+    operator fun plus(other: FeedingBreakdown): FeedingBreakdown = FeedingBreakdown(
+        breastOnly = safeBreastOnly + other.safeBreastOnly,
+        formulaOnly = safeFormulaOnly + other.safeFormulaOnly,
+        mixed = safeMixed + other.safeMixed,
+    )
+
+    companion object {
+        val EMPTY = FeedingBreakdown()
+
+        fun fromSlots(feedingSlots: Iterable<FeedingSlot>): FeedingBreakdown {
+            var breast = 0
+            var formula = 0
+            var mixed = 0
+            for (slot in feedingSlots) {
+                when (slot.feedingType) {
+                    FeedingType.BREAST -> breast++
+                    FeedingType.SUPPLEMENT -> formula++
+                    FeedingType.MIXED -> mixed++
+                }
+            }
+            return FeedingBreakdown(
+                breastOnly = breast,
+                formulaOnly = formula,
+                mixed = mixed,
+            )
+        }
+
+        fun fromRecords(records: Iterable<DayRecord>): FeedingBreakdown {
+            var breast = 0
+            var formula = 0
+            var mixed = 0
+            for (record in records) {
+                val b = record.feedingBreakdown
+                breast += b.breastOnly
+                formula += b.formulaOnly
+                mixed += b.mixed
+            }
+            return FeedingBreakdown(
+                breastOnly = breast,
+                formulaOnly = formula,
+                mixed = mixed,
+            )
+        }
+    }
+}
+
 /** Single timestamped feeding event belonging to a [DayRecord]. */
 data class FeedingSlot(
     val id: Long = 0L,
@@ -60,8 +130,11 @@ data class DayRecord(
     val feedingCount: Int
         get() = feedingSlots.size
 
+    val feedingBreakdown: FeedingBreakdown
+        get() = FeedingBreakdown.fromSlots(feedingSlots)
+
     val mixedFeedingCount: Int
-        get() = countMixedFeedingsInSlots(feedingSlots)
+        get() = feedingBreakdown.mixed
 
     val supplementPerFeedingMl: Float?
         get() = computeSupplementPerFeedingMl(supplementMl, feedingSlots.size)
@@ -103,7 +176,7 @@ fun hasBreastMilkInSlots(feedingSlots: Iterable<FeedingSlot>): Boolean =
 
 /** Counts feeding slots with [FeedingType.MIXED] (single source of truth across calendar & summaries). */
 fun countMixedFeedingsInSlots(feedingSlots: Iterable<FeedingSlot>): Int =
-    feedingSlots.count { it.feedingType == FeedingType.MIXED }
+    FeedingBreakdown.fromSlots(feedingSlots).mixed
 
 /** Chronological feeding note prepared for summary sharing. */
 data class SummaryNoteEntry(
@@ -182,6 +255,7 @@ data class ResolvedDaySummary(
     val date: LocalDate,
     val feedingCount: Int,
     val mixedFeedingCount: Int = 0,
+    val feedingBreakdown: FeedingBreakdown = FeedingBreakdown(mixed = mixedFeedingCount),
     val hasBreastMilk: Boolean,
     val supplementMl: Int,
     val urineCount: Int,
@@ -223,6 +297,7 @@ data class SelectedDatesSummary(
     val loggedDaysCount: Int,
     val totalFeedings: Int,
     val totalMixedFeedings: Int = 0,
+    val feedingBreakdown: FeedingBreakdown = FeedingBreakdown(mixed = totalMixedFeedings),
     val totalSupplementMl: Int,
     val totalUrineCount: Int,
     val totalStoolCount: Int,

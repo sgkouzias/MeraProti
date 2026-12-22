@@ -19,6 +19,7 @@ import com.dayone.app.domain.formatter.BabyTitleFormatter
 import com.dayone.app.domain.formatter.DATE_NUMERIC_FORMATTER
 import com.dayone.app.domain.formatter.DAY_MONTH_SHORT_FORMATTER
 import com.dayone.app.domain.formatter.DayShareSummaryInput
+import com.dayone.app.domain.formatter.FeedingBreakdownFormatter
 import com.dayone.app.domain.formatter.PeriodShareSummaryInput
 import com.dayone.app.domain.formatter.SelectedDatesShareSummaryInput
 import com.dayone.app.domain.formatter.SummaryShareFormatter
@@ -29,6 +30,7 @@ import com.dayone.app.domain.formatter.formatTimeMinutes
 import com.dayone.app.domain.formatter.formatWeightGramsAndKg
 import com.dayone.app.domain.formatter.normalizeWhitespace
 import com.dayone.app.domain.model.BabyGender
+import com.dayone.app.domain.model.FeedingBreakdown
 import com.dayone.app.domain.model.SummaryNoteEntry
 import com.dayone.app.domain.model.WeightDeltaSummary
 import com.dayone.app.domain.model.WeightDisplay
@@ -101,19 +103,13 @@ object DaySummaryCardRenderer {
 
     internal fun buildFeedingsCardSubtitle(
         totalFeedings: Int,
-        mixedFeedingCount: Int,
-        hasBreastMilk: Boolean = false,
+        feedingBreakdown: FeedingBreakdown = FeedingBreakdown.EMPTY,
     ): String? {
         if (totalFeedings <= 0) return "χωρίς καταγραφή"
-        val mixedClause = SummaryShareFormatter.formatMixedFeedingsClause(
-            mixedFeedingCount.coerceIn(0, totalFeedings),
+        return FeedingBreakdownFormatter.formatGreekBreakdownDetails(
+            total = totalFeedings,
+            breakdown = feedingBreakdown,
         )
-        return when {
-            mixedClause != null && hasBreastMilk -> "$mixedClause\nμε μητρικό γάλα"
-            mixedClause != null -> mixedClause
-            hasBreastMilk -> "με μητρικό γάλα"
-            else -> null
-        }
     }
 
     internal fun computeMetricTileHeight(
@@ -146,8 +142,7 @@ object DaySummaryCardRenderer {
 
         val feedingsSubtitle = buildFeedingsCardSubtitle(
             totalFeedings = effective.feedingCount,
-            mixedFeedingCount = effective.mixedFeedingCount,
-            hasBreastMilk = effective.hasBreastMilk,
+            feedingBreakdown = effective.feedingBreakdown,
         )
 
         val kpi = computeSupplementPerFeedingMl(effective.totalSupplementMl, effective.feedingCount)
@@ -228,7 +223,7 @@ object DaySummaryCardRenderer {
             pillLabel = pillLabel,
             subtitleLabel = effective.periodLabel,
             totalFeedings = effective.totalFeedings,
-            totalMixedFeedings = effective.totalMixedFeedings,
+            feedingBreakdown = effective.feedingBreakdown,
             totalSupplementMl = effective.totalSupplementMl,
             supplementPerFeedingMl = computeSupplementPerFeedingMl(effective.totalSupplementMl, effective.totalFeedings),
             totalUrineCount = effective.totalUrineCount,
@@ -268,7 +263,7 @@ object DaySummaryCardRenderer {
             pillLabel = pillLabel,
             subtitleLabel = subtitleLabel,
             totalFeedings = summary.totalFeedings,
-            totalMixedFeedings = summary.totalMixedFeedings,
+            feedingBreakdown = summary.feedingBreakdown,
             totalSupplementMl = summary.totalSupplementMl,
             supplementPerFeedingMl = summary.supplementPerFeedingMl,
             totalUrineCount = summary.totalUrineCount,
@@ -285,7 +280,7 @@ object DaySummaryCardRenderer {
         pillLabel: String,
         subtitleLabel: String,
         totalFeedings: Int,
-        totalMixedFeedings: Int = 0,
+        feedingBreakdown: FeedingBreakdown = FeedingBreakdown.EMPTY,
         totalSupplementMl: Int,
         supplementPerFeedingMl: Float?,
         totalUrineCount: Int,
@@ -297,8 +292,7 @@ object DaySummaryCardRenderer {
     ): DaySummaryCardModel {
         val feedingsSubtitle = buildFeedingsCardSubtitle(
             totalFeedings = totalFeedings,
-            mixedFeedingCount = totalMixedFeedings,
-            hasBreastMilk = false,
+            feedingBreakdown = feedingBreakdown,
         )
         val supplementSubtitle = when {
             supplementPerFeedingMl != null -> SupplementKpiFormatter.formatCompact(supplementPerFeedingMl)

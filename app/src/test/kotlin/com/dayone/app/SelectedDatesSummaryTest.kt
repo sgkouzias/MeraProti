@@ -6,6 +6,7 @@ import com.dayone.app.domain.formatter.SummaryShareFormatter
 import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.domain.model.BabyProfile
 import com.dayone.app.domain.model.DayRecord
+import com.dayone.app.domain.model.FeedingBreakdown
 import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
 import com.dayone.app.domain.model.TimeSeriesMetric
@@ -131,7 +132,8 @@ class SelectedDatesSummaryTest {
         assertTrue(lines[3].startsWith("• Θηλασμοί:"))
         assertFalse(formatted.contains("DayOne • Σύνοψη επιλεγμένων ημερών"))
         assertFalse(formatted.contains("Νεογνό:"))
-        assertTrue(formatted.contains("• Θηλασμοί: 20 εκ των οποίων οι 3 ήταν μικτοί"))
+        assertTrue(formatted.contains("• Θηλασμοί: 20 (17 μητρικά, 3 μικτοί)"))
+        assertFalse(formatted.contains("(με μητρικό γάλα)"))
         assertTrue(formatted.contains("• Συμπλήρωμα: 360 ml (18 ml/θηλ.)"))
         assertTrue(formatted.contains("• Πάνες: Ούρηση 18 • Κένωση 7"))
         assertTrue(formatted.contains("πραγματική ζύγιση (12/12/2026)"))
@@ -181,7 +183,7 @@ class SelectedDatesSummaryTest {
         assertEquals("Ημερομηνίες: 02/12, 05/12, 10/12 (2026) (3 ημέρες)", lines[1])
         assertEquals("────────────────────", lines[2])
         assertFalse(text.contains("Νεογνό:"))
-        assertTrue(text.contains("• Θηλασμοί: 20"))
+        assertTrue(text.contains("• Θηλασμοί: 20 (17 μητρικά, 3 μικτοί)"))
         assertTrue(text.contains("• Συμπλήρωμα: 400 ml (20 ml/θηλ.)"))
     }
 
@@ -801,35 +803,42 @@ class SelectedDatesSummaryTest {
 
         val zeroSummary = buildForMixed(0)
         assertEquals(0, zeroSummary.totalMixedFeedings)
+        assertEquals(FeedingBreakdown(breastOnly = 6, formulaOnly = 4, mixed = 0), zeroSummary.feedingBreakdown)
         val zeroInput = SelectedDatesShareSummaryInput(babyName = null, summary = zeroSummary)
-        assertTrue(SummaryShareFormatter.formatSelectedDatesSummary(zeroInput).lines().contains("• Θηλασμοί: 10"))
         assertTrue(
-            SummaryShareFormatter.formatSelectedDatesSummaryCompactChat(zeroInput).lines().contains("• Θηλασμοί: 10"),
+            SummaryShareFormatter.formatSelectedDatesSummary(zeroInput).lines()
+                .contains("• Θηλασμοί: 10 (6 μητρικά, 4 συμπλήρωμα)"),
         )
-        assertFalse(SummaryShareFormatter.formatSelectedDatesSummary(zeroInput).contains("μικτ"))
+        assertTrue(
+            SummaryShareFormatter.formatSelectedDatesSummaryCompactChat(zeroInput).lines()
+                .contains("• Θηλασμοί: 10 (6 μητρικά, 4 συμπλήρωμα)"),
+        )
+        assertFalse(SummaryShareFormatter.formatSelectedDatesSummary(zeroInput).contains("(με μητρικό γάλα)"))
 
         val oneSummary = buildForMixed(1)
         assertEquals(1, oneSummary.totalMixedFeedings)
+        assertEquals(FeedingBreakdown(breastOnly = 5, formulaOnly = 4, mixed = 1), oneSummary.feedingBreakdown)
         val oneInput = SelectedDatesShareSummaryInput(babyName = null, summary = oneSummary)
         assertTrue(
             SummaryShareFormatter.formatSelectedDatesSummary(oneInput).lines()
-                .contains("• Θηλασμοί: 10 εκ των οποίων ο 1 ήταν μικτός"),
+                .contains("• Θηλασμοί: 10 (5 μητρικά, 4 συμπλήρωμα, 1 μικτός)"),
         )
         assertTrue(
             SummaryShareFormatter.formatSelectedDatesSummaryCompactChat(oneInput).lines()
-                .contains("• Θηλασμοί: 10 εκ των οποίων ο 1 ήταν μικτός"),
+                .contains("• Θηλασμοί: 10 (5 μητρικά, 4 συμπλήρωμα, 1 μικτός)"),
         )
 
         val fiveSummary = buildForMixed(5)
         assertEquals(5, fiveSummary.totalMixedFeedings)
+        assertEquals(FeedingBreakdown(breastOnly = 1, formulaOnly = 4, mixed = 5), fiveSummary.feedingBreakdown)
         val fiveInput = SelectedDatesShareSummaryInput(babyName = null, summary = fiveSummary)
         assertTrue(
             SummaryShareFormatter.formatSelectedDatesSummary(fiveInput).lines()
-                .contains("• Θηλασμοί: 10 εκ των οποίων οι 5 ήταν μικτοί"),
+                .contains("• Θηλασμοί: 10 (1 μητρικό, 4 συμπλήρωμα, 5 μικτοί)"),
         )
         assertTrue(
             SummaryShareFormatter.formatSelectedDatesSummaryCompactChat(fiveInput).lines()
-                .contains("• Θηλασμοί: 10 εκ των οποίων οι 5 ήταν μικτοί"),
+                .contains("• Θηλασμοί: 10 (1 μητρικό, 4 συμπλήρωμα, 5 μικτοί)"),
         )
     }
 }

@@ -4,6 +4,19 @@
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-23
+
+### Ανάλυση θηλασμών σε 3 είδη, 2 συμπαγείς γραμμές στα κελιά μήνα & αφαίρεση «(με μητρικό γάλα)»
+- Προστέθηκαν το κοινό model **`FeedingBreakdown`** (`breastOnly`, `formulaOnly`, `mixed`, `fromSlots`, `fromRecords`) στο [`DayModels.kt`](app/src/main/kotlin/com/dayone/app/domain/model/DayModels.kt) και ο single-source-of-truth formatter **`FeedingBreakdownFormatter`** στο [`FeedingBreakdownFormatter.kt`](app/src/main/kotlin/com/dayone/app/domain/formatter/FeedingBreakdownFormatter.kt), χωρίς αλλαγή του Room schema. Διαδόθηκε το `feedingBreakdown` σε `DayRecord`, `ResolvedDaySummary`, `SelectedDatesSummary`, [`BuildSelectedDatesSummaryUseCase.kt`](app/src/main/kotlin/com/dayone/app/domain/usecase/BuildSelectedDatesSummaryUseCase.kt), [`CalendarViewModel.kt`](app/src/main/kotlin/com/dayone/app/ui/calendar/CalendarViewModel.kt) και [`DayEntryViewModel.kt`](app/src/main/kotlin/com/dayone/app/ui/dayentry/DayEntryViewModel.kt).
+- Ενημερώθηκε το [`CalendarDayGridCell.kt`](app/src/main/kotlin/com/dayone/app/ui/calendar/CalendarDayGridCell.kt) με 2 συμπαγείς γραμμές θηλασμών (1η: `"{total} θηλ."` στα `11.sp`/`13.sp`/`FontWeight.Medium`, 2η: compact ανάλυση με ελληνικά `Μ`/`Σ`, λατινικό `Mix` και διαχωριστικό μέσης τελείας `·`, παραλείποντας τα μηδενικά — π.χ. **`"(2Μ · 2Σ · 4Mix)"`**, **`"(6Μ · 2Mix)"`**, **`"(8Μ)"`**, στα `9.sp`/`11.sp`/`onSurfaceVariant`) μέσα σε `Column` με `heightIn(min = 56.dp)`, `PlatformTextStyle(includeFontPadding = false)`, `maxLines = 1`, `softWrap = false`, `TextOverflow.Ellipsis` και πλήρες προσβάσιμο ελληνικό `contentDescription`. Ενημερώθηκε επίσης το [`CalendarMonthGrid.kt`](app/src/main/kotlin/com/dayone/app/ui/calendar/CalendarMonthGrid.kt) (`fontScale.coerceIn(1f, 1.5f)`).
+- Εφαρμόστηκε η πλήρης φυσική ελληνική διατύπωση 3 ειδών (παραλείποντας τα μηδενικά, με σωστό ενικό/πληθυντικό, π.χ. **`"Θηλασμοί: 8 (2 μητρικά, 2 συμπλήρωμα, 4 μικτοί)"`**, **`"Θηλασμοί: 10 (7 μητρικά, 3 μικτοί)"`**) σε όλες τις συνόψεις **Ημέρας**, **Μήνα** και **Επιλεγμένων ημερών** (πλήρες κείμενο/clipboard, compact chat και κάρτες PNG) μέσω [`SummaryShareFormatter.kt`](app/src/main/kotlin/com/dayone/app/domain/formatter/SummaryShareFormatter.kt) και [`DaySummaryCardRenderer.kt`](app/src/main/kotlin/com/dayone/app/ui/share/DaySummaryCardRenderer.kt), διατηρώντας τον δείκτη `ml/θηλ.` (βάσει του συνόλου) αμετάβλητο.
+- Αφαιρέθηκε πλήρως ο πλεονασμός **«(με μητρικό γάλα)»** (καθώς και οι παραλλαγές `"(μητρικό)"` / `"με μητρικό γάλα"`) από όλες τις παραγόμενες συνόψεις κειμένου, clipboard, compact chat και PNG.
+- Προστέθηκε το [`FeedingBreakdownFormatterTest.kt`](app/src/test/kotlin/com/dayone/app/FeedingBreakdownFormatterTest.kt) και ενημερώθηκαν τα [`CalendarDayOneTest.kt`](app/src/test/kotlin/com/dayone/app/CalendarDayOneTest.kt), [`DerivedBreastMilkTest.kt`](app/src/test/kotlin/com/dayone/app/DerivedBreastMilkTest.kt), [`SummaryShareFormatterTest.kt`](app/src/test/kotlin/com/dayone/app/SummaryShareFormatterTest.kt), [`SelectedDatesSummaryTest.kt`](app/src/test/kotlin/com/dayone/app/SelectedDatesSummaryTest.kt), [`DaySummaryShareTest.kt`](app/src/test/kotlin/com/dayone/app/DaySummaryShareTest.kt) και [`CalendarCellMixedFeedingsUiTest.kt`](app/src/androidTest/kotlin/com/dayone/app/CalendarCellMixedFeedingsUiTest.kt).
+
+### Έκδοση, Υπογραφή & Τεκμηρίωση
+- Ορισμός έκδοσης **`1.1.0`** (`versionCode = 11`) στο [`app/build.gradle.kts`](app/build.gradle.kts) με configuration-cache-safe fallback ανάγνωσης signing values από `keystore.properties` (χωρίς hardcoded μυστικά, env vars / Gradle properties παραμένουν κύρια πηγή για το CI).
+- Ενημέρωση των [`README.md`](README.md) και [`SECURITY.md`](SECURITY.md) και επιβεβαίωση συνέπειας του [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md) και του [`.github/workflows/release.yml`](.github/workflows/release.yml).
+
 ## [1.0.9] - 2026-12-23
 
 ### Πλήθος μικτών θηλασμών στις συνόψεις (κείμενο & PNG)

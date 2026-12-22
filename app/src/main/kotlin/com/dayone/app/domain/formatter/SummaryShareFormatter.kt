@@ -1,6 +1,7 @@
 package com.dayone.app.domain.formatter
 
 import com.dayone.app.domain.model.BabyGender
+import com.dayone.app.domain.model.FeedingBreakdown
 import com.dayone.app.domain.model.SelectedDatesSummary
 import com.dayone.app.domain.model.SummaryNoteEntry
 import com.dayone.app.domain.model.WeightDeltaSummary
@@ -21,7 +22,8 @@ data class DayShareSummaryInput(
     val date: LocalDate,
     val feedingCount: Int,
     val mixedFeedingCount: Int = 0,
-    val hasBreastMilk: Boolean,
+    val feedingBreakdown: FeedingBreakdown = FeedingBreakdown(mixed = mixedFeedingCount),
+    val hasBreastMilk: Boolean = false,
     val totalSupplementMl: Int,
     val urineCount: Int,
     val stoolCount: Int,
@@ -49,6 +51,7 @@ data class PeriodShareSummaryInput(
     val loggedDaysCount: Int,
     val totalFeedings: Int,
     val totalMixedFeedings: Int = 0,
+    val feedingBreakdown: FeedingBreakdown = FeedingBreakdown(mixed = totalMixedFeedings),
     val totalSupplementMl: Int,
     val totalUrineCount: Int,
     val totalStoolCount: Int,
@@ -98,37 +101,14 @@ object SummaryShareFormatter {
     private val PERIOD_YEAR_REGEX = Regex("\\b(\\d{4})\\b")
 
     /**
-     * Formats the Greek mixed-feedings clause shared by text summaries and PNG summary cards.
-     *
-     * - `mixedCount <= 0` -> `null`
-     * - `mixedCount == 1` -> `"εκ των οποίων ο 1 ήταν μικτός"`
-     * - `mixedCount >= 2` -> `"εκ των οποίων οι $mixedCount ήταν μικτοί"`
-     */
-    fun formatMixedFeedingsClause(mixedCount: Int): String? = when {
-        mixedCount <= 0 -> null
-        mixedCount == 1 -> "εκ των οποίων ο 1 ήταν μικτός"
-        else -> "εκ των οποίων οι $mixedCount ήταν μικτοί"
-    }
-
-    /**
      * Single source of truth for the feedings summary line across Day, Month, and Selected Dates:
-     * - `mixedCount == 0` -> `Θηλασμοί: {total}`
-     * - `mixedCount == 1` -> `Θηλασμοί: {total} εκ των οποίων ο 1 ήταν μικτός`
-     * - `mixedCount >= 2` -> `Θηλασμοί: {total} εκ των οποίων οι {mixedCount} ήταν μικτοί`
+     * - without breakdown -> `Θηλασμοί: {total}`
+     * - with breakdown -> `Θηλασμοί: {total} (2 μητρικά, 2 συμπλήρωμα, 4 μικτοί)`
      */
     fun formatFeedingsSummaryLine(
         total: Int,
-        mixedCount: Int,
-    ): String {
-        val safeTotal = total.coerceAtLeast(0)
-        val safeMixed = mixedCount.coerceIn(0, safeTotal)
-        val mixedClause = formatMixedFeedingsClause(safeMixed)
-        return if (mixedClause != null) {
-            "Θηλασμοί: $safeTotal $mixedClause"
-        } else {
-            "Θηλασμοί: $safeTotal"
-        }
-    }
+        breakdown: FeedingBreakdown = FeedingBreakdown.EMPTY,
+    ): String = FeedingBreakdownFormatter.formatFullGreekSummary(total, breakdown)
 
     /**
      * Formats a single-day summary starting with an uppercase Greek title (`ΣΥΝΟΨΗ ΗΜΕΡΑΣ ...`),
@@ -148,9 +128,7 @@ object SummaryShareFormatter {
         lines += "Ημερομηνία: ${DATE_NUMERIC_FORMATTER.format(effective.date)}"
         lines += SUMMARY_DIVIDER
 
-        val breastMilkSuffix = if (effective.hasBreastMilk) " (με μητρικό γάλα)" else ""
-        val feedingsLine = formatFeedingsSummaryLine(effective.feedingCount, effective.mixedFeedingCount)
-        lines += "• $feedingsLine$breastMilkSuffix"
+        lines += "• ${formatFeedingsSummaryLine(effective.feedingCount, effective.feedingBreakdown)}"
 
         val kpi = computeSupplementPerFeedingMl(effective.totalSupplementMl, effective.feedingCount)
         lines += formatSupplementLine(effective.totalSupplementMl, kpi)
@@ -193,9 +171,7 @@ object SummaryShareFormatter {
 
         val metricLines = mutableListOf<String>()
         if (effective.feedingCount > 0) {
-            val breastMilkSuffix = if (effective.hasBreastMilk) " (μητρικό)" else ""
-            val feedingsLine = formatFeedingsSummaryLine(effective.feedingCount, effective.mixedFeedingCount)
-            metricLines += "• $feedingsLine$breastMilkSuffix"
+            metricLines += "• ${formatFeedingsSummaryLine(effective.feedingCount, effective.feedingBreakdown)}"
         }
 
         if (effective.totalSupplementMl > 0) {
@@ -275,7 +251,7 @@ object SummaryShareFormatter {
         }
         lines += SUMMARY_DIVIDER
 
-        lines += "• ${formatFeedingsSummaryLine(effective.totalFeedings, effective.totalMixedFeedings)}"
+        lines += "• ${formatFeedingsSummaryLine(effective.totalFeedings, effective.feedingBreakdown)}"
 
         val kpi = computeSupplementPerFeedingMl(effective.totalSupplementMl, effective.totalFeedings)
         lines += formatSupplementLine(effective.totalSupplementMl, kpi)
@@ -324,7 +300,7 @@ object SummaryShareFormatter {
         val periodYear = PERIOD_YEAR_REGEX.find(effective.periodLabel)?.groupValues?.get(1)?.toIntOrNull()
         val metricLines = buildAggregateCompactMetricLines(
             totalFeedings = effective.totalFeedings,
-            totalMixedFeedings = effective.totalMixedFeedings,
+            feedingBreakdown = effective.feedingBreakdown,
             totalSupplementMl = effective.totalSupplementMl,
             supplementPerFeedingMl = computeSupplementPerFeedingMl(effective.totalSupplementMl, effective.totalFeedings),
             totalUrineCount = effective.totalUrineCount,
@@ -428,7 +404,7 @@ object SummaryShareFormatter {
         lines += "Ημερομηνίες: $datesLabel$daysSuffix"
         lines += SUMMARY_DIVIDER
 
-        lines += "• ${formatFeedingsSummaryLine(summary.totalFeedings, summary.totalMixedFeedings)}"
+        lines += "• ${formatFeedingsSummaryLine(summary.totalFeedings, summary.feedingBreakdown)}"
         lines += formatSupplementLine(summary.totalSupplementMl, summary.supplementPerFeedingMl)
         lines += "• Πάνες: Ούρηση ${summary.totalUrineCount} • Κένωση ${summary.totalStoolCount}"
 
@@ -487,7 +463,7 @@ object SummaryShareFormatter {
             sortedSelected.first().year != sortedSelected.last().year
         val metricLines = buildAggregateCompactMetricLines(
             totalFeedings = summary.totalFeedings,
-            totalMixedFeedings = summary.totalMixedFeedings,
+            feedingBreakdown = summary.feedingBreakdown,
             totalSupplementMl = summary.totalSupplementMl,
             supplementPerFeedingMl = summary.supplementPerFeedingMl,
             totalUrineCount = summary.totalUrineCount,
@@ -509,7 +485,7 @@ object SummaryShareFormatter {
 
     private fun buildAggregateCompactMetricLines(
         totalFeedings: Int,
-        totalMixedFeedings: Int,
+        feedingBreakdown: FeedingBreakdown = FeedingBreakdown.EMPTY,
         totalSupplementMl: Int,
         supplementPerFeedingMl: Float?,
         totalUrineCount: Int,
@@ -520,7 +496,7 @@ object SummaryShareFormatter {
     ): List<String> {
         val metricLines = mutableListOf<String>()
         if (totalFeedings > 0) {
-            metricLines += "• ${formatFeedingsSummaryLine(totalFeedings, totalMixedFeedings)}"
+            metricLines += "• ${formatFeedingsSummaryLine(totalFeedings, feedingBreakdown)}"
         }
         if (totalSupplementMl > 0) {
             metricLines += if (supplementPerFeedingMl != null) {

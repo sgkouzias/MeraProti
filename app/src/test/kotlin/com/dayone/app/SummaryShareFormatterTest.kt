@@ -7,6 +7,7 @@ import com.dayone.app.domain.formatter.SummaryShareFormatter
 import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.domain.model.BabyProfile
 import com.dayone.app.domain.model.DayRecord
+import com.dayone.app.domain.model.FeedingBreakdown
 import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
 import com.dayone.app.domain.model.SummaryNoteEntry
@@ -62,7 +63,9 @@ class SummaryShareFormatterTest {
         assertFalse(text.contains("DayOne • Σύνοψη ημέρας"))
         assertFalse(text.contains("Νεογνό:"))
         assertFalse(text.contains("*"))
-        assertTrue(text.contains("Θηλασμοί: 8 (με μητρικό γάλα)"))
+        assertTrue(text.lines().contains("• Θηλασμοί: 8"))
+        assertFalse(text.contains("(με μητρικό γάλα)"))
+        assertFalse(text.contains("(μητρικό)"))
         assertTrue(text.contains("Συμπλήρωμα: 310 ml (38,8 ml/θηλ.)"))
         assertTrue(text.contains("Πάνες: Ούρηση 6 • Κένωση 3"))
         assertTrue(text.contains("πραγματική ζύγιση"))
@@ -817,102 +820,101 @@ class SummaryShareFormatterTest {
     }
 
     @Test
-    fun `formatMixedFeedingsClause and formatFeedingsSummaryLine handle 0, 1, multiple, and clamped bounds`() {
-        assertEquals(null, SummaryShareFormatter.formatMixedFeedingsClause(0))
-        assertEquals(null, SummaryShareFormatter.formatMixedFeedingsClause(-2))
-        assertEquals("εκ των οποίων ο 1 ήταν μικτός", SummaryShareFormatter.formatMixedFeedingsClause(1))
-        assertEquals("εκ των οποίων οι 5 ήταν μικτοί", SummaryShareFormatter.formatMixedFeedingsClause(5))
-
-        assertEquals("Θηλασμοί: 0", SummaryShareFormatter.formatFeedingsSummaryLine(total = 0, mixedCount = 0))
-        assertEquals("Θηλασμοί: 10", SummaryShareFormatter.formatFeedingsSummaryLine(total = 10, mixedCount = 0))
-        assertEquals("Θηλασμοί: 10", SummaryShareFormatter.formatFeedingsSummaryLine(total = 10, mixedCount = -3))
+    fun `formatFeedingsSummaryLine handles zero, singular, plural, omitted zeros, and fallback`() {
+        assertEquals("Θηλασμοί: 0", SummaryShareFormatter.formatFeedingsSummaryLine(total = 0))
+        assertEquals("Θηλασμοί: 10", SummaryShareFormatter.formatFeedingsSummaryLine(total = 10))
         assertEquals(
-            "Θηλασμοί: 10 εκ των οποίων ο 1 ήταν μικτός",
-            SummaryShareFormatter.formatFeedingsSummaryLine(total = 10, mixedCount = 1),
+            "Θηλασμοί: 8 (2 μητρικά, 2 συμπλήρωμα, 4 μικτοί)",
+            SummaryShareFormatter.formatFeedingsSummaryLine(
+                total = 8,
+                breakdown = FeedingBreakdown(breastOnly = 2, formulaOnly = 2, mixed = 4),
+            ),
         )
         assertEquals(
-            "Θηλασμοί: 1 εκ των οποίων ο 1 ήταν μικτός",
-            SummaryShareFormatter.formatFeedingsSummaryLine(total = 1, mixedCount = 1),
+            "Θηλασμοί: 10 (7 μητρικά, 3 μικτοί)",
+            SummaryShareFormatter.formatFeedingsSummaryLine(
+                total = 10,
+                breakdown = FeedingBreakdown(breastOnly = 7, formulaOnly = 0, mixed = 3),
+            ),
         )
         assertEquals(
-            "Θηλασμοί: 10 εκ των οποίων οι 5 ήταν μικτοί",
-            SummaryShareFormatter.formatFeedingsSummaryLine(total = 10, mixedCount = 5),
+            "Θηλασμοί: 3 (1 μητρικό, 1 συμπλήρωμα, 1 μικτός)",
+            SummaryShareFormatter.formatFeedingsSummaryLine(
+                total = 3,
+                breakdown = FeedingBreakdown(breastOnly = 1, formulaOnly = 1, mixed = 1),
+            ),
         )
         assertEquals(
-            "Θηλασμοί: 4 εκ των οποίων οι 4 ήταν μικτοί",
-            SummaryShareFormatter.formatFeedingsSummaryLine(total = 4, mixedCount = 9),
+            "Θηλασμοί: 0",
+            SummaryShareFormatter.formatFeedingsSummaryLine(
+                total = -2,
+                breakdown = FeedingBreakdown(breastOnly = 1, formulaOnly = 1, mixed = 1),
+            ),
         )
-        assertEquals("Θηλασμοί: 0", SummaryShareFormatter.formatFeedingsSummaryLine(total = -2, mixedCount = 3))
     }
 
     @Test
-    fun `formatDaySummary and DayEntryUiState include mixed feedings for 0, 1, and 5 of 10`() {
+    fun `formatDaySummary and DayEntryUiState use 3-type breakdown and omit breast-milk suffix`() {
         val date = LocalDate.of(2026, 12, 23)
-        fun dayStateWithMixed(mixedCount: Int): DayEntryUiState = DayEntryUiState(
-            date = date,
-            babyName = "Μαρία",
-            feedingSlots = List(10) { idx ->
-                FeedingSlot(
-                    id = idx + 1L,
-                    dayDate = date,
-                    timeMinutesOfDay = idx * 120,
-                    feedingType = if (idx < mixedCount) FeedingType.MIXED else FeedingType.BREAST,
-                    amountMl = if (idx < mixedCount) 30 else 0,
-                )
-            },
-        )
+        fun dayStateWith(breast: Int, formula: Int, mixed: Int): DayEntryUiState {
+            val slots = buildList {
+                repeat(breast) { i ->
+                    add(FeedingSlot(id = size + 1L, dayDate = date, timeMinutesOfDay = i * 60, feedingType = FeedingType.BREAST))
+                }
+                repeat(formula) { i ->
+                    add(FeedingSlot(id = size + 1L, dayDate = date, timeMinutesOfDay = 300 + i * 60, feedingType = FeedingType.SUPPLEMENT, amountMl = 60))
+                }
+                repeat(mixed) { i ->
+                    add(FeedingSlot(id = size + 1L, dayDate = date, timeMinutesOfDay = 600 + i * 60, feedingType = FeedingType.MIXED, amountMl = 30))
+                }
+            }
+            return DayEntryUiState(date = date, babyName = "Μαρία", feedingSlots = slots)
+        }
 
-        val zeroState = dayStateWithMixed(0)
-        assertEquals(0, zeroState.mixedFeedingCount)
-        assertTrue(zeroState.shareSummaryText.lines().contains("• Θηλασμοί: 10 (με μητρικό γάλα)"))
-        assertFalse(zeroState.shareSummaryText.contains("μικτ"))
+        val allThree = dayStateWith(breast = 2, formula = 2, mixed = 4)
+        assertEquals(FeedingBreakdown(2, 2, 4), allThree.feedingBreakdown)
+        assertTrue(allThree.shareSummaryText.lines().contains("• Θηλασμοί: 8 (2 μητρικά, 2 συμπλήρωμα, 4 μικτοί)"))
+        assertTrue(allThree.shareSummaryText.contains("• Συμπλήρωμα: 240 ml (30 ml/θηλ.)"))
+        assertFalse(allThree.shareSummaryText.contains("(με μητρικό γάλα)"))
 
-        val oneState = dayStateWithMixed(1)
-        assertEquals(1, oneState.mixedFeedingCount)
-        assertTrue(
-            oneState.shareSummaryText.lines()
-                .contains("• Θηλασμοί: 10 εκ των οποίων ο 1 ήταν μικτός (με μητρικό γάλα)"),
-        )
+        val noFormula = dayStateWith(breast = 7, formula = 0, mixed = 3)
+        assertTrue(noFormula.shareSummaryText.lines().contains("• Θηλασμοί: 10 (7 μητρικά, 3 μικτοί)"))
+        assertFalse(noFormula.shareSummaryText.contains("(με μητρικό γάλα)"))
 
-        val fiveState = dayStateWithMixed(5)
-        assertEquals(5, fiveState.mixedFeedingCount)
-        assertTrue(
-            fiveState.shareSummaryText.lines()
-                .contains("• Θηλασμοί: 10 εκ των οποίων οι 5 ήταν μικτοί (με μητρικό γάλα)"),
-        )
+        val breastOnly = dayStateWith(breast = 8, formula = 0, mixed = 0)
+        assertTrue(breastOnly.shareSummaryText.lines().contains("• Θηλασμοί: 8 (8 μητρικά)"))
+        assertFalse(breastOnly.shareSummaryText.contains("(με μητρικό γάλα)"))
+
+        val singulars = dayStateWith(breast = 1, formula = 1, mixed = 1)
+        assertTrue(singulars.shareSummaryText.lines().contains("• Θηλασμοί: 3 (1 μητρικό, 1 συμπλήρωμα, 1 μικτός)"))
+        assertFalse(singulars.shareSummaryText.contains("(με μητρικό γάλα)"))
     }
 
     @Test
-    fun `formatPeriodSummary and buildCalendarUiState include mixed feedings for 0, 1, and 5 of 10`() {
+    fun `formatPeriodSummary and buildCalendarUiState use 3-type breakdown and omit breast-milk suffix`() {
         val d1 = LocalDate.of(2026, 12, 10)
         val d2 = LocalDate.of(2026, 12, 11)
-        fun calendarStateWithMixed(mixedCount: Int) = buildCalendarUiState(
+        val calendarState = buildCalendarUiState(
             month = YearMonth.of(2026, 12),
             today = d2,
             records = listOf(
                 DayRecord(
                     date = d1,
-                    feedingSlots = List(5) { idx ->
-                        FeedingSlot(
-                            id = idx + 1L,
-                            dayDate = d1,
-                            timeMinutesOfDay = idx * 120,
-                            feedingType = if (idx < mixedCount) FeedingType.MIXED else FeedingType.SUPPLEMENT,
-                            amountMl = 40,
-                        )
-                    },
+                    feedingSlots = listOf(
+                        FeedingSlot(1L, d1, 60, FeedingType.BREAST),
+                        FeedingSlot(2L, d1, 180, FeedingType.SUPPLEMENT, amountMl = 40),
+                        FeedingSlot(3L, d1, 300, FeedingType.SUPPLEMENT, amountMl = 40),
+                        FeedingSlot(4L, d1, 420, FeedingType.MIXED, amountMl = 30),
+                    ),
                 ),
                 DayRecord(
                     date = d2,
-                    feedingSlots = List(5) { idx ->
-                        val globalIdx = idx + 5
-                        FeedingSlot(
-                            id = globalIdx + 1L,
-                            dayDate = d2,
-                            timeMinutesOfDay = idx * 120,
-                            feedingType = if (globalIdx < mixedCount) FeedingType.MIXED else FeedingType.BREAST,
-                        )
-                    },
+                    feedingSlots = listOf(
+                        FeedingSlot(5L, d2, 60, FeedingType.BREAST),
+                        FeedingSlot(6L, d2, 180, FeedingType.MIXED, amountMl = 30),
+                        FeedingSlot(7L, d2, 300, FeedingType.MIXED, amountMl = 30),
+                        FeedingSlot(8L, d2, 420, FeedingType.MIXED, amountMl = 30),
+                    ),
                 ),
             ),
             priorWeight = null,
@@ -920,23 +922,12 @@ class SummaryShareFormatterTest {
             resolveWeightCarryForward = ResolveWeightCarryForwardUseCase(),
         )
 
-        val zeroState = calendarStateWithMixed(0)
-        assertEquals(0, zeroState.monthTotalMixedFeedings)
-        assertTrue(zeroState.periodShareSummaryText.lines().contains("• Θηλασμοί: 10"))
-        assertFalse(zeroState.periodShareSummaryText.contains("μικτ"))
-
-        val oneState = calendarStateWithMixed(1)
-        assertEquals(1, oneState.monthTotalMixedFeedings)
+        assertEquals(FeedingBreakdown(2, 2, 4), calendarState.monthFeedingBreakdown)
         assertTrue(
-            oneState.periodShareSummaryText.lines()
-                .contains("• Θηλασμοί: 10 εκ των οποίων ο 1 ήταν μικτός"),
+            calendarState.periodShareSummaryText.lines()
+                .contains("• Θηλασμοί: 8 (2 μητρικά, 2 συμπλήρωμα, 4 μικτοί)"),
         )
-
-        val fiveState = calendarStateWithMixed(5)
-        assertEquals(5, fiveState.monthTotalMixedFeedings)
-        assertTrue(
-            fiveState.periodShareSummaryText.lines()
-                .contains("• Θηλασμοί: 10 εκ των οποίων οι 5 ήταν μικτοί"),
-        )
+        assertTrue(calendarState.periodShareSummaryText.contains("• Συμπλήρωμα: 200 ml (25 ml/θηλ.)"))
+        assertFalse(calendarState.periodShareSummaryText.contains("(με μητρικό γάλα)"))
     }
 }

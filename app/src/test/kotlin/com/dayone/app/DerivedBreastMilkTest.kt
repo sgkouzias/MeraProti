@@ -137,9 +137,10 @@ class DerivedBreastMilkTest {
     }
 
     @Test
-    fun `DayEntryUiState derives hasBreastMilk and reflects it in shareSummaryText`() {
+    fun `DayEntryUiState derives hasBreastMilk and shareSummaryText uses 3-type breakdown without breast-milk suffix`() {
         val emptyState = DayEntryUiState(date = date, feedingSlots = emptyList())
         assertFalse(emptyState.hasBreastMilk)
+        assertTrue(emptyState.shareSummaryText.lines().contains("• Θηλασμοί: 0"))
         assertFalse(emptyState.shareSummaryText.contains("(με μητρικό γάλα)"))
 
         val supplementState = DayEntryUiState(
@@ -147,6 +148,7 @@ class DerivedBreastMilkTest {
             feedingSlots = listOf(FeedingSlot(1L, date, 120, FeedingType.SUPPLEMENT, amountMl = 60)),
         )
         assertFalse(supplementState.hasBreastMilk)
+        assertTrue(supplementState.shareSummaryText.lines().contains("• Θηλασμοί: 1 (1 συμπλήρωμα)"))
         assertFalse(supplementState.shareSummaryText.contains("(με μητρικό γάλα)"))
 
         val breastState = DayEntryUiState(
@@ -154,14 +156,16 @@ class DerivedBreastMilkTest {
             feedingSlots = listOf(FeedingSlot(1L, date, 120, FeedingType.BREAST)),
         )
         assertTrue(breastState.hasBreastMilk)
-        assertTrue(breastState.shareSummaryText.contains("(με μητρικό γάλα)"))
+        assertTrue(breastState.shareSummaryText.lines().contains("• Θηλασμοί: 1 (1 μητρικό)"))
+        assertFalse(breastState.shareSummaryText.contains("(με μητρικό γάλα)"))
 
         val mixedState = DayEntryUiState(
             date = date,
             feedingSlots = listOf(FeedingSlot(1L, date, 120, FeedingType.MIXED, amountMl = 45)),
         )
         assertTrue(mixedState.hasBreastMilk)
-        assertTrue(mixedState.shareSummaryText.contains("(με μητρικό γάλα)"))
+        assertTrue(mixedState.shareSummaryText.lines().contains("• Θηλασμοί: 1 (1 μικτός)"))
+        assertFalse(mixedState.shareSummaryText.contains("(με μητρικό γάλα)"))
     }
 
     @Test

@@ -1,6 +1,5 @@
 package com.dayone.app
 
-import androidx.compose.ui.text.font.FontWeight
 import com.dayone.app.domain.formatter.BabyTitleFormatter
 import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.domain.model.BabyProfile
@@ -16,7 +15,6 @@ import com.dayone.app.ui.calendar.buildCalendarUiState
 import com.dayone.app.ui.dayentry.DayEntryViewModel
 import com.dayone.app.domain.usecase.ManageFeedingSlotUseCase
 import com.dayone.app.domain.usecase.SaveDayRecordUseCase
-import com.dayone.app.ui.theme.TABULAR_NUMBERS_FEATURE
 import com.dayone.app.ui.util.GreekFormatters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -230,10 +228,11 @@ class CalendarDayOneTest {
 
         assertFalse(display.showDayOneBadge)
         assertEquals("3 θηλ.", display.feedingsLabel)
-        assertEquals("2 μικτ.", display.mixedFeedingsLabel)
+        assertEquals("(1Σ · 2Mix)", display.feedingsBreakdownLabel)
         assertEquals("285ml", display.supplementLabel)
         assertEquals("95ml/θηλ.", display.supplementPerFeedingLabel)
         assertEquals(GreekFormatters.formatWeightKgCompact(3450f), display.weightLabel)
+        assertTrue(display.accessibilityDescription!!.contains("Θηλασμοί: 3 (1 συμπλήρωμα, 2 μικτοί)"))
     }
 
     @Test
@@ -269,10 +268,11 @@ class CalendarDayOneTest {
         assertTrue(display.showDayOneBadge)
         assertEquals(5, display.visibleIndicatorCount)
         assertEquals("2 θηλ.", display.feedingsLabel)
-        assertEquals("1 μικτ.", display.mixedFeedingsLabel)
+        assertEquals("(1Μ · 1Mix)", display.feedingsBreakdownLabel)
         assertEquals("40ml", display.supplementLabel)
         assertEquals("20ml/θηλ.", display.supplementPerFeedingLabel)
         assertEquals(GreekFormatters.formatWeightKgCompact(3280f), display.weightLabel)
+        assertTrue(display.accessibilityDescription!!.contains("Θηλασμοί: 2 (1 μητρικό, 1 μικτός)"))
     }
 
     @Test
@@ -386,7 +386,7 @@ class CalendarDayOneTest {
         val display = buildCalendarCellDisplayContent(dec15Cell)
 
         assertEquals("1 θηλ.", display.feedingsLabel)
-        assertNull(display.mixedFeedingsLabel)
+        assertEquals("(1Σ)", display.feedingsBreakdownLabel)
         assertEquals("120ml", display.supplementLabel)
         assertEquals("120ml/θηλ.", display.supplementPerFeedingLabel)
         assertNull(display.weightLabel)
@@ -448,25 +448,25 @@ class CalendarDayOneTest {
 
         // 310 / 8 = 38.75 -> 38,8ml/θηλ.
         val dec10Display = buildCalendarCellDisplayContent(state.cells.single { it.date == dec10 })
-        assertEquals("8 μικτ.", dec10Display.mixedFeedingsLabel)
+        assertEquals("(8Mix)", dec10Display.feedingsBreakdownLabel)
         assertEquals("38,8ml/θηλ.", dec10Display.supplementPerFeedingLabel)
 
         // 272 / 8 = 34 -> 34ml/θηλ.
         val dec11Display = buildCalendarCellDisplayContent(state.cells.single { it.date == dec11 })
-        assertEquals("8 μικτ.", dec11Display.mixedFeedingsLabel)
+        assertEquals("(8Mix)", dec11Display.feedingsBreakdownLabel)
         assertEquals("34ml/θηλ.", dec11Display.supplementPerFeedingLabel)
 
         // >0 feedings, 0 ml -> hidden
         val dec12Display = buildCalendarCellDisplayContent(state.cells.single { it.date == dec12 })
         assertEquals("2 θηλ.", dec12Display.feedingsLabel)
-        assertNull(dec12Display.mixedFeedingsLabel)
+        assertEquals("(2Μ)", dec12Display.feedingsBreakdownLabel)
         assertNull(dec12Display.supplementLabel)
         assertNull(dec12Display.supplementPerFeedingLabel)
 
         // 0 feedings, 0 ml -> hidden
         val dec13Display = buildCalendarCellDisplayContent(state.cells.single { it.date == dec13 })
         assertNull(dec13Display.feedingsLabel)
-        assertNull(dec13Display.mixedFeedingsLabel)
+        assertNull(dec13Display.feedingsBreakdownLabel)
         assertNull(dec13Display.supplementLabel)
         assertNull(dec13Display.supplementPerFeedingLabel)
 
@@ -488,7 +488,7 @@ class CalendarDayOneTest {
 
         // Padding cell with null summary -> hidden
         val paddingDisplay = buildCalendarCellDisplayContent(CalendarDayCell(date = null, summary = null))
-        assertNull(paddingDisplay.mixedFeedingsLabel)
+        assertNull(paddingDisplay.feedingsBreakdownLabel)
         assertNull(paddingDisplay.supplementPerFeedingLabel)
     }
 
@@ -633,7 +633,8 @@ class CalendarDayOneTest {
                 assertNotSame(prev, next)
                 assertEquals(1, next.summary?.feedingCount)
                 assertEquals(60, next.summary?.supplementMl)
-                assertEquals("1 θηλ.", next.displayContent.styledFeedings?.text)
+                assertEquals("1 θηλ.", next.displayContent.feedingsLabel)
+                assertEquals("(1Σ)", next.displayContent.feedingsBreakdownLabel)
                 assertEquals("60ml", next.displayContent.styledSupplement?.text)
             } else {
                 assertSame("Cell at index $i (date=${next.date}) should be reused", prev, next)
@@ -757,24 +758,19 @@ class CalendarDayOneTest {
         )
 
         val dec1Display = state.cells.single { it.date == dec1 }.displayContent
-        assertNull(dec1Display.mixedFeedingsLabel)
-        assertNull(dec1Display.styledMixedFeedings)
+        assertEquals("2 θηλ.", dec1Display.feedingsLabel)
+        assertEquals("(1Μ · 1Σ)", dec1Display.feedingsBreakdownLabel)
 
         val dec2Display = state.cells.single { it.date == dec2 }.displayContent
-        assertEquals("1 μικτ.", dec2Display.mixedFeedingsLabel)
-        assertEquals("1 μικτ.", dec2Display.styledMixedFeedings?.text)
+        assertEquals("3 θηλ.", dec2Display.feedingsLabel)
+        assertEquals("(1Μ · 1Σ · 1Mix)", dec2Display.feedingsBreakdownLabel)
 
         val dec3Display = state.cells.single { it.date == dec3 }.displayContent
         assertEquals("12 θηλ.", dec3Display.feedingsLabel)
-        assertEquals("10 μικτ.", dec3Display.mixedFeedingsLabel)
-        val styled = dec3Display.styledMixedFeedings!!
-        assertEquals("10 μικτ.", styled.text)
-        val numberSpan = styled.spanStyles.single { it.start == 0 && it.end == 2 }
-        assertEquals(FontWeight.SemiBold, numberSpan.item.fontWeight)
-        assertEquals(TABULAR_NUMBERS_FEATURE, numberSpan.item.fontFeatureSettings)
-        val labelSpan = styled.spanStyles.single { it.start == 2 && it.end == styled.text.length }
-        assertEquals(FontWeight.Normal, labelSpan.item.fontWeight)
-        assertEquals(TABULAR_NUMBERS_FEATURE, labelSpan.item.fontFeatureSettings)
+        assertEquals("(1Μ · 1Σ · 10Mix)", dec3Display.feedingsBreakdownLabel)
+        assertTrue(
+            dec3Display.accessibilityDescription!!.contains("Θηλασμοί: 12 (1 μητρικό, 1 συμπλήρωμα, 10 μικτοί)"),
+        )
     }
 
     @Test
@@ -799,7 +795,7 @@ class CalendarDayOneTest {
             resolveWeightCarryForward = resolveWeight,
         )
         assertEquals(0, initialState.cells.single { it.date == d15 }.summary?.mixedFeedingCount)
-        assertNull(initialState.cells.single { it.date == d15 }.displayContent.mixedFeedingsLabel)
+        assertEquals("(1Σ)", initialState.cells.single { it.date == d15 }.displayContent.feedingsBreakdownLabel)
 
         val updatedState = buildCalendarUiState(
             month = month,
@@ -826,8 +822,9 @@ class CalendarDayOneTest {
                 assertEquals(1, next.summary?.feedingCount)
                 assertEquals(1, next.summary?.mixedFeedingCount)
                 assertEquals(50, next.summary?.supplementMl)
-                assertEquals("1 μικτ.", next.displayContent.mixedFeedingsLabel)
-                assertEquals("1 μικτ.", next.displayContent.styledMixedFeedings?.text)
+                assertEquals("1 θηλ.", next.displayContent.feedingsLabel)
+                assertEquals("(1Mix)", next.displayContent.feedingsBreakdownLabel)
+                assertTrue(next.displayContent.accessibilityDescription!!.contains("Θηλασμοί: 1 (1 μικτός)"))
             } else {
                 assertSame("Unchanged cell ${next.date} should be reused", prev, next)
             }

@@ -15,6 +15,7 @@ import com.dayone.app.domain.formatter.SummaryShareFormatter
 import com.dayone.app.domain.formatter.WeightDeltaFormatter
 import com.dayone.app.domain.model.BabyProfile
 import com.dayone.app.domain.model.DayRecord
+import com.dayone.app.domain.model.FeedingBreakdown
 import com.dayone.app.domain.model.ResolvedDaySummary
 import com.dayone.app.domain.model.SelectedDatesSummary
 import com.dayone.app.domain.model.SummaryNoteEntry
@@ -80,6 +81,7 @@ data class CalendarUiState(
     val cells: List<CalendarDayCell> = emptyList(),
     val monthTotalFeedings: Int = 0,
     val monthTotalMixedFeedings: Int = 0,
+    val monthFeedingBreakdown: FeedingBreakdown = FeedingBreakdown(mixed = monthTotalMixedFeedings),
     val monthTotalSupplementMl: Int = 0,
     val monthTotalUrine: Int = 0,
     val monthTotalStool: Int = 0,
@@ -137,6 +139,7 @@ data class CalendarUiState(
             loggedDaysCount = loggedDaysCount,
             totalFeedings = monthTotalFeedings,
             totalMixedFeedings = monthTotalMixedFeedings,
+            feedingBreakdown = monthFeedingBreakdown,
             totalSupplementMl = monthTotalSupplementMl,
             totalUrineCount = monthTotalUrine,
             totalStoolCount = monthTotalStool,
@@ -460,10 +463,12 @@ internal fun buildCalendarUiState(
             val date = month.atDay(dayNumber)
             val record = recordsByDate[date]
             val weightDisplay = resolvedWeights[date]
+            val breakdown = record?.feedingBreakdown ?: FeedingBreakdown.EMPTY
             val summary = ResolvedDaySummary(
                 date = date,
                 feedingCount = record?.feedingCount ?: 0,
-                mixedFeedingCount = record?.mixedFeedingCount ?: 0,
+                mixedFeedingCount = breakdown.mixed,
+                feedingBreakdown = breakdown,
                 hasBreastMilk = record?.hasBreastMilk == true,
                 supplementMl = record?.supplementMl ?: 0,
                 urineCount = record?.urineCount ?: 0,
@@ -555,6 +560,8 @@ internal fun buildCalendarUiState(
         latestWeightDeltaLabel?.let(::styleWeightDelta)
     }
 
+    val monthBreakdown = FeedingBreakdown.fromRecords(records)
+
     return CalendarUiState(
         displayedMonth = month,
         today = today,
@@ -563,7 +570,8 @@ internal fun buildCalendarUiState(
         monthYearLabel = monthYearLabel,
         cells = cells,
         monthTotalFeedings = records.sumOf { it.feedingSlots.size },
-        monthTotalMixedFeedings = records.sumOf { it.mixedFeedingCount },
+        monthTotalMixedFeedings = monthBreakdown.mixed,
+        monthFeedingBreakdown = monthBreakdown,
         monthTotalSupplementMl = records.sumOf { it.supplementMl },
         monthTotalUrine = records.sumOf { it.urineCount },
         monthTotalStool = records.sumOf { it.stoolCount },

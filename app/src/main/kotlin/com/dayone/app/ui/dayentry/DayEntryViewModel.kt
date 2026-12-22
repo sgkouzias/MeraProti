@@ -8,6 +8,7 @@ import com.dayone.app.domain.formatter.SummaryShareFormatter
 import com.dayone.app.domain.formatter.WeightDeltaFormatter
 import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.domain.model.DayRecord
+import com.dayone.app.domain.model.FeedingBreakdown
 import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
 import com.dayone.app.domain.model.TimeSeriesMetric
@@ -15,7 +16,6 @@ import com.dayone.app.domain.model.WeightDeltaSummary
 import com.dayone.app.domain.model.WeightDisplay
 import com.dayone.app.domain.model.collectSummaryNotesFromSlots
 import com.dayone.app.domain.model.computeSupplementPerFeedingMl
-import com.dayone.app.domain.model.countMixedFeedingsInSlots
 import com.dayone.app.domain.model.hasBreastMilkInSlots
 import com.dayone.app.domain.repository.DayOneRepository
 import com.dayone.app.domain.repository.observeBabyProfileWithBirthWeight
@@ -81,8 +81,11 @@ data class DayEntryUiState(
     val feedingCount: Int
         get() = feedingSlots.size
 
+    val feedingBreakdown: FeedingBreakdown
+        get() = FeedingBreakdown.fromSlots(feedingSlots)
+
     val mixedFeedingCount: Int
-        get() = countMixedFeedingsInSlots(feedingSlots)
+        get() = feedingBreakdown.mixed
 
     val supplementPerFeedingMl: Float?
         get() = computeSupplementPerFeedingMl(totalSupplementMl, feedingSlots.size)
@@ -106,6 +109,7 @@ data class DayEntryUiState(
             date = date,
             feedingCount = feedingCount,
             mixedFeedingCount = mixedFeedingCount,
+            feedingBreakdown = feedingBreakdown,
             hasBreastMilk = hasBreastMilk,
             totalSupplementMl = totalSupplementMl,
             urineCount = urineCount,
