@@ -460,7 +460,8 @@ internal fun buildCalendarUiState(
             val weightDisplay = resolvedWeights[date]
             val summary = ResolvedDaySummary(
                 date = date,
-                feedingCount = record?.feedingSlots?.size ?: 0,
+                feedingCount = record?.feedingCount ?: 0,
+                mixedFeedingCount = record?.mixedFeedingCount ?: 0,
                 hasBreastMilk = record?.hasBreastMilk == true,
                 supplementMl = record?.supplementMl ?: 0,
                 urineCount = record?.urineCount ?: 0,

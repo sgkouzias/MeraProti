@@ -1,5 +1,6 @@
 package com.dayone.app
 
+import androidx.compose.ui.text.font.FontWeight
 import com.dayone.app.domain.formatter.BabyTitleFormatter
 import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.domain.model.BabyProfile
@@ -15,6 +16,7 @@ import com.dayone.app.ui.calendar.buildCalendarUiState
 import com.dayone.app.ui.dayentry.DayEntryViewModel
 import com.dayone.app.domain.usecase.ManageFeedingSlotUseCase
 import com.dayone.app.domain.usecase.SaveDayRecordUseCase
+import com.dayone.app.ui.theme.TABULAR_NUMBERS_FEATURE
 import com.dayone.app.ui.util.GreekFormatters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -228,13 +230,14 @@ class CalendarDayOneTest {
 
         assertFalse(display.showDayOneBadge)
         assertEquals("3 θηλ.", display.feedingsLabel)
+        assertEquals("2 μικτ.", display.mixedFeedingsLabel)
         assertEquals("285ml", display.supplementLabel)
         assertEquals("95ml/θηλ.", display.supplementPerFeedingLabel)
         assertEquals(GreekFormatters.formatWeightKgCompact(3450f), display.weightLabel)
     }
 
     @Test
-    fun `dayOne cell with feedings, supplement ml, and actual weight keeps all four indicators`() {
+    fun `dayOne cell with mixed feeding, supplement ml, and actual weight keeps all five indicators`() {
         val birthDate = LocalDate.of(2026, 12, 14)
         val record = DayRecord(
             date = birthDate,
@@ -264,8 +267,9 @@ class CalendarDayOneTest {
         val display = buildCalendarCellDisplayContent(cell)
 
         assertTrue(display.showDayOneBadge)
-        assertEquals(4, display.visibleIndicatorCount)
+        assertEquals(5, display.visibleIndicatorCount)
         assertEquals("2 θηλ.", display.feedingsLabel)
+        assertEquals("1 μικτ.", display.mixedFeedingsLabel)
         assertEquals("40ml", display.supplementLabel)
         assertEquals("20ml/θηλ.", display.supplementPerFeedingLabel)
         assertEquals(GreekFormatters.formatWeightKgCompact(3280f), display.weightLabel)
@@ -382,6 +386,7 @@ class CalendarDayOneTest {
         val display = buildCalendarCellDisplayContent(dec15Cell)
 
         assertEquals("1 θηλ.", display.feedingsLabel)
+        assertNull(display.mixedFeedingsLabel)
         assertEquals("120ml", display.supplementLabel)
         assertEquals("120ml/θηλ.", display.supplementPerFeedingLabel)
         assertNull(display.weightLabel)
@@ -443,21 +448,25 @@ class CalendarDayOneTest {
 
         // 310 / 8 = 38.75 -> 38,8ml/θηλ.
         val dec10Display = buildCalendarCellDisplayContent(state.cells.single { it.date == dec10 })
+        assertEquals("8 μικτ.", dec10Display.mixedFeedingsLabel)
         assertEquals("38,8ml/θηλ.", dec10Display.supplementPerFeedingLabel)
 
         // 272 / 8 = 34 -> 34ml/θηλ.
         val dec11Display = buildCalendarCellDisplayContent(state.cells.single { it.date == dec11 })
+        assertEquals("8 μικτ.", dec11Display.mixedFeedingsLabel)
         assertEquals("34ml/θηλ.", dec11Display.supplementPerFeedingLabel)
 
         // >0 feedings, 0 ml -> hidden
         val dec12Display = buildCalendarCellDisplayContent(state.cells.single { it.date == dec12 })
         assertEquals("2 θηλ.", dec12Display.feedingsLabel)
+        assertNull(dec12Display.mixedFeedingsLabel)
         assertNull(dec12Display.supplementLabel)
         assertNull(dec12Display.supplementPerFeedingLabel)
 
         // 0 feedings, 0 ml -> hidden
         val dec13Display = buildCalendarCellDisplayContent(state.cells.single { it.date == dec13 })
         assertNull(dec13Display.feedingsLabel)
+        assertNull(dec13Display.mixedFeedingsLabel)
         assertNull(dec13Display.supplementLabel)
         assertNull(dec13Display.supplementPerFeedingLabel)
 
@@ -479,6 +488,7 @@ class CalendarDayOneTest {
 
         // Padding cell with null summary -> hidden
         val paddingDisplay = buildCalendarCellDisplayContent(CalendarDayCell(date = null, summary = null))
+        assertNull(paddingDisplay.mixedFeedingsLabel)
         assertNull(paddingDisplay.supplementPerFeedingLabel)
     }
 
@@ -699,6 +709,128 @@ class CalendarDayOneTest {
             }
         } finally {
             Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `mixedFeedingCount and display styling handle zero, single, multiple, and two-digit counts`() {
+        val dec1 = LocalDate.of(2026, 12, 1)
+        val dec2 = LocalDate.of(2026, 12, 2)
+        val dec3 = LocalDate.of(2026, 12, 3)
+
+        val zeroMixedRecord = DayRecord(
+            date = dec1,
+            feedingSlots = listOf(
+                FeedingSlot(1L, dec1, 60, FeedingType.BREAST),
+                FeedingSlot(2L, dec1, 180, FeedingType.SUPPLEMENT, amountMl = 45),
+            ),
+        )
+        val singleMixedRecord = DayRecord(
+            date = dec2,
+            feedingSlots = listOf(
+                FeedingSlot(3L, dec2, 60, FeedingType.BREAST),
+                FeedingSlot(4L, dec2, 180, FeedingType.MIXED, amountMl = 30),
+                FeedingSlot(5L, dec2, 300, FeedingType.SUPPLEMENT, amountMl = 50),
+            ),
+        )
+        val tenMixedRecord = DayRecord(
+            date = dec3,
+            feedingSlots = List(10) { idx ->
+                FeedingSlot(10L + idx, dec3, idx * 60, FeedingType.MIXED, amountMl = 20)
+            } + listOf(
+                FeedingSlot(30L, dec3, 700, FeedingType.BREAST),
+                FeedingSlot(31L, dec3, 800, FeedingType.SUPPLEMENT, amountMl = 40),
+            ),
+        )
+
+        assertEquals(0, zeroMixedRecord.mixedFeedingCount)
+        assertEquals(1, singleMixedRecord.mixedFeedingCount)
+        assertEquals(10, tenMixedRecord.mixedFeedingCount)
+
+        val state = buildCalendarUiState(
+            month = YearMonth.of(2026, 12),
+            today = dec3,
+            records = listOf(zeroMixedRecord, singleMixedRecord, tenMixedRecord),
+            priorWeight = null,
+            babyProfile = null,
+            resolveWeightCarryForward = resolveWeight,
+        )
+
+        val dec1Display = state.cells.single { it.date == dec1 }.displayContent
+        assertNull(dec1Display.mixedFeedingsLabel)
+        assertNull(dec1Display.styledMixedFeedings)
+
+        val dec2Display = state.cells.single { it.date == dec2 }.displayContent
+        assertEquals("1 μικτ.", dec2Display.mixedFeedingsLabel)
+        assertEquals("1 μικτ.", dec2Display.styledMixedFeedings?.text)
+
+        val dec3Display = state.cells.single { it.date == dec3 }.displayContent
+        assertEquals("12 θηλ.", dec3Display.feedingsLabel)
+        assertEquals("10 μικτ.", dec3Display.mixedFeedingsLabel)
+        val styled = dec3Display.styledMixedFeedings!!
+        assertEquals("10 μικτ.", styled.text)
+        val numberSpan = styled.spanStyles.single { it.start == 0 && it.end == 2 }
+        assertEquals(FontWeight.SemiBold, numberSpan.item.fontWeight)
+        assertEquals(TABULAR_NUMBERS_FEATURE, numberSpan.item.fontFeatureSettings)
+        val labelSpan = styled.spanStyles.single { it.start == 2 && it.end == styled.text.length }
+        assertEquals(FontWeight.Normal, labelSpan.item.fontWeight)
+        assertEquals(TABULAR_NUMBERS_FEATURE, labelSpan.item.fontFeatureSettings)
+    }
+
+    @Test
+    fun `buildCalendarUiState invalidates only changed cell when feedingType switches to MIXED with same count and ml`() {
+        val month = YearMonth.of(2026, 12)
+        val today = LocalDate.of(2026, 12, 18)
+        val d15 = LocalDate.of(2026, 12, 15)
+
+        val initialState = buildCalendarUiState(
+            month = month,
+            today = today,
+            records = listOf(
+                DayRecord(
+                    date = d15,
+                    feedingSlots = listOf(
+                        FeedingSlot(1L, d15, 120, FeedingType.SUPPLEMENT, amountMl = 50),
+                    ),
+                ),
+            ),
+            priorWeight = null,
+            babyProfile = null,
+            resolveWeightCarryForward = resolveWeight,
+        )
+        assertEquals(0, initialState.cells.single { it.date == d15 }.summary?.mixedFeedingCount)
+        assertNull(initialState.cells.single { it.date == d15 }.displayContent.mixedFeedingsLabel)
+
+        val updatedState = buildCalendarUiState(
+            month = month,
+            today = today,
+            records = listOf(
+                DayRecord(
+                    date = d15,
+                    feedingSlots = listOf(
+                        FeedingSlot(1L, d15, 120, FeedingType.MIXED, amountMl = 50),
+                    ),
+                ),
+            ),
+            priorWeight = null,
+            babyProfile = null,
+            resolveWeightCarryForward = resolveWeight,
+            previousState = initialState,
+        )
+
+        for (i in initialState.cells.indices) {
+            val prev = initialState.cells[i]
+            val next = updatedState.cells[i]
+            if (next.date == d15) {
+                assertNotSame(prev, next)
+                assertEquals(1, next.summary?.feedingCount)
+                assertEquals(1, next.summary?.mixedFeedingCount)
+                assertEquals(50, next.summary?.supplementMl)
+                assertEquals("1 μικτ.", next.displayContent.mixedFeedingsLabel)
+                assertEquals("1 μικτ.", next.displayContent.styledMixedFeedings?.text)
+            } else {
+                assertSame("Unchanged cell ${next.date} should be reused", prev, next)
+            }
         }
     }
 }

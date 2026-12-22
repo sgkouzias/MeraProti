@@ -4,6 +4,21 @@
 
 ## [Unreleased]
 
+## [1.0.8] - 2026-12-22
+
+### Πλήθος μικτών θηλασμών στην οθόνη του μήνα
+- Προστέθηκε ο υπολογισμός **`mixedFeedingCount`** στα [`DayModels.kt`](app/src/main/kotlin/com/dayone/app/domain/model/DayModels.kt) (`DayRecord.mixedFeedingCount` και `ResolvedDaySummary.mixedFeedingCount`) και η διάδοσή του στο [`CalendarViewModel.kt`](app/src/main/kotlin/com/dayone/app/ui/calendar/CalendarViewModel.kt), εξ ολοκλήρου στη μνήμη από τα υφιστάμενα `feedingSlots` **χωρίς αλλαγή του Room schema ή migration**.
+- Στο [`CalendarDayGridCell.kt`](app/src/main/kotlin/com/dayone/app/ui/calendar/CalendarDayGridCell.kt) εμφανίζεται κάτω από το πλήθος θηλασμών (`N θηλ.`) το πλήθος των μικτών θηλασμών με τη μορφή **`"N μικτ."`** (μόνο όταν `> 0`), με `styleLeadingMetric` (`SemiBold` tabular numerals + `Normal` label) και χρώμα `MaterialTheme.dayOneColors.feedings` (WCAG AA contrast σε light & dark theme), ακολουθώντας τη σύμβαση συντομογραφίας του κελιού και παραμένοντας γραμματικά αναλλοίωτο για ενικό και πληθυντικό (`"1 μικτ."`, `"10 μικτ."`).
+- Κλειδώθηκε αυστηρά η μονή γραμμή στο `CalendarMetricLine` (`maxLines = 1`, `softWrap = false`, `overflow = TextOverflow.Ellipsis`, `TextAutoSize`), αυξήθηκε η κατακόρυφη χωρητικότητα κελιού στο [`CalendarMonthGrid.kt`](app/src/main/kotlin/com/dayone/app/ui/calendar/CalendarMonthGrid.kt) (`110f * fontScale.coerceIn(1f, 1.35f)`) με συμπαγή padding για `>= 5` δείκτες, και προστέθηκαν Compose `@Preview`s για κανονικό κελί, στενό κελί με διψήφιο `"10 μικτ."` και στενό κελί με `fontScale = 1.35f`.
+- Ενημερώθηκαν τα unit tests στο [`CalendarDayOneTest.kt`](app/src/test/kotlin/com/dayone/app/CalendarDayOneTest.kt) (συμπεριλαμβανομένου cell-cache invalidation σε αλλαγή `SUPPLEMENT` → `MIXED` και `0`/`1`/`10` μικτών) και προστέθηκε το [`CalendarCellMixedFeedingsUiTest.kt`](app/src/androidTest/kotlin/com/dayone/app/CalendarCellMixedFeedingsUiTest.kt) (με `v2.createComposeRule`) που ελέγχει τη σειρά εμφάνισης, την απόκρυψη σε `0`, τη μονή γραμμή (`lineCount == 1`) και την απουσία visual overflow σε `320.dp` με `fontScale = 1.0f` και `1.35f`.
+
+### Συνέχεια πλατφόρμας, tooling & προηγούμενων διορθώσεων
+- Διατηρούνται πλήρως το **`compileSdk = 37.1`** (`release(37) { minorApiLevel = 1 }`, `targetSdk = 36`) και το **`compose-bom:2026.12.00`**, το core tooling bump (**Gradle `9.9.4`**, **AGP `9.5.3`**, **Kotlin `2.5.0`**, **KSP `2.3.15`**, **Room `2.8.5`**, **WorkManager `2.12.0`**, **DocumentFile `1.1.0`**), το state-based **`TextFieldState`** στο `FeedingSlotDialog`, το **`v2.createComposeRule`** στα instrumented tests και τα **0 compiler warnings**.
+- Διατηρούνται πλήρως οι διορθώσεις των προηγούμενων εκδόσεων (`v1.0.6` / `v1.0.7`), συμπεριλαμβανομένου του deduplicated αυτόματου SAF/WorkManager backup `.zip`, της ακριβούς στρογγυλοποίησης `g` → `kg` και της 100% offline-first και plaintext-first (χωρίς κρυπτογράφηση) αρχιτεκτονικής.
+
+### Έκδοση & Τεκμηρίωση
+- Ορισμός έκδοσης **`1.0.8`** (`versionCode = 9`) στο [`app/build.gradle.kts`](app/build.gradle.kts) και ενημέρωση του [`SECURITY.md`](SECURITY.md).
+
 ## [1.0.7] - 2026-12-21
 
 ### Αναβάθμιση Core Tooling, `compileSdk 37.1` & Compose BOM `2026.12.00`

@@ -196,8 +196,8 @@ internal fun ClassicMonthlyCalendarCard(
 
             // Classic paper-style 7-column day grid with unified tap / long-press / drag selection
             val weeks = remember(uiState.cells) { uiState.cells.chunked(7) }
-            val fontScale = LocalDensity.current.fontScale.coerceIn(1f, 1.25f)
-            val cellHeight = (102f * fontScale).dp
+            val fontScale = LocalDensity.current.fontScale.coerceIn(1f, 1.35f)
+            val cellHeight = (110f * fontScale).dp
             val pressedDateProvider = remember(uiState.displayedMonth) { { pressedDate } }
             val onTodayHighlightConsumed = remember { { highlightTodayOnReturn = false } }
             Column(

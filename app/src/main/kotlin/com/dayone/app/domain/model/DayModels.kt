@@ -60,6 +60,9 @@ data class DayRecord(
     val feedingCount: Int
         get() = feedingSlots.size
 
+    val mixedFeedingCount: Int
+        get() = feedingSlots.count { it.feedingType == FeedingType.MIXED }
+
     val supplementPerFeedingMl: Float?
         get() = computeSupplementPerFeedingMl(supplementMl, feedingSlots.size)
 
@@ -174,6 +177,7 @@ data class WeightDeltaSummary(
 data class ResolvedDaySummary(
     val date: LocalDate,
     val feedingCount: Int,
+    val mixedFeedingCount: Int = 0,
     val hasBreastMilk: Boolean,
     val supplementMl: Int,
     val urineCount: Int,
