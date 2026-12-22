@@ -99,6 +99,37 @@ object DaySummaryCardRenderer {
     private const val TILE_PADDING_H = 30f
     private const val TILE_PADDING_V = 26f
 
+    internal fun buildFeedingsCardSubtitle(
+        totalFeedings: Int,
+        mixedFeedingCount: Int,
+        hasBreastMilk: Boolean = false,
+    ): String? {
+        if (totalFeedings <= 0) return "χωρίς καταγραφή"
+        val mixedClause = SummaryShareFormatter.formatMixedFeedingsClause(
+            mixedFeedingCount.coerceIn(0, totalFeedings),
+        )
+        return when {
+            mixedClause != null && hasBreastMilk -> "$mixedClause\nμε μητρικό γάλα"
+            mixedClause != null -> mixedClause
+            hasBreastMilk -> "με μητρικό γάλα"
+            else -> null
+        }
+    }
+
+    internal fun computeMetricTileHeight(
+        labelLineHeight: Float,
+        valueLineHeight: Float,
+        subtitleHeightPx: Int?,
+        minHeightWithoutSubtitle: Float = 156f,
+        minHeightWithSubtitle: Float = 190f,
+    ): Float {
+        val baseHeight = TILE_PADDING_V * 2f + labelLineHeight + 10f + valueLineHeight
+        if (subtitleHeightPx == null || subtitleHeightPx <= 0) {
+            return maxOf(minHeightWithoutSubtitle, baseHeight)
+        }
+        return maxOf(minHeightWithSubtitle, baseHeight + 8f + subtitleHeightPx)
+    }
+
     /** Maps a [DayShareSummaryInput] into display-ready Greek strings for the summary PNG card. */
     fun buildDaySummaryCardModel(
         input: DayShareSummaryInput,
@@ -113,11 +144,11 @@ object DaySummaryCardRenderer {
             "Σύνοψη ημέρας"
         }
 
-        val feedingsSubtitle = when {
-            effective.hasBreastMilk -> "με μητρικό γάλα"
-            effective.feedingCount == 0 -> "χωρίς καταγραφή"
-            else -> null
-        }
+        val feedingsSubtitle = buildFeedingsCardSubtitle(
+            totalFeedings = effective.feedingCount,
+            mixedFeedingCount = effective.mixedFeedingCount,
+            hasBreastMilk = effective.hasBreastMilk,
+        )
 
         val kpi = computeSupplementPerFeedingMl(effective.totalSupplementMl, effective.feedingCount)
         val supplementSubtitle = when {
@@ -197,6 +228,7 @@ object DaySummaryCardRenderer {
             pillLabel = pillLabel,
             subtitleLabel = effective.periodLabel,
             totalFeedings = effective.totalFeedings,
+            totalMixedFeedings = effective.totalMixedFeedings,
             totalSupplementMl = effective.totalSupplementMl,
             supplementPerFeedingMl = computeSupplementPerFeedingMl(effective.totalSupplementMl, effective.totalFeedings),
             totalUrineCount = effective.totalUrineCount,
@@ -236,6 +268,7 @@ object DaySummaryCardRenderer {
             pillLabel = pillLabel,
             subtitleLabel = subtitleLabel,
             totalFeedings = summary.totalFeedings,
+            totalMixedFeedings = summary.totalMixedFeedings,
             totalSupplementMl = summary.totalSupplementMl,
             supplementPerFeedingMl = summary.supplementPerFeedingMl,
             totalUrineCount = summary.totalUrineCount,
@@ -252,6 +285,7 @@ object DaySummaryCardRenderer {
         pillLabel: String,
         subtitleLabel: String,
         totalFeedings: Int,
+        totalMixedFeedings: Int = 0,
         totalSupplementMl: Int,
         supplementPerFeedingMl: Float?,
         totalUrineCount: Int,
@@ -261,7 +295,11 @@ object DaySummaryCardRenderer {
         visibleNotes: List<String>,
         overflowNotesCount: Int,
     ): DaySummaryCardModel {
-        val feedingsSubtitle = if (totalFeedings == 0) "χωρίς καταγραφή" else null
+        val feedingsSubtitle = buildFeedingsCardSubtitle(
+            totalFeedings = totalFeedings,
+            mixedFeedingCount = totalMixedFeedings,
+            hasBreastMilk = false,
+        )
         val supplementSubtitle = when {
             supplementPerFeedingMl != null -> SupplementKpiFormatter.formatCompact(supplementPerFeedingMl)
             totalSupplementMl == 0 -> "χωρίς συμπλήρωμα"
@@ -373,11 +411,11 @@ object DaySummaryCardRenderer {
 
         val feedingsLabelPaint = textPaint(24f, CategoryFeedingsLight.toArgb(), mediumTypeface)
         val feedingsValuePaint = textPaint(48f, CategoryFeedingsOnContainerLight.toArgb(), boldTypeface)
-        val feedingsSubPaint = textPaint(24f, CategoryFeedingsLight.toArgb(), regularTypeface)
+        val feedingsSubPaint = textPaint(22f, CategoryFeedingsLight.toArgb(), regularTypeface)
 
         val supplementLabelPaint = textPaint(24f, CategorySupplementLight.toArgb(), mediumTypeface)
         val supplementValuePaint = textPaint(44f, CategorySupplementOnContainerLight.toArgb(), boldTypeface)
-        val supplementSubPaint = textPaint(24f, CategorySupplementLight.toArgb(), regularTypeface)
+        val supplementSubPaint = textPaint(22f, CategorySupplementLight.toArgb(), regularTypeface)
 
         val urineLabelPaint = textPaint(24f, CategoryUrineLight.toArgb(), mediumTypeface)
         val urineValuePaint = textPaint(48f, CategoryUrineOnContainerLight.toArgb(), boldTypeface)
@@ -414,8 +452,30 @@ object DaySummaryCardRenderer {
         val dividerGapTop = 26f
         val dividerGapBottom = 30f
 
-        val row1HasSubtitle = model.feedingsSubtitle != null || model.supplementSubtitle != null
-        val row1Height = if (row1HasSubtitle) 190f else 156f
+        val tileInnerWidth = (halfTileWidth - 2f * TILE_PADDING_H).roundToInt().coerceAtLeast(120)
+        val feedingsSubLayout = model.feedingsSubtitle?.let {
+            buildStaticLayout(it, feedingsSubPaint, tileInnerWidth, 1.18f)
+        }
+        val supplementSubLayout = model.supplementSubtitle?.let {
+            buildStaticLayout(it, supplementSubPaint, tileInnerWidth, 1.18f)
+        }
+        val row1HasSubtitle = feedingsSubLayout != null || supplementSubLayout != null
+        val row1Height = if (row1HasSubtitle) {
+            maxOf(
+                computeMetricTileHeight(
+                    labelLineHeight = lineHeight(feedingsLabelPaint),
+                    valueLineHeight = lineHeight(feedingsValuePaint),
+                    subtitleHeightPx = feedingsSubLayout?.height,
+                ),
+                computeMetricTileHeight(
+                    labelLineHeight = lineHeight(supplementLabelPaint),
+                    valueLineHeight = lineHeight(supplementValuePaint),
+                    subtitleHeightPx = supplementSubLayout?.height,
+                ),
+            )
+        } else {
+            156f
+        }
         val row2Height = 148f
 
         val weightHeaderHeight = 36f
@@ -577,10 +637,9 @@ object DaySummaryCardRenderer {
                 containerColor = CategoryFeedingsContainerLight.toArgb(),
                 label = "Θηλασμοί",
                 value = model.feedingsValue,
-                subtitle = model.feedingsSubtitle,
                 labelPaint = feedingsLabelPaint,
                 valuePaint = feedingsValuePaint,
-                subtitlePaint = feedingsSubPaint,
+                subtitleLayout = feedingsSubLayout,
             )
             drawMetricTile(
                 canvas = canvas,
@@ -588,10 +647,9 @@ object DaySummaryCardRenderer {
                 containerColor = CategorySupplementContainerLight.toArgb(),
                 label = "Συμπλήρωμα",
                 value = model.supplementValue,
-                subtitle = model.supplementSubtitle,
                 labelPaint = supplementLabelPaint,
                 valuePaint = supplementValuePaint,
-                subtitlePaint = supplementSubPaint,
+                subtitleLayout = supplementSubLayout,
             )
             y += row1Height + TILE_GAP
 
@@ -609,10 +667,8 @@ object DaySummaryCardRenderer {
                 containerColor = CategoryUrineContainerLight.toArgb(),
                 label = "Ούρηση",
                 value = model.urineValue,
-                subtitle = null,
                 labelPaint = urineLabelPaint,
                 valuePaint = urineValuePaint,
-                subtitlePaint = null,
             )
             drawMetricTile(
                 canvas = canvas,
@@ -620,10 +676,8 @@ object DaySummaryCardRenderer {
                 containerColor = CategoryStoolContainerLight.toArgb(),
                 label = "Κένωση",
                 value = model.stoolValue,
-                subtitle = null,
                 labelPaint = stoolLabelPaint,
                 valuePaint = stoolValuePaint,
-                subtitlePaint = null,
             )
             y += row2Height + TILE_GAP
 
@@ -716,10 +770,9 @@ object DaySummaryCardRenderer {
         containerColor: Int,
         label: String,
         value: String,
-        subtitle: String?,
         labelPaint: TextPaint,
         valuePaint: TextPaint,
-        subtitlePaint: TextPaint?,
+        subtitleLayout: StaticLayout? = null,
     ) {
         val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
@@ -732,9 +785,9 @@ object DaySummaryCardRenderer {
         canvas.drawText(label, x, baselineFromTop(y, labelPaint), labelPaint)
         y += lineHeight(labelPaint) + 10f
         canvas.drawText(value, x, baselineFromTop(y, valuePaint), valuePaint)
-        if (subtitle != null && subtitlePaint != null) {
+        if (subtitleLayout != null) {
             y += lineHeight(valuePaint) + 8f
-            canvas.drawText(subtitle, x, baselineFromTop(y, subtitlePaint), subtitlePaint)
+            drawStaticLayout(canvas, subtitleLayout, x, y)
         }
     }
 

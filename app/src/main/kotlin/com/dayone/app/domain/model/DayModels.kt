@@ -61,7 +61,7 @@ data class DayRecord(
         get() = feedingSlots.size
 
     val mixedFeedingCount: Int
-        get() = feedingSlots.count { it.feedingType == FeedingType.MIXED }
+        get() = countMixedFeedingsInSlots(feedingSlots)
 
     val supplementPerFeedingMl: Float?
         get() = computeSupplementPerFeedingMl(supplementMl, feedingSlots.size)
@@ -100,6 +100,10 @@ fun computeSupplementPerFeedingMl(totalSupplementMl: Int, feedingCount: Int): Fl
  */
 fun hasBreastMilkInSlots(feedingSlots: Iterable<FeedingSlot>): Boolean =
     feedingSlots.any { it.feedingType == FeedingType.BREAST || it.feedingType == FeedingType.MIXED }
+
+/** Counts feeding slots with [FeedingType.MIXED] (single source of truth across calendar & summaries). */
+fun countMixedFeedingsInSlots(feedingSlots: Iterable<FeedingSlot>): Int =
+    feedingSlots.count { it.feedingType == FeedingType.MIXED }
 
 /** Chronological feeding note prepared for summary sharing. */
 data class SummaryNoteEntry(
@@ -218,6 +222,7 @@ data class SelectedDatesSummary(
     val selectedDates: List<LocalDate>,
     val loggedDaysCount: Int,
     val totalFeedings: Int,
+    val totalMixedFeedings: Int = 0,
     val totalSupplementMl: Int,
     val totalUrineCount: Int,
     val totalStoolCount: Int,

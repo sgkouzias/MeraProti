@@ -1031,4 +1031,96 @@ class DaySummaryShareTest {
         assertFalse(anonymized.hasBabyName())
         assertFalse(anonymized.hasNotes())
     }
+
+    @Test
+    fun `compact chat and PNG card models include mixed feedings for 0, 1, and 5 of 10 across all scopes`() {
+        val dec10 = LocalDate.of(2026, 12, 10)
+        val dec12 = LocalDate.of(2026, 12, 12)
+
+        for (mixedCount in listOf(0, 1, 5)) {
+            val dayInput = DayShareSummaryInput(
+                babyName = "Μαρία",
+                babyGender = BabyGender.GIRL,
+                date = dec12,
+                feedingCount = 10,
+                mixedFeedingCount = mixedCount,
+                hasBreastMilk = mixedCount > 0,
+                totalSupplementMl = 0,
+                urineCount = 4,
+                stoolCount = 2,
+                weightDisplay = null,
+                weightDelta = null,
+            )
+            val monthInput = PeriodShareSummaryInput(
+                babyName = "Μαρία",
+                babyGender = BabyGender.GIRL,
+                periodLabel = "Δεκέμβριος 2026",
+                loggedDaysCount = 3,
+                totalFeedings = 10,
+                totalMixedFeedings = mixedCount,
+                totalSupplementMl = 0,
+                totalUrineCount = 12,
+                totalStoolCount = 6,
+                latestWeight = null,
+                latestWeightDelta = null,
+            )
+            val selectedInput = SelectedDatesShareSummaryInput(
+                babyName = "Μαρία",
+                babyGender = BabyGender.GIRL,
+                summary = SelectedDatesSummary(
+                    selectedDates = listOf(dec10, dec12),
+                    loggedDaysCount = 2,
+                    totalFeedings = 10,
+                    totalMixedFeedings = mixedCount,
+                    totalSupplementMl = 0,
+                    totalUrineCount = 8,
+                    totalStoolCount = 4,
+                    latestWeight = null,
+                    latestWeightDelta = null,
+                ),
+            )
+
+            val expectedClause = SummaryShareFormatter.formatMixedFeedingsClause(mixedCount)
+            val expectedBaseLine = "• ${SummaryShareFormatter.formatFeedingsSummaryLine(10, mixedCount)}"
+            val expectedDayCompactLine = if (mixedCount > 0) "$expectedBaseLine (μητρικό)" else expectedBaseLine
+            val expectedDayCardSubtitle = when (mixedCount) {
+                0 -> null
+                1 -> "εκ των οποίων ο 1 ήταν μικτός\nμε μητρικό γάλα"
+                else -> "εκ των οποίων οι 5 ήταν μικτοί\nμε μητρικό γάλα"
+            }
+
+            assertTrue(SummaryShareFormatter.formatDaySummaryCompactChat(dayInput).lines().contains(expectedDayCompactLine))
+            assertTrue(SummaryShareFormatter.formatPeriodSummaryCompactChat(monthInput).lines().contains(expectedBaseLine))
+            assertTrue(SummaryShareFormatter.formatSelectedDatesSummaryCompactChat(selectedInput).lines().contains(expectedBaseLine))
+
+            assertEquals(expectedDayCardSubtitle, DaySummaryCardRenderer.buildDaySummaryCardModel(dayInput).feedingsSubtitle)
+            assertEquals(expectedClause, DaySummaryCardRenderer.buildPeriodSummaryCardModel(monthInput).feedingsSubtitle)
+            assertEquals(expectedClause, DaySummaryCardRenderer.buildSelectedDatesSummaryCardModel(selectedInput).feedingsSubtitle)
+        }
+    }
+
+    @Test
+    fun `computeMetricTileHeight expands dynamically for wrapped multi-line subtitles`() {
+        val noSubHeight = DaySummaryCardRenderer.computeMetricTileHeight(
+            labelLineHeight = 28f,
+            valueLineHeight = 56f,
+            subtitleHeightPx = null,
+        )
+        assertEquals(156f, noSubHeight, 0.01f)
+
+        val singleLineSubHeight = DaySummaryCardRenderer.computeMetricTileHeight(
+            labelLineHeight = 28f,
+            valueLineHeight = 56f,
+            subtitleHeightPx = 30,
+        )
+        assertEquals(190f, singleLineSubHeight, 0.01f)
+
+        val multiLineSubHeight = DaySummaryCardRenderer.computeMetricTileHeight(
+            labelLineHeight = 28f,
+            valueLineHeight = 56f,
+            subtitleHeightPx = 96,
+        )
+        assertTrue("Expected dynamic height > 190f, got $multiLineSubHeight", multiLineSubHeight > 190f)
+        assertEquals(250f, multiLineSubHeight, 0.01f)
+    }
 }

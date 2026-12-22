@@ -4,6 +4,20 @@
 
 ## [Unreleased]
 
+## [1.0.9] - 2026-12-23
+
+### Πλήθος μικτών θηλασμών στις συνόψεις (κείμενο & PNG)
+- Προστέθηκε κοινός helper υπολογισμού **`countMixedFeedingsInSlots`** στο [`DayModels.kt`](app/src/main/kotlin/com/dayone/app/domain/model/DayModels.kt) (επαναχρησιμοποιώντας τον ίδιο κανόνα με την οθόνη του μήνα για `FeedingType.MIXED`, χωρίς αλλαγή Room schema) και διαδόθηκε το πλήθος μικτών θηλασμών σε `DayEntryUiState`, `CalendarUiState`, `SelectedDatesSummary` και [`BuildSelectedDatesSummaryUseCase.kt`](app/src/main/kotlin/com/dayone/app/domain/usecase/BuildSelectedDatesSummaryUseCase.kt).
+- Προστέθηκαν οι single-source-of-truth helpers **`SummaryShareFormatter.formatMixedFeedingsClause`** και **`SummaryShareFormatter.formatFeedingsSummaryLine`** στο [`SummaryShareFormatter.kt`](app/src/main/kotlin/com/dayone/app/domain/formatter/SummaryShareFormatter.kt) και εφαρμόστηκαν σε όλες τις συνόψεις **Ημέρας**, **Μήνα** και **Επιλεγμένων ημερών** (πλήρες κείμενο/clipboard, compact chat share και κάρτες PNG):
+  - `mixedCount == 0` → `Θηλασμοί: {total}`
+  - `mixedCount == 1` → `Θηλασμοί: {total} εκ των οποίων ο 1 ήταν μικτός`
+  - `mixedCount >= 2` → `Θηλασμοί: {total} εκ των οποίων οι {mixedCount} ήταν μικτοί`
+- Ενημερώθηκε το [`DaySummaryCardRenderer.kt`](app/src/main/kotlin/com/dayone/app/ui/share/DaySummaryCardRenderer.kt) ώστε να χρησιμοποιεί τον κοινό `formatMixedFeedingsClause` (`buildFeedingsCardSubtitle`), να αναδιπλώνει τους υπότιτλους με `StaticLayout` (`22f`) και να υπολογίζει δυναμικά το ύψος των tiles (`computeMetricTileHeight`) ώστε να μην αποκόπτονται ή υπερχειλίζουν οι πολυγραμμικοί υπότιτλοι.
+- Προστέθηκαν/ενημερώθηκαν unit tests στα [`SummaryShareFormatterTest.kt`](app/src/test/kotlin/com/dayone/app/SummaryShareFormatterTest.kt), [`SelectedDatesSummaryTest.kt`](app/src/test/kotlin/com/dayone/app/SelectedDatesSummaryTest.kt) και [`DaySummaryShareTest.kt`](app/src/test/kotlin/com/dayone/app/DaySummaryShareTest.kt) για περιπτώσεις `0`, `1` και `>1` (π.χ. `10` συνολικά / `5` μικτοί) και δυναμικό ύψος PNG.
+
+### Έκδοση & Τεκμηρίωση
+- Ορισμός έκδοσης **`1.0.9`** (`versionCode = 10`) στο [`app/build.gradle.kts`](app/build.gradle.kts) και ενημέρωση των [`README.md`](README.md) και [`SECURITY.md`](SECURITY.md).
+
 ## [1.0.8] - 2026-12-22
 
 ### Πλήθος μικτών θηλασμών στην οθόνη του μήνα

@@ -815,4 +815,128 @@ class SummaryShareFormatterTest {
         assertEquals("(13 ημέρες)", styled.text.lines()[2])
         assertEquals("────────────────────", styled.text.lines()[3])
     }
+
+    @Test
+    fun `formatMixedFeedingsClause and formatFeedingsSummaryLine handle 0, 1, multiple, and clamped bounds`() {
+        assertEquals(null, SummaryShareFormatter.formatMixedFeedingsClause(0))
+        assertEquals(null, SummaryShareFormatter.formatMixedFeedingsClause(-2))
+        assertEquals("εκ των οποίων ο 1 ήταν μικτός", SummaryShareFormatter.formatMixedFeedingsClause(1))
+        assertEquals("εκ των οποίων οι 5 ήταν μικτοί", SummaryShareFormatter.formatMixedFeedingsClause(5))
+
+        assertEquals("Θηλασμοί: 0", SummaryShareFormatter.formatFeedingsSummaryLine(total = 0, mixedCount = 0))
+        assertEquals("Θηλασμοί: 10", SummaryShareFormatter.formatFeedingsSummaryLine(total = 10, mixedCount = 0))
+        assertEquals("Θηλασμοί: 10", SummaryShareFormatter.formatFeedingsSummaryLine(total = 10, mixedCount = -3))
+        assertEquals(
+            "Θηλασμοί: 10 εκ των οποίων ο 1 ήταν μικτός",
+            SummaryShareFormatter.formatFeedingsSummaryLine(total = 10, mixedCount = 1),
+        )
+        assertEquals(
+            "Θηλασμοί: 1 εκ των οποίων ο 1 ήταν μικτός",
+            SummaryShareFormatter.formatFeedingsSummaryLine(total = 1, mixedCount = 1),
+        )
+        assertEquals(
+            "Θηλασμοί: 10 εκ των οποίων οι 5 ήταν μικτοί",
+            SummaryShareFormatter.formatFeedingsSummaryLine(total = 10, mixedCount = 5),
+        )
+        assertEquals(
+            "Θηλασμοί: 4 εκ των οποίων οι 4 ήταν μικτοί",
+            SummaryShareFormatter.formatFeedingsSummaryLine(total = 4, mixedCount = 9),
+        )
+        assertEquals("Θηλασμοί: 0", SummaryShareFormatter.formatFeedingsSummaryLine(total = -2, mixedCount = 3))
+    }
+
+    @Test
+    fun `formatDaySummary and DayEntryUiState include mixed feedings for 0, 1, and 5 of 10`() {
+        val date = LocalDate.of(2026, 12, 23)
+        fun dayStateWithMixed(mixedCount: Int): DayEntryUiState = DayEntryUiState(
+            date = date,
+            babyName = "Μαρία",
+            feedingSlots = List(10) { idx ->
+                FeedingSlot(
+                    id = idx + 1L,
+                    dayDate = date,
+                    timeMinutesOfDay = idx * 120,
+                    feedingType = if (idx < mixedCount) FeedingType.MIXED else FeedingType.BREAST,
+                    amountMl = if (idx < mixedCount) 30 else 0,
+                )
+            },
+        )
+
+        val zeroState = dayStateWithMixed(0)
+        assertEquals(0, zeroState.mixedFeedingCount)
+        assertTrue(zeroState.shareSummaryText.lines().contains("• Θηλασμοί: 10 (με μητρικό γάλα)"))
+        assertFalse(zeroState.shareSummaryText.contains("μικτ"))
+
+        val oneState = dayStateWithMixed(1)
+        assertEquals(1, oneState.mixedFeedingCount)
+        assertTrue(
+            oneState.shareSummaryText.lines()
+                .contains("• Θηλασμοί: 10 εκ των οποίων ο 1 ήταν μικτός (με μητρικό γάλα)"),
+        )
+
+        val fiveState = dayStateWithMixed(5)
+        assertEquals(5, fiveState.mixedFeedingCount)
+        assertTrue(
+            fiveState.shareSummaryText.lines()
+                .contains("• Θηλασμοί: 10 εκ των οποίων οι 5 ήταν μικτοί (με μητρικό γάλα)"),
+        )
+    }
+
+    @Test
+    fun `formatPeriodSummary and buildCalendarUiState include mixed feedings for 0, 1, and 5 of 10`() {
+        val d1 = LocalDate.of(2026, 12, 10)
+        val d2 = LocalDate.of(2026, 12, 11)
+        fun calendarStateWithMixed(mixedCount: Int) = buildCalendarUiState(
+            month = YearMonth.of(2026, 12),
+            today = d2,
+            records = listOf(
+                DayRecord(
+                    date = d1,
+                    feedingSlots = List(5) { idx ->
+                        FeedingSlot(
+                            id = idx + 1L,
+                            dayDate = d1,
+                            timeMinutesOfDay = idx * 120,
+                            feedingType = if (idx < mixedCount) FeedingType.MIXED else FeedingType.SUPPLEMENT,
+                            amountMl = 40,
+                        )
+                    },
+                ),
+                DayRecord(
+                    date = d2,
+                    feedingSlots = List(5) { idx ->
+                        val globalIdx = idx + 5
+                        FeedingSlot(
+                            id = globalIdx + 1L,
+                            dayDate = d2,
+                            timeMinutesOfDay = idx * 120,
+                            feedingType = if (globalIdx < mixedCount) FeedingType.MIXED else FeedingType.BREAST,
+                        )
+                    },
+                ),
+            ),
+            priorWeight = null,
+            babyProfile = BabyProfile(name = "Μαρία", gender = BabyGender.GIRL),
+            resolveWeightCarryForward = ResolveWeightCarryForwardUseCase(),
+        )
+
+        val zeroState = calendarStateWithMixed(0)
+        assertEquals(0, zeroState.monthTotalMixedFeedings)
+        assertTrue(zeroState.periodShareSummaryText.lines().contains("• Θηλασμοί: 10"))
+        assertFalse(zeroState.periodShareSummaryText.contains("μικτ"))
+
+        val oneState = calendarStateWithMixed(1)
+        assertEquals(1, oneState.monthTotalMixedFeedings)
+        assertTrue(
+            oneState.periodShareSummaryText.lines()
+                .contains("• Θηλασμοί: 10 εκ των οποίων ο 1 ήταν μικτός"),
+        )
+
+        val fiveState = calendarStateWithMixed(5)
+        assertEquals(5, fiveState.monthTotalMixedFeedings)
+        assertTrue(
+            fiveState.periodShareSummaryText.lines()
+                .contains("• Θηλασμοί: 10 εκ των οποίων οι 5 ήταν μικτοί"),
+        )
+    }
 }

@@ -29,6 +29,7 @@ class BuildSelectedDatesSummaryUseCase(
 
         val loggedDaysCount = selectedRecords.count { it.hasAnyLoggedData }
         val totalFeedings = selectedRecords.sumOf { it.feedingCount }
+        val totalMixedFeedings = selectedRecords.sumOf { it.mixedFeedingCount }
         val totalSupplementMl = selectedRecords.sumOf { it.supplementMl }
         val totalUrineCount = selectedRecords.sumOf { it.urineCount }
         val totalStoolCount = selectedRecords.sumOf { it.stoolCount }
@@ -72,6 +73,7 @@ class BuildSelectedDatesSummaryUseCase(
             selectedDates = sortedDates,
             loggedDaysCount = loggedDaysCount,
             totalFeedings = totalFeedings,
+            totalMixedFeedings = totalMixedFeedings,
             totalSupplementMl = totalSupplementMl,
             totalUrineCount = totalUrineCount,
             totalStoolCount = totalStoolCount,

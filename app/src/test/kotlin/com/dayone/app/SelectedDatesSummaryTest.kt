@@ -105,6 +105,7 @@ class SelectedDatesSummaryTest {
         assertEquals(3, summary.selectedDaysCount)
         assertEquals(3, summary.loggedDaysCount)
         assertEquals(20, summary.totalFeedings)
+        assertEquals(3, summary.totalMixedFeedings)
         assertEquals(360, summary.totalSupplementMl)
         assertEquals(18f, summary.supplementPerFeedingMl!!, 0.01f)
         assertEquals(18, summary.totalUrineCount)
@@ -130,7 +131,7 @@ class SelectedDatesSummaryTest {
         assertTrue(lines[3].startsWith("• Θηλασμοί:"))
         assertFalse(formatted.contains("DayOne • Σύνοψη επιλεγμένων ημερών"))
         assertFalse(formatted.contains("Νεογνό:"))
-        assertTrue(formatted.contains("• Θηλασμοί: 20"))
+        assertTrue(formatted.contains("• Θηλασμοί: 20 εκ των οποίων οι 3 ήταν μικτοί"))
         assertTrue(formatted.contains("• Συμπλήρωμα: 360 ml (18 ml/θηλ.)"))
         assertTrue(formatted.contains("• Πάνες: Ούρηση 18 • Κένωση 7"))
         assertTrue(formatted.contains("πραγματική ζύγιση (12/12/2026)"))
@@ -747,5 +748,88 @@ class SelectedDatesSummaryTest {
             boldSpans,
         )
         assertEquals("────────────────────", styled.text.lines()[2])
+    }
+
+    @Test
+    fun `selected dates summary includes mixed feedings for 0, 1, and 5 of 10 and ignores unselected days`() {
+        val d1 = LocalDate.of(2026, 12, 1)
+        val d2 = LocalDate.of(2026, 12, 2)
+        val dUnselected = LocalDate.of(2026, 12, 3)
+
+        fun buildForMixed(mixedCount: Int) = buildSummary(
+            selectedDates = setOf(d1, d2),
+            records = listOf(
+                DayRecord(
+                    date = d1,
+                    feedingSlots = List(6) { idx ->
+                        FeedingSlot(
+                            id = idx + 1L,
+                            dayDate = d1,
+                            timeMinutesOfDay = idx * 120,
+                            feedingType = if (idx < mixedCount) FeedingType.MIXED else FeedingType.BREAST,
+                        )
+                    },
+                ),
+                DayRecord(
+                    date = d2,
+                    feedingSlots = List(4) { idx ->
+                        val globalIdx = idx + 6
+                        FeedingSlot(
+                            id = globalIdx + 1L,
+                            dayDate = d2,
+                            timeMinutesOfDay = idx * 120,
+                            feedingType = if (globalIdx < mixedCount) FeedingType.MIXED else FeedingType.SUPPLEMENT,
+                            amountMl = 30,
+                        )
+                    },
+                ),
+                DayRecord(
+                    date = dUnselected,
+                    feedingSlots = List(3) { idx ->
+                        FeedingSlot(
+                            id = 100L + idx,
+                            dayDate = dUnselected,
+                            timeMinutesOfDay = idx * 120,
+                            feedingType = FeedingType.MIXED,
+                            amountMl = 50,
+                        )
+                    },
+                ),
+            ),
+            priorActualWeightBeforeRange = null,
+        )!!
+
+        val zeroSummary = buildForMixed(0)
+        assertEquals(0, zeroSummary.totalMixedFeedings)
+        val zeroInput = SelectedDatesShareSummaryInput(babyName = null, summary = zeroSummary)
+        assertTrue(SummaryShareFormatter.formatSelectedDatesSummary(zeroInput).lines().contains("• Θηλασμοί: 10"))
+        assertTrue(
+            SummaryShareFormatter.formatSelectedDatesSummaryCompactChat(zeroInput).lines().contains("• Θηλασμοί: 10"),
+        )
+        assertFalse(SummaryShareFormatter.formatSelectedDatesSummary(zeroInput).contains("μικτ"))
+
+        val oneSummary = buildForMixed(1)
+        assertEquals(1, oneSummary.totalMixedFeedings)
+        val oneInput = SelectedDatesShareSummaryInput(babyName = null, summary = oneSummary)
+        assertTrue(
+            SummaryShareFormatter.formatSelectedDatesSummary(oneInput).lines()
+                .contains("• Θηλασμοί: 10 εκ των οποίων ο 1 ήταν μικτός"),
+        )
+        assertTrue(
+            SummaryShareFormatter.formatSelectedDatesSummaryCompactChat(oneInput).lines()
+                .contains("• Θηλασμοί: 10 εκ των οποίων ο 1 ήταν μικτός"),
+        )
+
+        val fiveSummary = buildForMixed(5)
+        assertEquals(5, fiveSummary.totalMixedFeedings)
+        val fiveInput = SelectedDatesShareSummaryInput(babyName = null, summary = fiveSummary)
+        assertTrue(
+            SummaryShareFormatter.formatSelectedDatesSummary(fiveInput).lines()
+                .contains("• Θηλασμοί: 10 εκ των οποίων οι 5 ήταν μικτοί"),
+        )
+        assertTrue(
+            SummaryShareFormatter.formatSelectedDatesSummaryCompactChat(fiveInput).lines()
+                .contains("• Θηλασμοί: 10 εκ των οποίων οι 5 ήταν μικτοί"),
+        )
     }
 }
