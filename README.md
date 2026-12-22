@@ -36,7 +36,7 @@ Offline-first εφαρμογή Android στα Ελληνικά για την κ�
 | **`.xlsx` / `.csv`** | Ημερήσιες καταγραφές & διαστήματα ταΐσματος μόνο | Χειροκίνητη εξαγωγή/εισαγωγή (συμβατή με Google Sheets) |
 | **`.zip`** | `history.xlsx`, `profile_settings.json` και προαιρετικά `baby_photo.jpg` | Χειροκίνητο πλήρες backup ή αυτόματο via SAF & WorkManager |
 
-> **Σημείωση ιδιωτικότητας & διανομής:** Τα αντίγραφα `.zip` είναι **μη κρυπτογραφημένα (plaintext)** και περιέχουν ιστορικό, προφίλ, ρυθμίσεις και προαιρετικά φωτογραφία. Αν επιλέξετε φάκελο SAF που συγχρονίζεται σε cloud πάροχο (π.χ. Google Drive / Nextcloud), τα αρχεία ενδέχεται να ανέβουν εκτός συσκευής. Η εφαρμογή διανέμεται προς το παρόν ως άμεσο APK (GitHub Releases) και δεν έχει δημοσιευτεί στο Play Store (δεν υπάρχει ακόμη Play Store privacy policy URL).
+> **Σημείωση ιδιωτικότητας & διανομής:** Τα αντίγραφα `.zip` είναι **μη κρυπτογραφημένα (plaintext)** και περιέχουν ιστορικό, προφίλ, ρυθμίσεις και προαιρετικά φωτογραφία. Αν επιλέξετε φάκελο SAF που συγχρονίζεται σε cloud πάροχο (π.χ. Google Drive / Nextcloud), τα αρχεία ενδέχεται να ανέβουν εκτός συσκευής. Δείτε την πλήρη πολιτική απορρήτου στο [PRIVACY_POLICY.md](PRIVACY_POLICY.md).
 
 - **Επιβεβαιωμένη καταγραφή, snapshot consistency & non-destructive εγγραφές**: η δημιουργία `.zip` είναι άμεση χωρίς κωδικούς· γίνεται transactional ανάγνωση DB με επανάληψη αν αλλάξουν δεδομένα ενδιάμεσα, upfront έλεγχος μεγέθους (φωτογραφία, ασυμπίεστο μέγεθος, `BoundedOutputStream`, `OpenableColumns.SIZE`), αποφυγή αντικατάστασης υπαρχόντων τοπικών αρχείων ή μη κενού SAF προορισμού, και το `lastBackupEpochMs` ενημερώνεται μόνο μετά από επιβεβαιωμένη, επαληθευμένη εγγραφή πλήρους `.zip` (με κοινό `Mutex` ανάμεσα σε manual backup, worker και reset).
 - **Ασφαλής SAF εγγραφή & rotation (best-effort)**: εγγραφή σε `.tmp` → έλεγχος read-back → rename (με fallback επαληθευμένης αντιγραφής αν ο πάροχος SAF δεν υποστηρίζει rename), επαλήθευση τελικού ονόματος στη λίστα φακέλου, αναφορά αποτυχίας καθαρισμού temp/stale `.tmp` αρχείων, exponential backoff retry για παροδικά σφάλματα I/O (μόνιμο σφάλμα σε ανάκληση άδειας) και rotation έως **5** `meraproti_autobackup_*.zip` χωρίς διαγραφή χειροκίνητων/ξένων αρχείων· αν ο πάροχος SAF αρνηθεί διαγραφή, εμφανίζεται προειδοποίηση.
@@ -55,17 +55,19 @@ Offline-first εφαρμογή Android στα Ελληνικά για την κ�
 ./gradlew lintDebug           # Android Lint report
 ./gradlew assembleDebug       # Debug APK (app/build/outputs/apk/debug/app-debug.apk)
 ./gradlew assembleRelease     # Minified release APK (R8/resource shrinking)
+./gradlew bundleRelease       # Minified release AAB για Google Play
 ```
 
 - **CI ([build-apk.yml](.github/workflows/build-apk.yml))**: σε push/PR στο `main` τρέχει unit tests, compile `androidTest`, blocking `lintDebug`, παράγει `meraproti-debug-apk` και εκτελεί `connectedDebugAndroidTest` σε emulator.
 - **Release ([release.yml](.github/workflows/release.yml))**: σε push tag `v*.*.*` ελέγχει αντιστοίχιση tag–`versionName`, τρέχει `testDebugUnitTest` + blocking `lintDebug` / `lintRelease`, υπογράφει & ελέγχει ακεραιότητα υπογραφής με `apksigner verify`, παράγει/επαληθεύει/ανεβάζει το `SHA256SUMS.txt` (χωρίς `--clobber`) και δημοσιεύει GitHub Release (τα `connectedDebugAndroidTest`, ο έλεγχος certificate fingerprint και το device QA εκτελούνται ξεχωριστά).
+- **Google Play Store**: για διάθεση μέσω Google Play, η εφαρμογή χτίζεται ως υπογεγραμμένο Android App Bundle (`./gradlew bundleRelease` → `app/build/outputs/bundle/release/app-release.aab`) με το **ίδιο release keystore** ως upload key για το **Play App Signing**. Το [release.yml](.github/workflows/release.yml) ανεβάζει το ξεχωριστό workflow artifact `meraproti-release-aab` (`app-release.aab`, `SHA256SUMS.txt` και R8 `mapping.txt` για deobfuscation) χωρίς να το δημοσιεύει ως public APK asset στο GitHub Release. Η πολιτική απορρήτου για το Play Console βρίσκεται στο [PRIVACY_POLICY.md](PRIVACY_POLICY.md).
 
 ```bash
 # Επαλήθευση ληφθέντος release APK & checksum (στον ίδιο φάκελο με τα assets)
 sha256sum -c SHA256SUMS.txt
 apksigner verify --verbose --print-certs app-release.apk
 ```
-- **Ασφάλεια & Docs**: [SECURITY.md](SECURITY.md) (πολιτική αναφοράς & actions pinning) • [`.github/dependabot.yml`](.github/dependabot.yml) • [CHANGELOG.md](CHANGELOG.md) • [docs/release.md](docs/release.md) • [docs/qa-checklist.md](docs/qa-checklist.md) • [docs/MIGRATION_AND_RELEASE.md](docs/MIGRATION_AND_RELEASE.md).
+- **Ασφάλεια & Docs**: [PRIVACY_POLICY.md](PRIVACY_POLICY.md) (πολιτική απορρήτου Play Store) • [SECURITY.md](SECURITY.md) (πολιτική αναφοράς & actions pinning) • [`.github/dependabot.yml`](.github/dependabot.yml) • [CHANGELOG.md](CHANGELOG.md) • [docs/release.md](docs/release.md) • [docs/qa-checklist.md](docs/qa-checklist.md) • [docs/MIGRATION_AND_RELEASE.md](docs/MIGRATION_AND_RELEASE.md).
 
 ## Άδεια & Απόδοση (License & Attribution)
 
