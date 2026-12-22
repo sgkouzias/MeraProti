@@ -10,6 +10,10 @@ updates:
     open-pull-requests-limit: 3
     cooldown:
       default-days: 7
+      semver-patch-days: 7
+      semver-minor-days: 14
+      exclude:
+        - "org.jetbrains.kotlinx:kotlinx-coroutines-test"
     groups:
       gradle-minor-patch:
         patterns:
@@ -17,6 +21,9 @@ updates:
         update-types:
           - "minor"
           - "patch"
+        exclude-patterns:
+          - "*kotlinx-coroutines-test*"
+          - "*kotlinx-serialization*"
 
   # GitHub Actions: one monthly grouped PR instead of several same-day PRs.
   # gradle/actions stays outside the group and ignores major bumps
