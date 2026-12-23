@@ -16,6 +16,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -51,11 +52,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -63,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.dayone.app.R
 import com.dayone.app.ui.components.AutoSizeSingleLineText
 import com.dayone.app.ui.theme.DayOneMotion
 import com.dayone.app.ui.theme.NightSunContainer
@@ -197,7 +202,7 @@ internal fun ClassicMonthlyCalendarCard(
             // Classic paper-style 7-column day grid with unified tap / long-press / drag selection
             val weeks = remember(uiState.cells) { uiState.cells.chunked(7) }
             val fontScale = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
-            val cellHeight = (110f * fontScale).dp
+            val cellHeight = (124f * fontScale).dp
             val pressedDateProvider = remember(uiState.displayedMonth) { { pressedDate } }
             val onTodayHighlightConsumed = remember { { highlightTodayOnReturn = false } }
             Column(
@@ -352,42 +357,14 @@ internal fun ClassicMonthlyCalendarCard(
                 thickness = 0.75.dp,
             )
 
-            if (uiState.hasDayOneInMonth) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            if (isDarkTheme) {
-                                NightSunContainer.copy(alpha = 0.35f)
-                            } else {
-                                SunContainer.copy(alpha = 0.35f)
-                            },
-                        )
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.WbSunny,
-                        contentDescription = null,
-                        tint = if (isDarkTheme) SunBright else SunAmber,
-                        modifier = Modifier.size(13.dp),
-                    )
-                    Text(
-                        text = "Ημέρα γέννησης",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                    thickness = 0.75.dp,
-                )
-            }
+            CalendarLegendRow(
+                hasDayOneInMonth = uiState.hasDayOneInMonth,
+                isDarkTheme = isDarkTheme,
+            )
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                thickness = 0.75.dp,
+            )
 
             val footerBackground by animateColorAsState(
                 targetValue = if (uiState.isSelectionMode) {
@@ -472,6 +449,100 @@ internal fun ClassicMonthlyCalendarCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CalendarLegendRow(
+    hasDayOneInMonth: Boolean,
+    isDarkTheme: Boolean,
+) {
+    val legendBg = if (hasDayOneInMonth) {
+        if (isDarkTheme) {
+            NightSunContainer.copy(alpha = 0.28f)
+        } else {
+            SunContainer.copy(alpha = 0.28f)
+        }
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    }
+
+    FlowRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("calendar_legend")
+            .background(legendBg)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        if (hasDayOneInMonth) {
+            Row(
+                modifier = Modifier.testTag("calendar_legend_day_one"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.WbSunny,
+                    contentDescription = null,
+                    tint = if (isDarkTheme) SunBright else SunAmber,
+                    modifier = Modifier.size(13.dp),
+                )
+                Text(
+                    text = "Ημέρα γέννησης",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        CalendarLegendFeedingItem(
+            iconRes = R.drawable.ic_feeding_breast,
+            label = "Μητρικός",
+            tag = "calendar_legend_breast",
+        )
+        CalendarLegendFeedingItem(
+            iconRes = R.drawable.ic_feeding_supplement,
+            label = "Συμπλήρωμα",
+            tag = "calendar_legend_supplement",
+        )
+        CalendarLegendFeedingItem(
+            iconRes = R.drawable.ic_feeding_mixed,
+            label = "Μικτός",
+            tag = "calendar_legend_mixed",
+        )
+    }
+}
+
+@Composable
+private fun CalendarLegendFeedingItem(
+    iconRes: Int,
+    label: String,
+    tag: String,
+) {
+    Row(
+        modifier = Modifier.testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(
+            painter = painterResource(id = iconRes),
+            contentDescription = null,
+            tint = Color.Unspecified,
+            modifier = Modifier.size(12.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

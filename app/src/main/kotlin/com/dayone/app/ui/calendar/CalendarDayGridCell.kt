@@ -1,5 +1,6 @@
 package com.dayone.app.ui.calendar
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -7,6 +8,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -37,6 +40,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -52,9 +57,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.dayone.app.R
 import com.dayone.app.domain.formatter.FeedingBreakdownFormatter
 import com.dayone.app.domain.formatter.SupplementKpiFormatter
 import com.dayone.app.domain.model.FeedingBreakdown
+import com.dayone.app.domain.model.FeedingBreakdownItem
+import com.dayone.app.domain.model.FeedingType
 import com.dayone.app.domain.model.ResolvedDaySummary
 import com.dayone.app.domain.model.WeightDisplay
 import com.dayone.app.ui.theme.DayOneMotion
@@ -100,12 +108,20 @@ private val FeedingsPrimaryTextStyle = TextStyle(
 
 private val FeedingsBreakdownTextStyle = TextStyle(
     fontFamily = FontFamily.SansSerif,
-    fontWeight = FontWeight.Normal,
-    fontSize = 9.sp,
-    lineHeight = 11.sp,
+    fontWeight = FontWeight.Medium,
+    fontSize = 8.5.sp,
+    lineHeight = 10.5.sp,
+    letterSpacing = (-0.2).sp,
     fontFeatureSettings = TABULAR_NUMBERS_FEATURE,
     platformStyle = PlatformTextStyle(includeFontPadding = false),
 )
+
+@DrawableRes
+internal fun feedingTypeIconRes(type: FeedingType): Int = when (type) {
+    FeedingType.BREAST -> R.drawable.ic_feeding_breast
+    FeedingType.SUPPLEMENT -> R.drawable.ic_feeding_supplement
+    FeedingType.MIXED -> R.drawable.ic_feeding_mixed
+}
 
 private val MetricLineBaseStyle = TextStyle(
     fontFamily = FontFamily.SansSerif,
@@ -135,7 +151,7 @@ private val MetricLineKpiAutoSize = TextAutoSize.StepBased(
 data class CalendarCellDisplayContent(
     val showDayOneBadge: Boolean = false,
     val feedingsLabel: String? = null,
-    val feedingsBreakdownLabel: String? = null,
+    val feedingsBreakdownItems: List<FeedingBreakdownItem> = emptyList(),
     val supplementLabel: String? = null,
     val supplementPerFeedingLabel: String? = null,
     val weightLabel: String? = null,
@@ -150,7 +166,7 @@ data class CalendarCellDisplayContent(
         styleLeadingMetric(text = it, valueWeight = FontWeight.Bold, unitWeight = FontWeight.Normal)
     },
     val visibleIndicatorCount: Int = (if (feedingsLabel != null) 1 else 0) +
-        (if (feedingsBreakdownLabel != null) 1 else 0) +
+        (if (feedingsBreakdownItems.isNotEmpty()) 1 else 0) +
         (if (supplementLabel != null) 1 else 0) +
         (if (supplementPerFeedingLabel != null) 1 else 0) +
         (if (weightLabel != null) 1 else 0),
@@ -200,7 +216,7 @@ internal fun buildCalendarCellDisplayContent(
     return CalendarCellDisplayContent(
         showDayOneBadge = isDayOne,
         feedingsLabel = FeedingBreakdownFormatter.formatMonthCellPrimary(summary.feedingCount),
-        feedingsBreakdownLabel = FeedingBreakdownFormatter.formatMonthCellCompactBreakdown(
+        feedingsBreakdownItems = FeedingBreakdownFormatter.buildMonthCellBreakdownItems(
             total = summary.feedingCount,
             breakdown = summary.feedingBreakdown,
         ),
@@ -501,7 +517,7 @@ internal fun CalendarDayGridCell(
                     scaleX = scale
                     scaleY = scale
                 }
-                .padding(horizontal = 2.dp, vertical = 4.dp),
+                .padding(horizontal = 1.5.dp, vertical = 3.dp),
             verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -576,16 +592,10 @@ internal fun CalendarDayGridCell(
                         )
                     }
 
-                    displayContent.feedingsBreakdownLabel?.let { breakdownLabel ->
-                        Text(
-                            text = breakdownLabel,
-                            style = FeedingsBreakdownTextStyle,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth(),
+                    if (displayContent.feedingsBreakdownItems.isNotEmpty()) {
+                        CalendarFeedingsBreakdownRow(
+                            date = date,
+                            items = displayContent.feedingsBreakdownItems,
                         )
                     }
 
@@ -616,6 +626,46 @@ internal fun CalendarDayGridCell(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalendarFeedingsBreakdownRow(
+    date: LocalDate,
+    items: List<FeedingBreakdownItem>,
+    modifier: Modifier = Modifier,
+) {
+    FlowRow(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("calendar_cell_breakdown_$date"),
+        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
+    ) {
+        items.forEach { item ->
+            Row(
+                modifier = Modifier.testTag(
+                    "calendar_cell_breakdown_item_${date}_${item.type.name.lowercase()}",
+                ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(0.5.dp),
+            ) {
+                Icon(
+                    painter = painterResource(id = feedingTypeIconRes(item.type)),
+                    contentDescription = null,
+                    tint = Color.Unspecified,
+                    modifier = Modifier.size(11.dp),
+                )
+                Text(
+                    text = item.count.toString(),
+                    style = FeedingsBreakdownTextStyle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -675,7 +725,7 @@ private fun previewCalendarDayCell(
     )
 }
 
-@Preview(name = "Calendar cell - normal", showBackground = true)
+@Preview(name = "Calendar cell - normal (3 types)", showBackground = true)
 @Composable
 private fun CalendarDayGridCellPreviewNormal() {
     DayOneTheme {
@@ -692,19 +742,19 @@ private fun CalendarDayGridCellPreviewNormal() {
             showBottomBorder = true,
             modifier = Modifier
                 .width(50.dp)
-                .height(110.dp),
+                .height(124.dp),
         )
     }
 }
 
-@Preview(name = "Calendar cell - narrow 2-digit", showBackground = true)
+@Preview(name = "Calendar cell - single type (breast only)", showBackground = true)
 @Composable
-private fun CalendarDayGridCellPreviewNarrowTwoDigit() {
+private fun CalendarDayGridCellPreviewSingleType() {
     DayOneTheme {
         CalendarDayGridCell(
             cell = previewCalendarDayCell(
-                feedingBreakdown = FeedingBreakdown(breastOnly = 2, formulaOnly = 2, mixed = 10),
-                supplementMl = 285,
+                feedingBreakdown = FeedingBreakdown(breastOnly = 8, formulaOnly = 0, mixed = 0),
+                supplementMl = 0,
                 weightGrams = 3450f,
             ),
             isDarkTheme = false,
@@ -713,21 +763,21 @@ private fun CalendarDayGridCellPreviewNarrowTwoDigit() {
             showRightBorder = true,
             showBottomBorder = true,
             modifier = Modifier
-                .width(42.dp)
-                .height(110.dp),
+                .width(50.dp)
+                .height(124.dp),
         )
     }
 }
 
-@Preview(name = "Calendar cell - narrow large font", showBackground = true, fontScale = 1.35f)
+@Preview(name = "Calendar cell - narrow worst case 12+12+12", showBackground = true)
 @Composable
-private fun CalendarDayGridCellPreviewNarrowLargeFont() {
+private fun CalendarDayGridCellPreviewNarrowWorstCase() {
     DayOneTheme {
         CalendarDayGridCell(
             cell = previewCalendarDayCell(
-                feedingBreakdown = FeedingBreakdown(breastOnly = 2, formulaOnly = 2, mixed = 10),
-                supplementMl = 285,
-                weightGrams = 3450f,
+                feedingBreakdown = FeedingBreakdown(breastOnly = 12, formulaOnly = 12, mixed = 12),
+                supplementMl = 310,
+                weightGrams = 3540f,
             ),
             isDarkTheme = false,
             isSelectionMode = false,
@@ -736,7 +786,29 @@ private fun CalendarDayGridCellPreviewNarrowLargeFont() {
             showBottomBorder = true,
             modifier = Modifier
                 .width(42.dp)
-                .height(148.dp),
+                .height(124.dp),
+        )
+    }
+}
+
+@Preview(name = "Calendar cell - narrow worst case 12+12+12 large font", showBackground = true, fontScale = 1.35f)
+@Composable
+private fun CalendarDayGridCellPreviewNarrowWorstCaseLargeFont() {
+    DayOneTheme {
+        CalendarDayGridCell(
+            cell = previewCalendarDayCell(
+                feedingBreakdown = FeedingBreakdown(breastOnly = 12, formulaOnly = 12, mixed = 12),
+                supplementMl = 310,
+                weightGrams = 3540f,
+            ),
+            isDarkTheme = false,
+            isSelectionMode = false,
+            pressedDateProvider = { null },
+            showRightBorder = true,
+            showBottomBorder = true,
+            modifier = Modifier
+                .width(42.dp)
+                .height(168.dp),
         )
     }
 }

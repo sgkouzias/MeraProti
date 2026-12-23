@@ -2,6 +2,10 @@ package com.dayone.app
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import com.dayone.app.ui.theme.BrandLogoGold
+import com.dayone.app.ui.theme.BrandLogoGoldLight
+import com.dayone.app.ui.theme.BrandLogoNavy
+import com.dayone.app.ui.theme.BrandLogoNavyDark
 import com.dayone.app.ui.theme.CreamBackground
 import com.dayone.app.ui.theme.CreamSurface
 import com.dayone.app.ui.theme.CreamSurfaceHigh
@@ -17,6 +21,8 @@ import com.dayone.app.ui.theme.NightSurfaceHigh
 import com.dayone.app.ui.theme.NightSurfaceHighest
 import com.dayone.app.ui.theme.NightSurfaceLow
 import com.dayone.app.ui.theme.NightSurfaceLowest
+import com.dayone.app.ui.theme.calendarBrandTitleColors
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.max
@@ -112,6 +118,21 @@ class ThemePaletteTest {
             assertWcagAa("$themeName onUrineContainer", ext.onUrineContainer, ext.urineContainer)
             assertWcagAa("$themeName onStoolContainer", ext.onStoolContainer, ext.stoolContainer)
         }
+    }
+
+    @Test
+    fun `calendar brand title colors match logo tokens and satisfy WCAG AA contrast`() {
+        val lightColors = calendarBrandTitleColors(isDarkTheme = false)
+        assertEquals(BrandLogoNavy, lightColors.mera)
+        assertEquals(BrandLogoGoldLight, lightColors.proti)
+        assertWcagAa("Light brand title Μέρα/background", lightColors.mera, DayOneLightColorScheme.background)
+        assertWcagAa("Light brand title Πρώτη/background", lightColors.proti, DayOneLightColorScheme.background)
+
+        val darkColors = calendarBrandTitleColors(isDarkTheme = true)
+        assertEquals(BrandLogoNavyDark, darkColors.mera)
+        assertEquals(BrandLogoGold, darkColors.proti)
+        assertWcagAa("Dark brand title Μέρα/background", darkColors.mera, DayOneDarkColorScheme.background)
+        assertWcagAa("Dark brand title Πρώτη/background", darkColors.proti, DayOneDarkColorScheme.background)
     }
 
     private fun assertWcagAa(label: String, foreground: Color, background: Color) {

@@ -54,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -70,9 +71,8 @@ import com.dayone.app.ui.components.RetainedAnimatedVisibility
 import com.dayone.app.ui.components.SummaryShareDialog
 import com.dayone.app.ui.share.SummarySharePayload
 import com.dayone.app.ui.theme.DayOneMotion
-import com.dayone.app.ui.theme.SunAmber
-import com.dayone.app.ui.theme.SunBright
 import com.dayone.app.ui.theme.SunGold
+import com.dayone.app.ui.theme.calendarBrandTitleColors
 import com.dayone.app.ui.theme.performConfirm
 import com.dayone.app.ui.theme.performToggle
 import com.dayone.app.ui.theme.styleLeadingMetric
@@ -255,12 +255,12 @@ private fun CalendarTopBar(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(1.dp),
                 ) {
-                    val onBackground = MaterialTheme.colorScheme.onBackground
-                    val brandTitle = remember(isDarkTheme, onBackground) {
+                    val titleColors = calendarBrandTitleColors(isDarkTheme)
+                    val brandTitle = remember(titleColors) {
                         buildAnnotatedString {
                             withStyle(
                                 SpanStyle(
-                                    color = onBackground,
+                                    color = titleColors.mera,
                                     fontWeight = FontWeight.ExtraBold,
                                 ),
                             ) {
@@ -268,7 +268,7 @@ private fun CalendarTopBar(
                             }
                             withStyle(
                                 SpanStyle(
-                                    color = if (isDarkTheme) SunBright else SunAmber,
+                                    color = titleColors.proti,
                                     fontWeight = FontWeight.ExtraBold,
                                 ),
                             ) {
@@ -281,7 +281,9 @@ private fun CalendarTopBar(
                         style = MaterialTheme.typography.titleLarge,
                         minFontSize = 15.sp,
                         maxFontSize = 20.sp,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("calendar_brand_title"),
                     )
                     AutoSizeSingleLineText(
                         text = calendarSubtitle,

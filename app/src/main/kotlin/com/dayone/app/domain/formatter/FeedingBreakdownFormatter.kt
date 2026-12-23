@@ -1,17 +1,14 @@
 package com.dayone.app.domain.formatter
 
 import com.dayone.app.domain.model.FeedingBreakdown
+import com.dayone.app.domain.model.FeedingBreakdownItem
+import com.dayone.app.domain.model.FeedingType
 
 /**
  * Single source of truth for formatting 3-type feeding breakdowns across month calendar cells,
  * accessibility descriptions, text/clipboard summaries, compact chat shares, and PNG cards.
  */
 object FeedingBreakdownFormatter {
-
-    private const val TOKEN_BREAST = "\u039C" // Greek capital Mu (Μ)
-    private const val TOKEN_FORMULA = "\u03A3" // Greek capital Sigma (Σ)
-    private const val TOKEN_MIXED = "Mix"
-    private const val COMPACT_SEPARATOR = " \u00B7 " // Middle dot with surrounding spaces (" · ")
 
     private fun clampBreakdown(total: Int, breakdown: FeedingBreakdown): Triple<Int, Int, Int> {
         val safeTotal = total.coerceAtLeast(0)
@@ -34,22 +31,25 @@ object FeedingBreakdownFormatter {
         formatMonthCellPrimary(breakdown.total)
 
     /**
-     * Month cell compact 2nd line omitting zeros, using Greek `Μ`/`Σ`, Latin `Mix`,
-     * and middle-dot separator `·` (e.g. `"(2Μ · 2Σ · 4Mix)"`, `"(6Μ · 2Mix)"`, `"(8Μ)"`).
-     * Returns `null` when `total <= 0` or no breakdown counts are available.
+     * Ordered non-zero feeding breakdown items (`BREAST`, `SUPPLEMENT`, `MIXED`) for the month
+     * calendar cell's 2nd-line icon row (without parentheses). Omits ONLY zero-count categories
+     * and always returns a non-empty list when `total > 0` and breakdown counts are available —
+     * including when only 1 type is non-zero.
      */
-    fun formatMonthCellCompactBreakdown(total: Int, breakdown: FeedingBreakdown): String? {
+    fun buildMonthCellBreakdownItems(
+        total: Int,
+        breakdown: FeedingBreakdown,
+    ): List<FeedingBreakdownItem> {
         val (breast, formula, mixed) = clampBreakdown(total, breakdown)
-        val parts = buildList {
-            if (breast > 0) add("$breast$TOKEN_BREAST")
-            if (formula > 0) add("$formula$TOKEN_FORMULA")
-            if (mixed > 0) add("$mixed$TOKEN_MIXED")
+        return buildList(3) {
+            if (breast > 0) add(FeedingBreakdownItem(FeedingType.BREAST, breast))
+            if (formula > 0) add(FeedingBreakdownItem(FeedingType.SUPPLEMENT, formula))
+            if (mixed > 0) add(FeedingBreakdownItem(FeedingType.MIXED, mixed))
         }
-        return if (parts.isEmpty()) null else "(${parts.joinToString(COMPACT_SEPARATOR)})"
     }
 
-    fun formatMonthCellCompactBreakdown(breakdown: FeedingBreakdown): String? =
-        formatMonthCellCompactBreakdown(breakdown.total, breakdown)
+    fun buildMonthCellBreakdownItems(breakdown: FeedingBreakdown): List<FeedingBreakdownItem> =
+        buildMonthCellBreakdownItems(breakdown.total, breakdown)
 
     /**
      * Natural Greek breakdown details without surrounding parentheses (omitting zeros),

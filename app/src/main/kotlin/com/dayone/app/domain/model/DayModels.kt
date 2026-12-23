@@ -96,6 +96,12 @@ data class FeedingBreakdown(
     }
 }
 
+/** Single non-zero feeding category count for icon-based calendar breakdown display. */
+data class FeedingBreakdownItem(
+    val type: FeedingType,
+    val count: Int,
+)
+
 /** Single timestamped feeding event belonging to a [DayRecord]. */
 data class FeedingSlot(
     val id: Long = 0L,

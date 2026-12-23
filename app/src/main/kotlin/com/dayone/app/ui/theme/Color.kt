@@ -9,6 +9,23 @@ val SunAmber = Color(0xFF9C5E06)
 val SunContainer = Color(0xFFFBE9BE)
 val SunOnContainer = Color(0xFF3E2600)
 
+/** Exact wordmark colors sampled from assets/logo.png ("Μέρα" navy + "Πρώτη" golden amber). */
+val BrandLogoNavy = Color(0xFF1E4063)       // Exact logo "Μέρα" (9.90:1 on CreamBackground)
+val BrandLogoNavyDark = Color(0xFF9DC4E2)   // Accessible dark companion on logo navy hue (10.16:1 on NightBackground)
+val BrandLogoGold = Color(0xFFF3AB45)       // Exact logo "Πρώτη" (9.53:1 on NightBackground)
+val BrandLogoGoldLight = SunAmber           // Same 35.2° hue as BrandLogoGold (4.85:1 on CreamBackground)
+
+data class BrandTitleColors(
+    val mera: Color,
+    val proti: Color,
+)
+
+fun calendarBrandTitleColors(isDarkTheme: Boolean): BrandTitleColors = if (isDarkTheme) {
+    BrandTitleColors(mera = BrandLogoNavyDark, proti = BrandLogoGold)
+} else {
+    BrandTitleColors(mera = BrandLogoNavy, proti = BrandLogoGoldLight)
+}
+
 val SkyTeal = Color(0xFF28647E)
 val SkyContainer = Color(0xFFDCEEF5)
 val SkyOnContainer = Color(0xFF103546)

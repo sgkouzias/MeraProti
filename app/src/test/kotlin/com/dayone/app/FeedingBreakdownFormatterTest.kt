@@ -3,6 +3,7 @@ package com.dayone.app
 import com.dayone.app.domain.formatter.FeedingBreakdownFormatter
 import com.dayone.app.domain.model.DayRecord
 import com.dayone.app.domain.model.FeedingBreakdown
+import com.dayone.app.domain.model.FeedingBreakdownItem
 import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
 import com.dayone.app.domain.model.ResolvedDaySummary
@@ -66,44 +67,89 @@ class FeedingBreakdownFormatterTest {
     }
 
     @Test
-    fun `formatMonthCellCompactBreakdown uses Greek tokens, Latin Mix, middle dot, and omits zeros`() {
-        assertNull(FeedingBreakdownFormatter.formatMonthCellCompactBreakdown(0, FeedingBreakdown.EMPTY))
-        assertNull(FeedingBreakdownFormatter.formatMonthCellCompactBreakdown(8, FeedingBreakdown.EMPTY))
-        assertNull(FeedingBreakdownFormatter.formatMonthCellCompactBreakdown(0, FeedingBreakdown(2, 2, 4)))
+    fun `buildMonthCellBreakdownItems always emits non-zero items including single type and omits zeros`() {
+        assertEquals(
+            emptyList<FeedingBreakdownItem>(),
+            FeedingBreakdownFormatter.buildMonthCellBreakdownItems(0, FeedingBreakdown.EMPTY),
+        )
+        assertEquals(
+            emptyList<FeedingBreakdownItem>(),
+            FeedingBreakdownFormatter.buildMonthCellBreakdownItems(8, FeedingBreakdown.EMPTY),
+        )
+        assertEquals(
+            emptyList<FeedingBreakdownItem>(),
+            FeedingBreakdownFormatter.buildMonthCellBreakdownItems(0, FeedingBreakdown(2, 2, 4)),
+        )
+        assertEquals(
+            emptyList<FeedingBreakdownItem>(),
+            FeedingBreakdownFormatter.buildMonthCellBreakdownItems(-2, FeedingBreakdown(2, 2, 4)),
+        )
 
-        val allThree = FeedingBreakdownFormatter.formatMonthCellCompactBreakdown(
-            FeedingBreakdown(breastOnly = 2, formulaOnly = 2, mixed = 4),
+        // 3 types (ordered BREAST, SUPPLEMENT, MIXED)
+        assertEquals(
+            listOf(
+                FeedingBreakdownItem(FeedingType.BREAST, 2),
+                FeedingBreakdownItem(FeedingType.SUPPLEMENT, 2),
+                FeedingBreakdownItem(FeedingType.MIXED, 4),
+            ),
+            FeedingBreakdownFormatter.buildMonthCellBreakdownItems(
+                FeedingBreakdown(breastOnly = 2, formulaOnly = 2, mixed = 4),
+            ),
         )
-        assertEquals("(2\u039C \u00B7 2\u03A3 \u00B7 4Mix)", allThree)
-        assertEquals("(2Μ · 2Σ · 4Mix)", allThree)
+        assertEquals(
+            listOf(
+                FeedingBreakdownItem(FeedingType.BREAST, 12),
+                FeedingBreakdownItem(FeedingType.SUPPLEMENT, 12),
+                FeedingBreakdownItem(FeedingType.MIXED, 12),
+            ),
+            FeedingBreakdownFormatter.buildMonthCellBreakdownItems(
+                FeedingBreakdown(breastOnly = 12, formulaOnly = 12, mixed = 12),
+            ),
+        )
+        assertEquals(
+            listOf(
+                FeedingBreakdownItem(FeedingType.BREAST, 1),
+                FeedingBreakdownItem(FeedingType.SUPPLEMENT, 1),
+                FeedingBreakdownItem(FeedingType.MIXED, 1),
+            ),
+            FeedingBreakdownFormatter.buildMonthCellBreakdownItems(FeedingBreakdown(1, 1, 1)),
+        )
 
+        // 2 types (zeros omitted)
         assertEquals(
-            "(6Μ · 2Mix)",
-            FeedingBreakdownFormatter.formatMonthCellCompactBreakdown(FeedingBreakdown(6, 0, 2)),
+            listOf(
+                FeedingBreakdownItem(FeedingType.BREAST, 6),
+                FeedingBreakdownItem(FeedingType.MIXED, 2),
+            ),
+            FeedingBreakdownFormatter.buildMonthCellBreakdownItems(FeedingBreakdown(6, 0, 2)),
         )
         assertEquals(
-            "(8Μ)",
-            FeedingBreakdownFormatter.formatMonthCellCompactBreakdown(FeedingBreakdown(8, 0, 0)),
+            listOf(
+                FeedingBreakdownItem(FeedingType.BREAST, 5),
+                FeedingBreakdownItem(FeedingType.SUPPLEMENT, 3),
+            ),
+            FeedingBreakdownFormatter.buildMonthCellBreakdownItems(FeedingBreakdown(5, 3, 0)),
         )
         assertEquals(
-            "(3Σ)",
-            FeedingBreakdownFormatter.formatMonthCellCompactBreakdown(FeedingBreakdown(0, 3, 0)),
+            listOf(
+                FeedingBreakdownItem(FeedingType.SUPPLEMENT, 2),
+                FeedingBreakdownItem(FeedingType.MIXED, 1),
+            ),
+            FeedingBreakdownFormatter.buildMonthCellBreakdownItems(FeedingBreakdown(0, 2, 1)),
+        )
+
+        // 1 type only (must ALWAYS still return the single item when total > 0)
+        assertEquals(
+            listOf(FeedingBreakdownItem(FeedingType.BREAST, 8)),
+            FeedingBreakdownFormatter.buildMonthCellBreakdownItems(FeedingBreakdown(8, 0, 0)),
         )
         assertEquals(
-            "(4Mix)",
-            FeedingBreakdownFormatter.formatMonthCellCompactBreakdown(FeedingBreakdown(0, 0, 4)),
+            listOf(FeedingBreakdownItem(FeedingType.SUPPLEMENT, 3)),
+            FeedingBreakdownFormatter.buildMonthCellBreakdownItems(FeedingBreakdown(0, 3, 0)),
         )
         assertEquals(
-            "(5Μ · 3Σ)",
-            FeedingBreakdownFormatter.formatMonthCellCompactBreakdown(FeedingBreakdown(5, 3, 0)),
-        )
-        assertEquals(
-            "(2Σ · 1Mix)",
-            FeedingBreakdownFormatter.formatMonthCellCompactBreakdown(FeedingBreakdown(0, 2, 1)),
-        )
-        assertEquals(
-            "(1Μ · 1Σ · 1Mix)",
-            FeedingBreakdownFormatter.formatMonthCellCompactBreakdown(FeedingBreakdown(1, 1, 1)),
+            listOf(FeedingBreakdownItem(FeedingType.MIXED, 4)),
+            FeedingBreakdownFormatter.buildMonthCellBreakdownItems(FeedingBreakdown(0, 0, 4)),
         )
     }
 
@@ -168,8 +214,11 @@ class FeedingBreakdownFormatterTest {
             ),
         )
         assertEquals(
-            "(2Μ · 2Σ)",
-            FeedingBreakdownFormatter.formatMonthCellCompactBreakdown(
+            listOf(
+                FeedingBreakdownItem(FeedingType.BREAST, 2),
+                FeedingBreakdownItem(FeedingType.SUPPLEMENT, 2),
+            ),
+            FeedingBreakdownFormatter.buildMonthCellBreakdownItems(
                 total = 4,
                 breakdown = FeedingBreakdown(breastOnly = 2, formulaOnly = 5, mixed = 3),
             ),

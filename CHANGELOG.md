@@ -4,6 +4,19 @@
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-23
+
+### Vector εικονίδια θηλασμού (πάντα ορατή 2η γραμμή), brand χρώματα τίτλου, legend & CI gating
+- Προστέθηκαν τα 3 vector drawables (`24dp` viewport, χωρίς `android:tint`, με explicit `fillColor`/`strokeColor`) στο `app/src/main/res/drawable/`: [`ic_feeding_breast.xml`](app/src/main/res/drawable/ic_feeding_breast.xml) (κεχριμπαρένια σταγόνα `#E79B33`), [`ic_feeding_supplement.xml`](app/src/main/res/drawable/ic_feeding_supplement.xml) (γαλάζιο μπιμπερό `#7FC8E8`) και [`ic_feeding_mixed.xml`](app/src/main/res/drawable/ic_feeding_mixed.xml) (μικτό — μισή σταγόνα + μισό μπιμπερό, κλειστό κενό).
+- Αντικαταστάθηκε το παρενθετικό κείμενο στα κελιά ημερομηνιών μήνα (`CalendarDayGridCell.kt`) με compact `FlowRow` εικονιδίων + αριθμού (`11dp`, `tint = Color.Unspecified`, χωρίς παρενθέσεις), βασισμένο στο νέο `FeedingBreakdownItem` ([`DayModels.kt`](app/src/main/kotlin/com/dayone/app/domain/model/DayModels.kt)) και το `FeedingBreakdownFormatter.buildMonthCellBreakdownItems` ([`FeedingBreakdownFormatter.kt`](app/src/main/kotlin/com/dayone/app/domain/formatter/FeedingBreakdownFormatter.kt)). Παραλείπονται **μόνο** οι κατηγορίες με `0` και η 2η γραμμή εμφανίζεται **πάντα** όταν `total > 0` (ακόμα και με 1 μόνο μη-μηδενικό τύπο), διατηρώντας το πλήρες ελληνικό `contentDescription` χωρίς τον πλεονασμό «(με μητρικό γάλα)». Αυξήθηκε το ύψος κελιού στο [`CalendarMonthGrid.kt`](app/src/main/kotlin/com/dayone/app/ui/calendar/CalendarMonthGrid.kt) (`124f * fontScale`) ώστε το worst case `12+12+12` να μην κάνει clipping σε `320.dp` / `1.35x` `fontScale`.
+- Ευθυγραμμίστηκαν τα χρώματα της επιγραφής **«Μέρα Πρώτη»** στην οθόνη του μήνα ([`CalendarScreen.kt`](app/src/main/kotlin/com/dayone/app/ui/calendar/CalendarScreen.kt)) με τα exact χρώματα του λογοτύπου (`assets/logo.png`) μέσω των νέων tokens στο [`Color.kt`](app/src/main/kotlin/com/dayone/app/ui/theme/Color.kt) (`BrandLogoNavy` `#1E4063` / `BrandLogoGoldLight` `SunAmber` `#9C5E06` σε light theme, `BrandLogoNavyDark` `#9DC4E2` / `BrandLogoGold` `#F3AB45` σε dark theme — WCAG AA `>= 4.5:1`).
+- Προστέθηκε μόνιμο legend (`FlowRow`) κάτω από το ημερολόγιο ([`CalendarMonthGrid.kt`](app/src/main/kotlin/com/dayone/app/ui/calendar/CalendarMonthGrid.kt)) με τις περιγραφές **Μητρικός**, **Συμπλήρωμα**, **Μικτός** δίπλα/κάτω από το **☀ Ημέρα γέννησης** (όταν υπάρχει στον μήνα), με ασφαλές wrap σε στενές οθόνες.
+- Ενσωματώθηκε **CI gating** στο [`.github/workflows/release.yml`](.github/workflows/release.yml): νέο job `connected-tests` (unit tests, `compileDebugAndroidTestKotlin`, emulator `connectedDebugAndroidTest`) ως `needs:` πριν από το `release` job (ελάχιστα δικαιώματα `contents: read` top-level, `contents: write` μόνο στο `release`), και **`upload-artifact` με `if: always()`** για `app/build/reports/androidTests/connected/debug/` και `app/build/outputs/androidTest-results/connected/**/*.xml` τόσο στο [`release.yml`](.github/workflows/release.yml) όσο και στο [`build-apk.yml`](.github/workflows/build-apk.yml).
+- Ενημερώθηκαν/επεκτάθηκαν τα unit & Compose UI tests στα [`FeedingBreakdownFormatterTest.kt`](app/src/test/kotlin/com/dayone/app/FeedingBreakdownFormatterTest.kt), [`CalendarDayOneTest.kt`](app/src/test/kotlin/com/dayone/app/CalendarDayOneTest.kt), [`ThemePaletteTest.kt`](app/src/test/kotlin/com/dayone/app/ThemePaletteTest.kt) και [`CalendarCellMixedFeedingsUiTest.kt`](app/src/androidTest/kotlin/com/dayone/app/CalendarCellMixedFeedingsUiTest.kt) (1/2/3 τύποι, χωρίς παρενθέσεις, legend, χρώματα επιγραφής, `320.dp` / `1.35x` `fontScale` worst case `12+12+12`).
+
+### Έκδοση & Υπογραφή
+- Ορισμός έκδοσης **`1.1.1`** (`versionCode = 12`) στο [`app/build.gradle.kts`](app/build.gradle.kts), με διατήρηση του ασφαλούς `signingConfigs.release` (env vars / Gradle properties / `keystore.properties` fallback).
+
 ## [1.1.0] - 2026-12-23
 
 ### Ανάλυση θηλασμών σε 3 είδη, 2 συμπαγείς γραμμές στα κελιά μήνα & αφαίρεση «(με μητρικό γάλα)»

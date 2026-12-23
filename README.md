@@ -10,7 +10,7 @@ Offline-first εφαρμογή Android στα Ελληνικά για την κ�
 
 ## Τι κάνει
 
-- **Μηνιαίο ημερολόγιο**: επισήμανση ημέρας γέννησης («Μέρα 1η»), ημερήσιοι δείκτες με 2 συμπαγείς γραμμές θηλασμών (`8 θηλ.` / `(2Μ · 2Σ · 4Mix)`, παραλείποντας τα μηδενικά), προσβάσιμο `contentDescription` με πλήρη ελληνική ανάλυση, δυναμικό chip «Σήμερα» και πολλαπλή επιλογή ημερών.
+- **Μηνιαίο ημερολόγιο**: επιγραφή **«Μέρα Πρώτη»** ευθυγραμμισμένη με τα χρώματα του λογοτύπου (WCAG AA σε light/dark), επισήμανση ημέρας γέννησης («Μέρα 1η»), 2η γραμμή θηλασμών με vector εικονίδια + αριθμό (`ic_feeding_breast`, `ic_feeding_supplement`, `ic_feeding_mixed`, χωρίς παρενθέσεις, παραλείποντας τα μηδενικά και πάντα ορατή όταν `total > 0`), επεξήγηση (legend) κάτω από το ημερολόγιο (`FlowRow`), προσβάσιμο `contentDescription` με πλήρη ελληνική ανάλυση, δυναμικό chip «Σήμερα» και πολλαπλή επιλογή ημερών.
 - **Ημερήσια καταγραφή**: διαστήματα ταΐσματος (`BREAST`, `SUPPLEMENT`, `MIXED`) με σημειώσεις, αυτόματο άθροισμα `ml` & `ml/θηλ.`, πάνες και βάρος με carry-forward / `Δ`.
 - **Γραφήματα χρονοσειρών**: διαδραστική προβολή για θηλασμούς, βάρος, συμπλήρωμα, `ml/θηλ.`, ουρήσεις και κενώσεις (`7 / 14 / 30 ημ.`, `Μήνας`).
 - **Προφίλ, δεδομένα & υπενθυμίσεις**: στοιχεία νεογνού με τοπική φωτογραφία, ειδοποιήσεις νέων ρεκόρ, πρόσβαση στο **«Εξαγωγή & Ενημέρωση ιστορικού»** (ενότητα **«Διαχείριση δεδομένων & ιστορικού»**) και προαιρετικές υπενθυμίσεις backup **μόνο εντός εφαρμογής** (`7 / 14 / 30 ημ.`).
@@ -58,8 +58,8 @@ Offline-first εφαρμογή Android στα Ελληνικά για την κ�
 ./gradlew bundleRelease       # Minified release AAB για Google Play
 ```
 
-- **CI ([build-apk.yml](.github/workflows/build-apk.yml))**: σε push/PR στο `main` τρέχει unit tests, compile `androidTest`, blocking `lintDebug`, παράγει `meraproti-debug-apk` και εκτελεί `connectedDebugAndroidTest` σε emulator.
-- **Release ([release.yml](.github/workflows/release.yml))**: σε push tag `v*.*.*` ελέγχει αντιστοίχιση tag–`versionName`, τρέχει `testDebugUnitTest` + blocking `lintDebug` / `lintRelease`, υπογράφει & ελέγχει ακεραιότητα υπογραφής με `apksigner verify`, παράγει/επαληθεύει/ανεβάζει το `SHA256SUMS.txt` (χωρίς `--clobber`) και δημοσιεύει GitHub Release (τα `connectedDebugAndroidTest`, ο έλεγχος certificate fingerprint και το device QA εκτελούνται ξεχωριστά).
+- **CI ([build-apk.yml](.github/workflows/build-apk.yml))**: σε push/PR στο `main` τρέχει unit tests, compile `androidTest`, blocking `lintDebug`, παράγει `meraproti-debug-apk`, εκτελεί `connectedDebugAndroidTest` σε emulator και ανεβάζει το report (`if: always()`) για `app/build/reports/androidTests/connected/debug/` και `app/build/outputs/androidTest-results/connected/**/*.xml`.
+- **Release ([release.yml](.github/workflows/release.yml))**: σε push tag `v*.*.*` εκτελεί πρώτα το gating job `connected-tests` (έλεγχος αντιστοίχισης tag–`versionName`, `testDebugUnitTest`, `compileDebugAndroidTestKotlin`, emulator `connectedDebugAndroidTest` και upload diagnostic report με `if: always()`). Μόνο εφόσον περάσουν τα instrumented tests τρέχει το `release` job (blocking `lintDebug` / `lintRelease`, υπογραφή & έλεγχος με `apksigner verify`, `SHA256SUMS.txt` χωρίς `--clobber` και δημοσίευση GitHub Release).
 - **Google Play Store**: για διάθεση μέσω Google Play, η εφαρμογή χτίζεται ως υπογεγραμμένο Android App Bundle (`./gradlew bundleRelease` → `app/build/outputs/bundle/release/app-release.aab`) με το **ίδιο release keystore** ως upload key για το **Play App Signing**. Το [release.yml](.github/workflows/release.yml) ανεβάζει το ξεχωριστό workflow artifact `meraproti-release-aab` (`app-release.aab`, `SHA256SUMS.txt` και R8 `mapping.txt` για deobfuscation) χωρίς να το δημοσιεύει ως public APK asset στο GitHub Release. Η πολιτική απορρήτου για το Play Console βρίσκεται στο [PRIVACY_POLICY.md](PRIVACY_POLICY.md).
 
 ```bash

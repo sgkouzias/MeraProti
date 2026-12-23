@@ -4,6 +4,7 @@ import com.dayone.app.domain.formatter.BabyTitleFormatter
 import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.domain.model.BabyProfile
 import com.dayone.app.domain.model.DayRecord
+import com.dayone.app.domain.model.FeedingBreakdownItem
 import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
 import com.dayone.app.domain.model.ResolvedDaySummary
@@ -228,7 +229,13 @@ class CalendarDayOneTest {
 
         assertFalse(display.showDayOneBadge)
         assertEquals("3 θηλ.", display.feedingsLabel)
-        assertEquals("(1Σ · 2Mix)", display.feedingsBreakdownLabel)
+        assertEquals(
+            listOf(
+                FeedingBreakdownItem(FeedingType.SUPPLEMENT, 1),
+                FeedingBreakdownItem(FeedingType.MIXED, 2),
+            ),
+            display.feedingsBreakdownItems,
+        )
         assertEquals("285ml", display.supplementLabel)
         assertEquals("95ml/θηλ.", display.supplementPerFeedingLabel)
         assertEquals(GreekFormatters.formatWeightKgCompact(3450f), display.weightLabel)
@@ -268,7 +275,13 @@ class CalendarDayOneTest {
         assertTrue(display.showDayOneBadge)
         assertEquals(5, display.visibleIndicatorCount)
         assertEquals("2 θηλ.", display.feedingsLabel)
-        assertEquals("(1Μ · 1Mix)", display.feedingsBreakdownLabel)
+        assertEquals(
+            listOf(
+                FeedingBreakdownItem(FeedingType.BREAST, 1),
+                FeedingBreakdownItem(FeedingType.MIXED, 1),
+            ),
+            display.feedingsBreakdownItems,
+        )
         assertEquals("40ml", display.supplementLabel)
         assertEquals("20ml/θηλ.", display.supplementPerFeedingLabel)
         assertEquals(GreekFormatters.formatWeightKgCompact(3280f), display.weightLabel)
@@ -386,7 +399,10 @@ class CalendarDayOneTest {
         val display = buildCalendarCellDisplayContent(dec15Cell)
 
         assertEquals("1 θηλ.", display.feedingsLabel)
-        assertEquals("(1Σ)", display.feedingsBreakdownLabel)
+        assertEquals(
+            listOf(FeedingBreakdownItem(FeedingType.SUPPLEMENT, 1)),
+            display.feedingsBreakdownItems,
+        )
         assertEquals("120ml", display.supplementLabel)
         assertEquals("120ml/θηλ.", display.supplementPerFeedingLabel)
         assertNull(display.weightLabel)
@@ -448,25 +464,34 @@ class CalendarDayOneTest {
 
         // 310 / 8 = 38.75 -> 38,8ml/θηλ.
         val dec10Display = buildCalendarCellDisplayContent(state.cells.single { it.date == dec10 })
-        assertEquals("(8Mix)", dec10Display.feedingsBreakdownLabel)
+        assertEquals(
+            listOf(FeedingBreakdownItem(FeedingType.MIXED, 8)),
+            dec10Display.feedingsBreakdownItems,
+        )
         assertEquals("38,8ml/θηλ.", dec10Display.supplementPerFeedingLabel)
 
         // 272 / 8 = 34 -> 34ml/θηλ.
         val dec11Display = buildCalendarCellDisplayContent(state.cells.single { it.date == dec11 })
-        assertEquals("(8Mix)", dec11Display.feedingsBreakdownLabel)
+        assertEquals(
+            listOf(FeedingBreakdownItem(FeedingType.MIXED, 8)),
+            dec11Display.feedingsBreakdownItems,
+        )
         assertEquals("34ml/θηλ.", dec11Display.supplementPerFeedingLabel)
 
         // >0 feedings, 0 ml -> hidden
         val dec12Display = buildCalendarCellDisplayContent(state.cells.single { it.date == dec12 })
         assertEquals("2 θηλ.", dec12Display.feedingsLabel)
-        assertEquals("(2Μ)", dec12Display.feedingsBreakdownLabel)
+        assertEquals(
+            listOf(FeedingBreakdownItem(FeedingType.BREAST, 2)),
+            dec12Display.feedingsBreakdownItems,
+        )
         assertNull(dec12Display.supplementLabel)
         assertNull(dec12Display.supplementPerFeedingLabel)
 
         // 0 feedings, 0 ml -> hidden
         val dec13Display = buildCalendarCellDisplayContent(state.cells.single { it.date == dec13 })
         assertNull(dec13Display.feedingsLabel)
-        assertNull(dec13Display.feedingsBreakdownLabel)
+        assertTrue(dec13Display.feedingsBreakdownItems.isEmpty())
         assertNull(dec13Display.supplementLabel)
         assertNull(dec13Display.supplementPerFeedingLabel)
 
@@ -488,7 +513,7 @@ class CalendarDayOneTest {
 
         // Padding cell with null summary -> hidden
         val paddingDisplay = buildCalendarCellDisplayContent(CalendarDayCell(date = null, summary = null))
-        assertNull(paddingDisplay.feedingsBreakdownLabel)
+        assertTrue(paddingDisplay.feedingsBreakdownItems.isEmpty())
         assertNull(paddingDisplay.supplementPerFeedingLabel)
     }
 
@@ -634,7 +659,10 @@ class CalendarDayOneTest {
                 assertEquals(1, next.summary?.feedingCount)
                 assertEquals(60, next.summary?.supplementMl)
                 assertEquals("1 θηλ.", next.displayContent.feedingsLabel)
-                assertEquals("(1Σ)", next.displayContent.feedingsBreakdownLabel)
+                assertEquals(
+                    listOf(FeedingBreakdownItem(FeedingType.SUPPLEMENT, 1)),
+                    next.displayContent.feedingsBreakdownItems,
+                )
                 assertEquals("60ml", next.displayContent.styledSupplement?.text)
             } else {
                 assertSame("Cell at index $i (date=${next.date}) should be reused", prev, next)
@@ -759,15 +787,35 @@ class CalendarDayOneTest {
 
         val dec1Display = state.cells.single { it.date == dec1 }.displayContent
         assertEquals("2 θηλ.", dec1Display.feedingsLabel)
-        assertEquals("(1Μ · 1Σ)", dec1Display.feedingsBreakdownLabel)
+        assertEquals(
+            listOf(
+                FeedingBreakdownItem(FeedingType.BREAST, 1),
+                FeedingBreakdownItem(FeedingType.SUPPLEMENT, 1),
+            ),
+            dec1Display.feedingsBreakdownItems,
+        )
 
         val dec2Display = state.cells.single { it.date == dec2 }.displayContent
         assertEquals("3 θηλ.", dec2Display.feedingsLabel)
-        assertEquals("(1Μ · 1Σ · 1Mix)", dec2Display.feedingsBreakdownLabel)
+        assertEquals(
+            listOf(
+                FeedingBreakdownItem(FeedingType.BREAST, 1),
+                FeedingBreakdownItem(FeedingType.SUPPLEMENT, 1),
+                FeedingBreakdownItem(FeedingType.MIXED, 1),
+            ),
+            dec2Display.feedingsBreakdownItems,
+        )
 
         val dec3Display = state.cells.single { it.date == dec3 }.displayContent
         assertEquals("12 θηλ.", dec3Display.feedingsLabel)
-        assertEquals("(1Μ · 1Σ · 10Mix)", dec3Display.feedingsBreakdownLabel)
+        assertEquals(
+            listOf(
+                FeedingBreakdownItem(FeedingType.BREAST, 1),
+                FeedingBreakdownItem(FeedingType.SUPPLEMENT, 1),
+                FeedingBreakdownItem(FeedingType.MIXED, 10),
+            ),
+            dec3Display.feedingsBreakdownItems,
+        )
         assertTrue(
             dec3Display.accessibilityDescription!!.contains("Θηλασμοί: 12 (1 μητρικό, 1 συμπλήρωμα, 10 μικτοί)"),
         )
@@ -795,7 +843,10 @@ class CalendarDayOneTest {
             resolveWeightCarryForward = resolveWeight,
         )
         assertEquals(0, initialState.cells.single { it.date == d15 }.summary?.mixedFeedingCount)
-        assertEquals("(1Σ)", initialState.cells.single { it.date == d15 }.displayContent.feedingsBreakdownLabel)
+        assertEquals(
+            listOf(FeedingBreakdownItem(FeedingType.SUPPLEMENT, 1)),
+            initialState.cells.single { it.date == d15 }.displayContent.feedingsBreakdownItems,
+        )
 
         val updatedState = buildCalendarUiState(
             month = month,
@@ -823,7 +874,10 @@ class CalendarDayOneTest {
                 assertEquals(1, next.summary?.mixedFeedingCount)
                 assertEquals(50, next.summary?.supplementMl)
                 assertEquals("1 θηλ.", next.displayContent.feedingsLabel)
-                assertEquals("(1Mix)", next.displayContent.feedingsBreakdownLabel)
+                assertEquals(
+                    listOf(FeedingBreakdownItem(FeedingType.MIXED, 1)),
+                    next.displayContent.feedingsBreakdownItems,
+                )
                 assertTrue(next.displayContent.accessibilityDescription!!.contains("Θηλασμοί: 1 (1 μικτός)"))
             } else {
                 assertSame("Unchanged cell ${next.date} should be reused", prev, next)
