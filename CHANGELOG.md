@@ -4,6 +4,18 @@
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-23
+
+### Διορθώσεις instrumented tests & calendar layout (`8e5a0e6`)
+- Auto-size τυπογραφία (`FeedingsPrimaryAutoSize`, `FeedingsBreakdownAutoSize`), `10.dp` εικονίδια και συμπαγέστερη απόσταση (`1.5.dp`) στο [`CalendarDayGridCell.kt`](app/src/main/kotlin/com/dayone/app/ui/calendar/CalendarDayGridCell.kt) για αποφυγή overflow στα κελιά του μήνα.
+- Σταθεροποίηση των `connectedDebugAndroidTest`: αποσαφήνιση των assertions του legend στο [`CalendarCellMixedFeedingsUiTest.kt`](app/src/androidTest/kotlin/com/dayone/app/CalendarCellMixedFeedingsUiTest.kt) (`hasParent(hasTestTag(...))`), χρήση `ViewModelProvider` + `Dispatchers.Main.immediate` + `waitUntil` αποθήκευσης στο [`DayEntrySmokeTest.kt`](app/src/androidTest/kotlin/com/dayone/app/DayEntrySmokeTest.kt), και διόρθωση του path upload για τα XML αποτελέσματα (`app/build/outputs/androidTest-results/connected/`) στα [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml) και [`.github/workflows/release.yml`](.github/workflows/release.yml).
+
+### Τεκμηρίωση
+- Συμπύκνωση του [`README.md`](README.md) σε καθαρή, σύντομη δομή (σκοπός, βασικές λειτουργίες, ιδιωτικότητα & προειδοποίηση μη κρυπτογραφημένου ZIP backup, διάθεση μέσω GitHub Releases / Google Play, βασικές εντολές build/test, επαληθευμένοι σύνδεσμοι εγγράφων/assets, άδεια Apache 2.0).
+
+### Έκδοση & Υπογραφή
+- Ορισμός έκδοσης **`1.1.2`** (`versionCode = 13`) στο [`app/build.gradle.kts`](app/build.gradle.kts) (διατηρώντας το tag `v1.1.1` ανέγγιχτο και το ασφαλές `signingConfigs.release` μέσω env vars / Gradle properties / `keystore.properties`) και ενημέρωση του [`SECURITY.md`](SECURITY.md).
+
 ## [1.1.1] - 2026-12-23
 
 ### Vector εικονίδια θηλασμού (πάντα ορατή 2η γραμμή), brand χρώματα τίτλου, legend & CI gating
