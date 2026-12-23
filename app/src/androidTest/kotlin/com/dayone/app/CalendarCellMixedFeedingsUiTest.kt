@@ -6,6 +6,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.FontScale
+import androidx.compose.ui.test.ForcedSize
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -18,8 +22,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.then
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.dayone.app.domain.model.BabyGender
@@ -472,6 +479,212 @@ class CalendarCellMixedFeedingsUiTest {
             assertTrue(
                 "Expected legend item '$tag' right (${legendItemBounds.right}) <= 320.dp",
                 legendItemBounds.right <= 320.5.dp,
+            )
+        }
+    }
+
+    private fun renderCalendarWithOverride(
+        uiState: CalendarUiState,
+        widthDp: Int,
+        heightDp: Int,
+        fontScale: Float = 1.0f,
+        isDarkTheme: Boolean = false,
+    ) {
+        composeRule.setContent {
+            DeviceConfigurationOverride(
+                DeviceConfigurationOverride.ForcedSize(DpSize(widthDp.dp, heightDp.dp)) then
+                    DeviceConfigurationOverride.FontScale(fontScale),
+            ) {
+                DayOneTheme(darkTheme = isDarkTheme) {
+                    CalendarScreen(
+                        uiState = uiState,
+                        isDarkTheme = isDarkTheme,
+                        onToggleTheme = {},
+                        onPreviousMonth = {},
+                        onNextMonth = {},
+                        onGoToToday = {},
+                        onDayClick = {},
+                        onToggleSelectionMode = {},
+                        onStartSelectionWithDate = {},
+                        onToggleDateSelection = {},
+                        onSetDateSelected = { _, _ -> },
+                        onClearSelection = {},
+                        onOpenTimeSeries = {},
+                        onOpenBabyProfile = {},
+                        onOpenGoogleSheetsSync = {},
+                    )
+                }
+            }
+        }
+    }
+
+    private fun virtualBoundsInDp(interaction: SemanticsNodeInteraction): DpRect {
+        val node = interaction.fetchSemanticsNode()
+        val rect = node.boundsInRoot
+        return with(node.layoutInfo.density) {
+            DpRect(
+                left = rect.left.toDp(),
+                top = rect.top.toDp(),
+                right = rect.right.toDp(),
+                bottom = rect.bottom.toDp(),
+            )
+        }
+    }
+
+    @Test
+    fun calendarScreen_compactMediumLandscape_scalesIconsNumbersAndLegendWithoutOverflow() {
+        renderCalendarWithOverride(
+            uiState = worstCase12EachUiState(includeBirthDateInMonth = true),
+            widthDp = 780,
+            heightDp = 380,
+            fontScale = 1.0f,
+        )
+        verifyAdaptiveScaledLayout(widthDp = 780, fontScale = 1.0f)
+    }
+
+    @Test
+    fun calendarScreen_expandedTabletPortrait_scalesIconsNumbersAndLegendWithHighFontScale() {
+        renderCalendarWithOverride(
+            uiState = worstCase12EachUiState(includeBirthDateInMonth = true),
+            widthDp = 768,
+            heightDp = 1024,
+            fontScale = 1.35f,
+        )
+        verifyAdaptiveScaledLayout(widthDp = 768, fontScale = 1.35f)
+    }
+
+    @Test
+    fun calendarScreen_expandedTabletLandscape_scalesIconsNumbersAndLegendWithHighFontScale() {
+        renderCalendarWithOverride(
+            uiState = worstCase12EachUiState(includeBirthDateInMonth = true),
+            widthDp = 1024,
+            heightDp = 700,
+            fontScale = 1.35f,
+        )
+        verifyAdaptiveScaledLayout(widthDp = 1024, fontScale = 1.35f)
+    }
+
+    private fun verifyAdaptiveScaledLayout(
+        widthDp: Int,
+        fontScale: Float,
+    ) {
+        val date = LocalDate.of(2026, 12, 18)
+        val cellNode = composeRule.onNodeWithContentDescription(
+            "Θηλασμοί: 36 (12 μητρικά, 12 συμπλήρωμα, 12 μικτοί)",
+            substring = true,
+        ).performScrollTo().assertIsDisplayed()
+        val cellBounds = virtualBoundsInDp(cellNode)
+        val cellHeight = cellBounds.bottom - cellBounds.top
+        val minExpectedCellHeight = (124f * fontScale).dp
+        val maxExpectedCellHeight = (164f * fontScale).dp
+        assertTrue(
+            "Expected scaled cell height ($cellHeight) > compact baseline ($minExpectedCellHeight)",
+            cellHeight > minExpectedCellHeight,
+        )
+        assertTrue(
+            "Expected scaled cell height ($cellHeight) <= max bound ($maxExpectedCellHeight)",
+            cellHeight <= maxExpectedCellHeight + 1.dp,
+        )
+
+        val feedingsLayout = assertSingleLineNoHeightOverflow("36 θηλ.")
+        assertTrue(
+            "Expected '36 θηλ.' without horizontal overflow (didOverflowWidth=${feedingsLayout.didOverflowWidth})",
+            !feedingsLayout.didOverflowWidth,
+        )
+
+        val breakdownIconNode = composeRule.onNodeWithTag(
+            "calendar_cell_breakdown_icon_${date}_breast",
+            useUnmergedTree = true,
+        ).performScrollTo().assertIsDisplayed()
+        val breakdownIconWidth = virtualBoundsInDp(breakdownIconNode).let { it.right - it.left }
+        assertTrue(
+            "Expected scaled breakdown icon ($breakdownIconWidth) > 10.dp",
+            breakdownIconWidth > 10.dp,
+        )
+        assertTrue(
+            "Expected scaled breakdown icon ($breakdownIconWidth) <= 16.dp",
+            breakdownIconWidth <= 16.5.dp,
+        )
+
+        listOf("breast", "supplement", "mixed").forEach { type ->
+            val countNode = composeRule.onNode(
+                hasText("12") and hasParent(hasTestTag("calendar_cell_breakdown_item_${date}_$type")),
+                useUnmergedTree = true,
+            ).performScrollTo().assertIsDisplayed()
+            val countLayout = getTextLayoutResult(countNode, "12 ($type)")
+            assertEquals("Expected '12' ($type) strictly on 1 line", 1, countLayout.lineCount)
+            assertTrue("Expected '12' ($type) without width overflow", !countLayout.didOverflowWidth)
+            assertTrue("Expected '12' ($type) without height overflow", !countLayout.didOverflowHeight)
+
+            val itemBounds = virtualBoundsInDp(
+                composeRule.onNodeWithTag(
+                    "calendar_cell_breakdown_item_${date}_$type",
+                    useUnmergedTree = true,
+                ),
+            )
+            assertTrue(
+                "Expected breakdown item '$type' left (${itemBounds.left}) >= cell left (${cellBounds.left})",
+                itemBounds.left >= cellBounds.left - 0.5.dp,
+            )
+            assertTrue(
+                "Expected breakdown item '$type' right (${itemBounds.right}) <= cell right (${cellBounds.right})",
+                itemBounds.right <= cellBounds.right + 0.5.dp,
+            )
+        }
+
+        val supplementLayout = assertSingleLineNoHeightOverflow("310ml")
+        assertTrue("Expected '310ml' without width overflow", !supplementLayout.didOverflowWidth)
+        val weightLayout = assertSingleLineNoHeightOverflow("3,54kg")
+        assertTrue("Expected '3,54kg' without width overflow", !weightLayout.didOverflowWidth)
+
+        val supplementBounds = virtualBoundsInDp(
+            composeRule.onNodeWithText("310ml", useUnmergedTree = true),
+        )
+        val weightBounds = virtualBoundsInDp(
+            composeRule.onNodeWithText("3,54kg", useUnmergedTree = true),
+        )
+        assertTrue(
+            "Expected '310ml' bottom (${supplementBounds.bottom}) <= cell bottom (${cellBounds.bottom})",
+            supplementBounds.bottom <= cellBounds.bottom + 0.5.dp,
+        )
+        assertTrue(
+            "Expected '3,54kg' bottom (${weightBounds.bottom}) <= cell bottom (${cellBounds.bottom})",
+            weightBounds.bottom <= cellBounds.bottom + 0.5.dp,
+        )
+
+        composeRule.onNodeWithTag("calendar_legend", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val legendIconNode = composeRule.onNodeWithTag("calendar_legend_breast_icon", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val legendIconWidth = virtualBoundsInDp(legendIconNode).let { it.right - it.left }
+        assertTrue(
+            "Expected scaled legend icon ($legendIconWidth) > 12.dp",
+            legendIconWidth > 12.dp,
+        )
+        assertTrue(
+            "Expected scaled legend icon ($legendIconWidth) <= 18.dp",
+            legendIconWidth <= 18.5.dp,
+        )
+
+        listOf(
+            "calendar_legend_day_one" to "Ημέρα γέννησης",
+            "calendar_legend_breast" to "Μητρικός",
+            "calendar_legend_supplement" to "Συμπλήρωμα",
+            "calendar_legend_mixed" to "Μικτός",
+        ).forEach { (tag, label) ->
+            val legendItemNode = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+                .performScrollTo()
+                .assertIsDisplayed()
+            composeRule.onNode(
+                hasText(label) and hasParent(hasTestTag(tag)),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+            val legendItemBounds = virtualBoundsInDp(legendItemNode)
+            assertTrue(
+                "Expected legend item '$tag' right (${legendItemBounds.right}) <= ${widthDp}.dp",
+                legendItemBounds.right <= (widthDp + 0.5f).dp,
             )
         }
     }

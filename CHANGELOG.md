@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+## [1.1.3] - 2026-12-23
+
+### Adaptive κλιμάκωση ημερολογίου σε tablet & landscape
+- Προστέθηκε το αυτοτελές [`CalendarAdaptiveMetrics.kt`](app/src/main/kotlin/com/dayone/app/ui/calendar/CalendarAdaptiveMetrics.kt) με ταξινόμηση viewport (`COMPACT_PORTRAIT`, `COMPACT_MEDIUM_LANDSCAPE`, `EXPANDED_TABLET_PORTRAIT`, `EXPANDED_TABLET_LANDSCAPE`), κλιμακωμένο `scaleFactor` (`1.0f..1.55f`) και ρητά όρια `min`/`max` για κοινή κλιμάκωση εικονιδίων, αριθμών, κελιών, legend και spacing (διατηρώντας ακριβή parity σε compact portrait `<= 412.dp`).
+- Συνδέθηκαν τα adaptive metrics στα [`CalendarScreen.kt`](app/src/main/kotlin/com/dayone/app/ui/calendar/CalendarScreen.kt) (`BoxWithConstraints` έξω από το `verticalScroll`, οριζόντια `displayCutout` insets σε `Scaffold`/`TopAppBar`/bottom bar), [`CalendarMonthGrid.kt`](app/src/main/kotlin/com/dayone/app/ui/calendar/CalendarMonthGrid.kt) (header, ύψος κελιών με clamped `fontScale`, legend & footer με διατήρηση όλων των `calendar_legend_*` test tags και scoped selectors) και [`CalendarDayGridCell.kt`](app/src/main/kotlin/com/dayone/app/ui/calendar/CalendarDayGridCell.kt) (διατήρηση `TextAutoSize` και `effectiveDayCircleSize` για υψηλό `fontScale`).
+
+### Έλεγχοι & Έκδοση
+- Προστέθηκαν unit tests στο [`CalendarAdaptiveMetricsTest.kt`](app/src/test/kotlin/com/dayone/app/CalendarAdaptiveMetricsTest.kt) και instrumented tests landscape / tablet portrait / tablet landscape στο [`CalendarCellMixedFeedingsUiTest.kt`](app/src/androidTest/kotlin/com/dayone/app/CalendarCellMixedFeedingsUiTest.kt).
+- Ορισμός έκδοσης **`1.1.3`** (`versionCode = 14`) στο [`app/build.gradle.kts`](app/build.gradle.kts) και ενημέρωση του [`SECURITY.md`](SECURITY.md).
+
 ## [1.1.2] - 2026-12-23
 
 ### Διορθώσεις instrumented tests & calendar layout (`8e5a0e6`)

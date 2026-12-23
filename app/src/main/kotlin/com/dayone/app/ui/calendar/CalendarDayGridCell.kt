@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -50,7 +51,6 @@ import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -81,22 +81,6 @@ import com.dayone.app.ui.theme.styleLeadingMetric
 import com.dayone.app.ui.util.GreekFormatters
 import java.time.LocalDate
 
-private val CompactLineHeightStyle = LineHeightStyle(
-    alignment = LineHeightStyle.Alignment.Center,
-    trim = LineHeightStyle.Trim.Both,
-)
-
-private val DayNumberBaseStyle = TextStyle(
-    fontFamily = FontFamily.SansSerif,
-    fontSize = 12.sp,
-    lineHeight = 14.sp,
-    fontFeatureSettings = TABULAR_NUMBERS_FEATURE,
-    lineHeightStyle = CompactLineHeightStyle,
-)
-
-private val DayNumberBoldStyle = DayNumberBaseStyle.copy(fontWeight = FontWeight.Bold)
-private val DayNumberMediumStyle = DayNumberBaseStyle.copy(fontWeight = FontWeight.Medium)
-
 private val FeedingsPrimaryTextStyle = TextStyle(
     fontFamily = FontFamily.SansSerif,
     fontWeight = FontWeight.Medium,
@@ -104,12 +88,6 @@ private val FeedingsPrimaryTextStyle = TextStyle(
     fontFeatureSettings = TABULAR_NUMBERS_FEATURE,
     lineHeightStyle = GreekLineHeightStyle,
     platformStyle = PlatformTextStyle(includeFontPadding = false),
-)
-
-private val FeedingsPrimaryAutoSize = TextAutoSize.StepBased(
-    minFontSize = 6.5.sp,
-    maxFontSize = 11.sp,
-    stepSize = 0.5.sp,
 )
 
 private val FeedingsBreakdownTextStyle = TextStyle(
@@ -120,12 +98,6 @@ private val FeedingsBreakdownTextStyle = TextStyle(
     fontFeatureSettings = TABULAR_NUMBERS_FEATURE,
     lineHeightStyle = CompactLineHeightStyle,
     platformStyle = PlatformTextStyle(includeFontPadding = false),
-)
-
-private val FeedingsBreakdownAutoSize = TextAutoSize.StepBased(
-    minFontSize = 6.5.sp,
-    maxFontSize = 8.5.sp,
-    stepSize = 0.5.sp,
 )
 
 @DrawableRes
@@ -143,18 +115,6 @@ private val MetricLineBaseStyle = TextStyle(
 )
 
 private val MetricLineCompactStyle = MetricLineBaseStyle.copy(letterSpacing = (-0.2).sp)
-
-private val MetricLineAutoSize = TextAutoSize.StepBased(
-    minFontSize = 7.sp,
-    maxFontSize = 10.sp,
-    stepSize = 0.5.sp,
-)
-
-private val MetricLineKpiAutoSize = TextAutoSize.StepBased(
-    minFontSize = 5.5.sp,
-    maxFontSize = 9.sp,
-    stepSize = 0.5.sp,
-)
 
 /**
  * Pre-formatted and pre-styled display content for a single [CalendarDayGridCell].
@@ -263,6 +223,7 @@ internal fun CalendarDayGridCell(
     showRightBorder: Boolean,
     showBottomBorder: Boolean,
     modifier: Modifier = Modifier,
+    metrics: CalendarAdaptiveMetrics = CalendarAdaptiveMetrics.CompactPortraitDefault,
     highlightTodayPulse: Boolean = false,
     onTodayHighlightConsumed: () -> Unit = {},
 ) {
@@ -459,8 +420,8 @@ internal fun CalendarDayGridCell(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(top = 2.5.dp, start = 2.5.dp)
-                    .size(14.dp)
+                    .padding(top = metrics.cornerBadgeInset, start = metrics.cornerBadgeInset)
+                    .size(metrics.dayOneBadgeSize)
                     .clip(CircleShape)
                     .background(
                         if (isDarkTheme) {
@@ -475,7 +436,7 @@ internal fun CalendarDayGridCell(
                     imageVector = Icons.Rounded.WbSunny,
                     contentDescription = "Ημέρα γέννησης",
                     tint = if (isDarkTheme) SunBright else SunAmber,
-                    modifier = Modifier.size(10.dp),
+                    modifier = Modifier.size(metrics.dayOneBadgeIconSize),
                 )
             }
         }
@@ -484,8 +445,11 @@ internal fun CalendarDayGridCell(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 4.dp, end = 4.dp)
-                    .size(5.dp)
+                    .padding(
+                        top = metrics.cornerBadgeInset + 1.5.dp,
+                        end = metrics.cornerBadgeInset + 1.5.dp,
+                    )
+                    .size(metrics.statusDotSize)
                     .clip(CircleShape)
                     .background(MaterialTheme.dayOneColors.weight),
             )
@@ -498,22 +462,23 @@ internal fun CalendarDayGridCell(
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 2.5.dp, end = 2.5.dp)
+                    .padding(top = metrics.cornerBadgeInset, end = metrics.cornerBadgeInset)
                     .graphicsLayer {
                         alpha = selectionProgress
                         val s = 0.72f + 0.28f * selectionProgress
                         scaleX = s
                         scaleY = s
                     }
-                    .size(11.dp),
+                    .size(metrics.selectionCheckIconSize),
             )
         }
 
         val dayNumberStyle = if (cell.isSelected || cell.isToday || cell.isDayOne || hasData) {
-            DayNumberBoldStyle
+            metrics.dayNumberBoldStyle
         } else {
-            DayNumberMediumStyle
+            metrics.dayNumberMediumStyle
         }
+        val dayCircleSize = metrics.effectiveDayCircleSize(LocalDensity.current.fontScale)
 
         Column(
             modifier = Modifier
@@ -529,13 +494,19 @@ internal fun CalendarDayGridCell(
                     scaleX = scale
                     scaleY = scale
                 }
-                .padding(horizontal = 1.5.dp, vertical = 3.dp),
-            verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
+                .padding(
+                    horizontal = metrics.cellHorizontalPadding,
+                    vertical = metrics.cellVerticalPadding,
+                ),
+            verticalArrangement = Arrangement.spacedBy(
+                metrics.cellSectionSpacing,
+                Alignment.CenterVertically,
+            ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
                 modifier = Modifier
-                    .size(22.dp)
+                    .size(dayCircleSize)
                     .then(
                         if (cell.isToday || isSelectionMode || cell.isSelected) {
                             Modifier.graphicsLayer {
@@ -588,7 +559,10 @@ internal fun CalendarDayGridCell(
             if (visibleIndicatorCount > 0) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
+                    verticalArrangement = Arrangement.spacedBy(
+                        metrics.cellMetricSpacing,
+                        Alignment.CenterVertically,
+                    ),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     displayContent.feedingsLabel?.let { feedingsLabel ->
@@ -600,7 +574,7 @@ internal fun CalendarDayGridCell(
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,
-                            autoSize = FeedingsPrimaryAutoSize,
+                            autoSize = metrics.feedingsPrimaryAutoSize,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -609,6 +583,7 @@ internal fun CalendarDayGridCell(
                         CalendarFeedingsBreakdownRow(
                             date = date,
                             items = displayContent.feedingsBreakdownItems,
+                            metrics = metrics,
                         )
                     }
 
@@ -617,7 +592,7 @@ internal fun CalendarDayGridCell(
                             styledText = styledSupplement,
                             color = MaterialTheme.dayOneColors.supplement,
                             style = MetricLineBaseStyle,
-                            autoSize = MetricLineAutoSize,
+                            autoSize = metrics.metricAutoSize,
                         )
                     }
 
@@ -626,7 +601,7 @@ internal fun CalendarDayGridCell(
                             styledText = styledKpi,
                             color = MaterialTheme.dayOneColors.supplementPerFeeding,
                             style = MetricLineCompactStyle,
-                            autoSize = MetricLineKpiAutoSize,
+                            autoSize = metrics.kpiAutoSize,
                         )
                     }
 
@@ -635,7 +610,7 @@ internal fun CalendarDayGridCell(
                             styledText = styledWeight,
                             color = MaterialTheme.dayOneColors.weight,
                             style = MetricLineBaseStyle,
-                            autoSize = MetricLineAutoSize,
+                            autoSize = metrics.metricAutoSize,
                         )
                     }
                 }
@@ -649,27 +624,37 @@ private fun CalendarFeedingsBreakdownRow(
     date: LocalDate,
     items: List<FeedingBreakdownItem>,
     modifier: Modifier = Modifier,
+    metrics: CalendarAdaptiveMetrics = CalendarAdaptiveMetrics.CompactPortraitDefault,
 ) {
     FlowRow(
         modifier = modifier
             .fillMaxWidth()
             .testTag("calendar_cell_breakdown_$date"),
-        horizontalArrangement = Arrangement.spacedBy(1.5.dp, Alignment.CenterHorizontally),
-        verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
+        horizontalArrangement = Arrangement.spacedBy(
+            metrics.breakdownItemSpacing,
+            Alignment.CenterHorizontally,
+        ),
+        verticalArrangement = Arrangement.spacedBy(
+            metrics.breakdownRowSpacing,
+            Alignment.CenterVertically,
+        ),
     ) {
         items.forEach { item ->
+            val typeKey = item.type.name.lowercase()
             Row(
                 modifier = Modifier.testTag(
-                    "calendar_cell_breakdown_item_${date}_${item.type.name.lowercase()}",
+                    "calendar_cell_breakdown_item_${date}_$typeKey",
                 ),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(0.5.dp),
+                horizontalArrangement = Arrangement.spacedBy(metrics.breakdownIconNumberGap),
             ) {
                 Icon(
                     painter = painterResource(id = feedingTypeIconRes(item.type)),
                     contentDescription = null,
                     tint = Color.Unspecified,
-                    modifier = Modifier.size(10.dp),
+                    modifier = Modifier
+                        .size(metrics.breakdownIconSize)
+                        .testTag("calendar_cell_breakdown_icon_${date}_$typeKey"),
                 )
                 Text(
                     text = item.count.toString(),
@@ -678,7 +663,7 @@ private fun CalendarFeedingsBreakdownRow(
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
-                    autoSize = FeedingsBreakdownAutoSize,
+                    autoSize = metrics.breakdownNumberAutoSize,
                 )
             }
         }
@@ -823,6 +808,33 @@ private fun CalendarDayGridCellPreviewNarrowWorstCaseLargeFont() {
             modifier = Modifier
                 .width(42.dp)
                 .height(168.dp),
+        )
+    }
+}
+
+@Preview(name = "Calendar cell - tablet landscape (3 types)", showBackground = true)
+@Composable
+private fun CalendarDayGridCellPreviewTabletLandscape() {
+    val metrics = resolveCalendarAdaptiveMetrics(
+        availableWidth = 1024.dp,
+        availableHeight = 700.dp,
+    )
+    DayOneTheme {
+        CalendarDayGridCell(
+            cell = previewCalendarDayCell(
+                feedingBreakdown = FeedingBreakdown(breastOnly = 12, formulaOnly = 12, mixed = 12),
+                supplementMl = 310,
+                weightGrams = 3540f,
+            ),
+            isDarkTheme = false,
+            isSelectionMode = false,
+            pressedDateProvider = { null },
+            showRightBorder = true,
+            showBottomBorder = true,
+            metrics = metrics,
+            modifier = Modifier
+                .width(140.dp)
+                .height(metrics.effectiveCellHeight(1.0f)),
         )
     }
 }

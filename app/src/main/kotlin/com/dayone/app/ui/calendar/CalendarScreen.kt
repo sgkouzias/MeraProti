@@ -7,19 +7,26 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,6 +46,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -52,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -60,6 +69,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -132,13 +142,17 @@ fun CalendarScreen(
         null
     }
 
+    val horizontalCutoutInsets = WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = ScaffoldDefaults.contentWindowInsets.union(horizontalCutoutInsets),
         topBar = {
             CalendarTopBar(
                 babyPhotoPath = uiState.babyProfile?.photoPath,
                 calendarSubtitle = uiState.calendarSubtitle,
                 isDarkTheme = isDarkTheme,
+                windowInsets = TopAppBarDefaults.windowInsets.union(horizontalCutoutInsets),
                 onOpenBabyProfile = onOpenBabyProfile,
                 onToggleTheme = {
                     haptic.performToggle(!isDarkTheme)
@@ -155,45 +169,61 @@ fun CalendarScreen(
             )
         },
     ) { innerPadding ->
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(
                     start = innerPadding.calculateStartPadding(layoutDirection),
                     top = innerPadding.calculateTopPadding(),
                     end = innerPadding.calculateEndPadding(layoutDirection),
-                )
-                .verticalScroll(rememberScrollState())
-                .padding(
-                    start = 10.dp,
-                    top = 10.dp,
-                    end = 10.dp,
-                    bottom = innerPadding.calculateBottomPadding() + 24.dp,
                 ),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            ClassicMonthlyCalendarCard(
-                uiState = uiState,
-                isDarkTheme = isDarkTheme,
-                onPreviousMonth = onPreviousMonth,
-                onNextMonth = onNextMonth,
-                onGoToToday = onGoToToday,
-                onDayClick = onDayClick,
-                onToggleSelectionMode = onToggleSelectionMode,
-                onStartSelectionWithDate = onStartSelectionWithDate,
-                onToggleDateSelection = onToggleDateSelection,
-                onSetDateSelected = onSetDateSelected,
-                onClearSelection = onClearSelection,
-            )
-
-            MonthlySummaryCard(uiState = uiState, isDarkTheme = isDarkTheme)
-
-            if (uiState.showBackupReminder) {
-                BackupReminderBanner(
-                    daysSinceLastBackup = uiState.daysSinceLastBackup,
-                    onExportNow = onOpenGoogleSheetsSync,
-                    onSnooze = onSnoozeBackupReminder,
+            val configuration = LocalConfiguration.current
+            val availableWidth = if (maxWidth != Dp.Infinity) maxWidth else configuration.screenWidthDp.dp
+            val availableHeight = if (maxHeight != Dp.Infinity) maxHeight else configuration.screenHeightDp.dp
+            val adaptiveMetrics = remember(availableWidth, availableHeight) {
+                resolveCalendarAdaptiveMetrics(
+                    availableWidth = availableWidth,
+                    availableHeight = availableHeight,
                 )
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(
+                        start = adaptiveMetrics.screenHorizontalPadding,
+                        top = 10.dp,
+                        end = adaptiveMetrics.screenHorizontalPadding,
+                        bottom = innerPadding.calculateBottomPadding() + 24.dp,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(adaptiveMetrics.screenSectionSpacing),
+            ) {
+                ClassicMonthlyCalendarCard(
+                    uiState = uiState,
+                    isDarkTheme = isDarkTheme,
+                    onPreviousMonth = onPreviousMonth,
+                    onNextMonth = onNextMonth,
+                    onGoToToday = onGoToToday,
+                    onDayClick = onDayClick,
+                    onToggleSelectionMode = onToggleSelectionMode,
+                    onStartSelectionWithDate = onStartSelectionWithDate,
+                    onToggleDateSelection = onToggleDateSelection,
+                    onSetDateSelected = onSetDateSelected,
+                    onClearSelection = onClearSelection,
+                    metrics = adaptiveMetrics,
+                )
+
+                MonthlySummaryCard(uiState = uiState, isDarkTheme = isDarkTheme)
+
+                if (uiState.showBackupReminder) {
+                    BackupReminderBanner(
+                        daysSinceLastBackup = uiState.daysSinceLastBackup,
+                        onExportNow = onOpenGoogleSheetsSync,
+                        onSnooze = onSnoozeBackupReminder,
+                    )
+                }
             }
         }
     }
@@ -220,11 +250,13 @@ private fun CalendarTopBar(
     babyPhotoPath: String?,
     calendarSubtitle: String,
     isDarkTheme: Boolean,
+    windowInsets: WindowInsets,
     onOpenBabyProfile: () -> Unit,
     onToggleTheme: () -> Unit,
     onOpenTimeSeries: () -> Unit,
 ) {
     TopAppBar(
+        windowInsets = windowInsets,
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.background,
         ),
@@ -367,7 +399,11 @@ private fun CalendarSelectionBottomBar(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .navigationBarsPadding(),
+                    .windowInsetsPadding(
+                        WindowInsets.navigationBars.union(
+                            WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal),
+                        ),
+                    ),
             ) {
                 HorizontalDivider(
                     thickness = 0.75.dp,

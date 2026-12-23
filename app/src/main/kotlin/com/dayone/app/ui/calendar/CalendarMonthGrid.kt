@@ -101,6 +101,7 @@ internal fun ClassicMonthlyCalendarCard(
     onToggleDateSelection: (LocalDate) -> Unit,
     onSetDateSelected: (LocalDate, Boolean) -> Unit,
     onClearSelection: () -> Unit,
+    metrics: CalendarAdaptiveMetrics = CalendarAdaptiveMetrics.CompactPortraitDefault,
 ) {
     val haptic = LocalHapticFeedback.current
     val currentIsSelectionMode by rememberUpdatedState(uiState.isSelectionMode)
@@ -175,12 +176,15 @@ internal fun ClassicMonthlyCalendarCard(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(vertical = 9.dp),
+                            .padding(vertical = metrics.weekdayHeaderVerticalPadding),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = label,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontSize = metrics.weekdayHeaderFontSize,
+                                lineHeight = (metrics.weekdayHeaderFontSize.value * 1.35f).sp,
+                            ),
                             fontWeight = if (isWeekend) FontWeight.Bold else FontWeight.SemiBold,
                             color = if (isWeekend) {
                                 if (isDarkTheme) SunBright else SunAmber
@@ -201,8 +205,8 @@ internal fun ClassicMonthlyCalendarCard(
 
             // Classic paper-style 7-column day grid with unified tap / long-press / drag selection
             val weeks = remember(uiState.cells) { uiState.cells.chunked(7) }
-            val fontScale = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
-            val cellHeight = (124f * fontScale).dp
+            val fontScale = LocalDensity.current.fontScale
+            val cellHeight = metrics.effectiveCellHeight(fontScale)
             val pressedDateProvider = remember(uiState.displayedMonth) { { pressedDate } }
             val onTodayHighlightConsumed = remember { { highlightTodayOnReturn = false } }
             Column(
@@ -338,6 +342,7 @@ internal fun ClassicMonthlyCalendarCard(
                                         pressedDateProvider = pressedDateProvider,
                                         showRightBorder = dayIndex < 6,
                                         showBottomBorder = weekIndex < weeks.lastIndex,
+                                        metrics = metrics,
                                         highlightTodayPulse = cell.isToday && highlightTodayOnReturn,
                                         onTodayHighlightConsumed = onTodayHighlightConsumed,
                                         modifier = Modifier
@@ -360,6 +365,7 @@ internal fun ClassicMonthlyCalendarCard(
             CalendarLegendRow(
                 hasDayOneInMonth = uiState.hasDayOneInMonth,
                 isDarkTheme = isDarkTheme,
+                metrics = metrics,
             )
             HorizontalDivider(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
@@ -414,7 +420,7 @@ internal fun ClassicMonthlyCalendarCard(
                     },
                     contentDescription = null,
                     tint = footerIconTint,
-                    modifier = Modifier.size(15.dp),
+                    modifier = Modifier.size(metrics.footerIconSize),
                 )
                 AutoSizeSingleLineText(
                     text = if (uiState.isSelectionMode) {
@@ -424,13 +430,13 @@ internal fun ClassicMonthlyCalendarCard(
                     },
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontWeight = FontWeight.Normal,
-                        fontSize = 11.sp,
+                        fontSize = metrics.footerMaxFontSize,
                         lineHeight = 1.35.em,
                         letterSpacing = (-0.15).sp,
                     ),
                     color = footerTextColor,
                     minFontSize = 8.5.sp,
-                    maxFontSize = 11.sp,
+                    maxFontSize = metrics.footerMaxFontSize,
                     modifier = Modifier.weight(1f),
                 )
                 Surface(
@@ -456,6 +462,7 @@ internal fun ClassicMonthlyCalendarCard(
 private fun CalendarLegendRow(
     hasDayOneInMonth: Boolean,
     isDarkTheme: Boolean,
+    metrics: CalendarAdaptiveMetrics = CalendarAdaptiveMetrics.CompactPortraitDefault,
 ) {
     val legendBg = if (hasDayOneInMonth) {
         if (isDarkTheme) {
@@ -466,31 +473,40 @@ private fun CalendarLegendRow(
     } else {
         MaterialTheme.colorScheme.surfaceContainerLow
     }
+    val legendLabelStyle = MaterialTheme.typography.labelSmall.copy(
+        fontSize = metrics.legendFontSize,
+        lineHeight = (metrics.legendFontSize.value * 1.35f).sp,
+    )
 
     FlowRow(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("calendar_legend")
             .background(legendBg)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+            .padding(
+                horizontal = metrics.legendHorizontalPadding,
+                vertical = metrics.legendVerticalPadding,
+            ),
+        horizontalArrangement = Arrangement.spacedBy(metrics.legendHorizontalSpacing),
+        verticalArrangement = Arrangement.spacedBy(metrics.legendVerticalSpacing),
     ) {
         if (hasDayOneInMonth) {
             Row(
                 modifier = Modifier.testTag("calendar_legend_day_one"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(metrics.legendItemIconTextGap),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.WbSunny,
                     contentDescription = null,
                     tint = if (isDarkTheme) SunBright else SunAmber,
-                    modifier = Modifier.size(13.dp),
+                    modifier = Modifier
+                        .size(metrics.legendDayOneIconSize)
+                        .testTag("calendar_legend_day_one_icon"),
                 )
                 Text(
                     text = "Ημέρα γέννησης",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = legendLabelStyle,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -503,16 +519,19 @@ private fun CalendarLegendRow(
             iconRes = R.drawable.ic_feeding_breast,
             label = "Μητρικός",
             tag = "calendar_legend_breast",
+            metrics = metrics,
         )
         CalendarLegendFeedingItem(
             iconRes = R.drawable.ic_feeding_supplement,
             label = "Συμπλήρωμα",
             tag = "calendar_legend_supplement",
+            metrics = metrics,
         )
         CalendarLegendFeedingItem(
             iconRes = R.drawable.ic_feeding_mixed,
             label = "Μικτός",
             tag = "calendar_legend_mixed",
+            metrics = metrics,
         )
     }
 }
@@ -522,21 +541,27 @@ private fun CalendarLegendFeedingItem(
     iconRes: Int,
     label: String,
     tag: String,
+    metrics: CalendarAdaptiveMetrics = CalendarAdaptiveMetrics.CompactPortraitDefault,
 ) {
     Row(
         modifier = Modifier.testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(metrics.legendItemIconTextGap),
     ) {
         Icon(
             painter = painterResource(id = iconRes),
             contentDescription = null,
             tint = Color.Unspecified,
-            modifier = Modifier.size(12.dp),
+            modifier = Modifier
+                .size(metrics.legendFeedingIconSize)
+                .testTag("${tag}_icon"),
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = metrics.legendFontSize,
+                lineHeight = (metrics.legendFontSize.value * 1.35f).sp,
+            ),
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
