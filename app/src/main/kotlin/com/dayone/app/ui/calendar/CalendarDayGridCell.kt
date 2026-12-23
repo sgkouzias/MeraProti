@@ -100,20 +100,32 @@ private val DayNumberMediumStyle = DayNumberBaseStyle.copy(fontWeight = FontWeig
 private val FeedingsPrimaryTextStyle = TextStyle(
     fontFamily = FontFamily.SansSerif,
     fontWeight = FontWeight.Medium,
-    fontSize = 11.sp,
-    lineHeight = 13.sp,
+    lineHeight = 1.25.em,
     fontFeatureSettings = TABULAR_NUMBERS_FEATURE,
+    lineHeightStyle = GreekLineHeightStyle,
     platformStyle = PlatformTextStyle(includeFontPadding = false),
+)
+
+private val FeedingsPrimaryAutoSize = TextAutoSize.StepBased(
+    minFontSize = 6.5.sp,
+    maxFontSize = 11.sp,
+    stepSize = 0.5.sp,
 )
 
 private val FeedingsBreakdownTextStyle = TextStyle(
     fontFamily = FontFamily.SansSerif,
     fontWeight = FontWeight.Medium,
-    fontSize = 8.5.sp,
-    lineHeight = 10.5.sp,
+    lineHeight = 1.25.em,
     letterSpacing = (-0.2).sp,
     fontFeatureSettings = TABULAR_NUMBERS_FEATURE,
+    lineHeightStyle = CompactLineHeightStyle,
     platformStyle = PlatformTextStyle(includeFontPadding = false),
+)
+
+private val FeedingsBreakdownAutoSize = TextAutoSize.StepBased(
+    minFontSize = 6.5.sp,
+    maxFontSize = 8.5.sp,
+    stepSize = 0.5.sp,
 )
 
 @DrawableRes
@@ -588,6 +600,7 @@ internal fun CalendarDayGridCell(
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,
+                            autoSize = FeedingsPrimaryAutoSize,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -641,7 +654,7 @@ private fun CalendarFeedingsBreakdownRow(
         modifier = modifier
             .fillMaxWidth()
             .testTag("calendar_cell_breakdown_$date"),
-        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(1.5.dp, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
     ) {
         items.forEach { item ->
@@ -656,7 +669,7 @@ private fun CalendarFeedingsBreakdownRow(
                     painter = painterResource(id = feedingTypeIconRes(item.type)),
                     contentDescription = null,
                     tint = Color.Unspecified,
-                    modifier = Modifier.size(11.dp),
+                    modifier = Modifier.size(10.dp),
                 )
                 Text(
                     text = item.count.toString(),
@@ -665,6 +678,7 @@ private fun CalendarFeedingsBreakdownRow(
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
+                    autoSize = FeedingsBreakdownAutoSize,
                 )
             }
         }

@@ -24,6 +24,8 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -38,6 +40,7 @@ import com.dayone.app.ui.dayentry.DayEntryScreen
 import com.dayone.app.ui.dayentry.DayEntryUiState
 import com.dayone.app.ui.dayentry.DayEntryViewModel
 import com.dayone.app.ui.theme.DayOneTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -49,6 +52,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.LocalDate
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -63,31 +69,44 @@ class DayEntrySmokeTest {
 
     private lateinit var database: DayOneDatabase
     private lateinit var repository: DayOneRepositoryImpl
+    private lateinit var dbExecutor: ExecutorService
+    private lateinit var viewModelStore: ViewModelStore
 
     @Before
     fun setUp() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
+        dbExecutor = Executors.newSingleThreadExecutor()
+        viewModelStore = ViewModelStore()
         database = Room.inMemoryDatabaseBuilder(context, DayOneDatabase::class.java)
             .allowMainThreadQueries()
+            .setQueryExecutor(dbExecutor)
+            .setTransactionExecutor(dbExecutor)
             .build()
         repository = DayOneRepositoryImpl(database.dayOneDao())
     }
 
     @After
     fun tearDown() {
+        viewModelStore.clear()
+        dbExecutor.shutdown()
+        dbExecutor.awaitTermination(5, TimeUnit.SECONDS)
         database.close()
     }
 
     @Test
     fun logDiaperAndWeight_andSaveRecord_persistsToRoom() {
         val testDate = LocalDate.of(2026, 12, 19)
-        val viewModel = DayEntryViewModel(
-            initialDate = testDate,
-            repository = repository,
-            manageFeedingSlot = ManageFeedingSlotUseCase(repository),
-            saveDayRecord = SaveDayRecordUseCase(repository),
-            resolveWeightCarryForward = ResolveWeightCarryForwardUseCase(),
-        )
+        val viewModel = ViewModelProvider(
+            viewModelStore,
+            DayEntryViewModel.factory(
+                initialDate = testDate,
+                repository = repository,
+                manageFeedingSlot = ManageFeedingSlotUseCase(repository),
+                saveDayRecord = SaveDayRecordUseCase(repository),
+                resolveWeightCarryForward = ResolveWeightCarryForwardUseCase(),
+                computationDispatcher = Dispatchers.Main.immediate,
+            ),
+        )[DayEntryViewModel::class.java]
 
         composeRule.setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -123,6 +142,9 @@ class DayEntrySmokeTest {
             .performTextReplacement("3450")
 
         composeRule.onNodeWithContentDescription("Αποθήκευση").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            viewModel.uiState.value.saveFeedbackMessage != null
+        }
         composeRule.waitForIdle()
 
         val persisted = runBlocking {

@@ -349,15 +349,26 @@ class CalendarCellMixedFeedingsUiTest {
             .assertIsDisplayed()
         composeRule.onNodeWithTag("calendar_legend_mixed", useUnmergedTree = true)
             .assertIsDisplayed()
-        composeRule.onNodeWithText("Μητρικός", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Συμπλήρωμα", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Μικτός", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNode(
+            hasText("Μητρικός") and hasParent(hasTestTag("calendar_legend_breast")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        composeRule.onNode(
+            hasText("Συμπλήρωμα") and hasParent(hasTestTag("calendar_legend_supplement")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        composeRule.onNode(
+            hasText("Μικτός") and hasParent(hasTestTag("calendar_legend_mixed")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
 
         if (includeBirthDateInMonth) {
             composeRule.onNodeWithTag("calendar_legend_day_one", useUnmergedTree = true)
                 .assertIsDisplayed()
-            composeRule.onNodeWithText("Ημέρα γέννησης", useUnmergedTree = true)
-                .assertIsDisplayed()
+            composeRule.onNode(
+                hasText("Ημέρα γέννησης") and hasParent(hasTestTag("calendar_legend_day_one")),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
         } else {
             composeRule.onNodeWithTag("calendar_legend_day_one", useUnmergedTree = true)
                 .assertDoesNotExist()

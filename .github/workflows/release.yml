@@ -91,7 +91,7 @@ jobs:
           name: meraproti-release-connected-test-report
           path: |
             app/build/reports/androidTests/connected/debug/
-            app/build/outputs/androidTest-results/connected/**/*.xml
+            app/build/outputs/androidTest-results/connected/
           if-no-files-found: warn
           retention-days: 14
 
