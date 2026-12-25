@@ -10,9 +10,12 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -67,6 +70,8 @@ import com.dayone.app.ui.share.SummarySharePayload
 import com.dayone.app.ui.theme.DayOneMotion
 import com.dayone.app.ui.theme.SunAmber
 import com.dayone.app.ui.theme.SunBright
+import com.dayone.app.ui.theme.dayOneScaffoldWindowInsets
+import com.dayone.app.ui.theme.dayOneTopAppBarWindowInsets
 import com.dayone.app.ui.theme.performSegmentSwitch
 import com.dayone.app.ui.theme.performSelectionTick
 import com.dayone.app.ui.theme.tabularNumbers
@@ -115,6 +120,7 @@ fun DayEntryScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = dayOneScaffoldWindowInsets(),
         snackbarHost = {
             DayEntryRecordAlertsHost(
                 recordAlertLines = uiState.recordAlertLines,
@@ -126,6 +132,7 @@ fun DayEntryScreen(
                 date = uiState.date,
                 isBirthDate = uiState.isBirthDate,
                 hasUnsavedChanges = uiState.hasUnsavedChanges,
+                windowInsets = dayOneTopAppBarWindowInsets(),
                 onBack = { requestNavigation(onBack) },
                 onSelectDate = { date -> requestNavigation { onSelectDate(date) } },
                 onOpenSummary = { showShareDialog = true },
@@ -141,6 +148,7 @@ fun DayEntryScreen(
                     top = innerPadding.calculateTopPadding(),
                     end = innerPadding.calculateEndPadding(layoutDirection),
                 )
+                .consumeWindowInsets(PaddingValues(bottom = innerPadding.calculateBottomPadding()))
                 .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(
@@ -267,6 +275,7 @@ private fun DayEntryTopBar(
     date: LocalDate,
     isBirthDate: Boolean,
     hasUnsavedChanges: Boolean,
+    windowInsets: WindowInsets,
     onBack: () -> Unit,
     onSelectDate: (LocalDate) -> Unit,
     onOpenSummary: () -> Unit,
@@ -276,6 +285,7 @@ private fun DayEntryTopBar(
     val today = remember { LocalDate.now() }
     val formattedDate = remember(date) { GreekFormatters.formatFullDate(date) }
     TopAppBar(
+        windowInsets = windowInsets,
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.background,
         ),
@@ -435,7 +445,9 @@ private fun DayEntryRecordAlertsHost(
         HistoricalRecordAlertBanner(
             lines = lines,
             onDismiss = onDismiss,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier
+                .imePadding()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
         )
     }
 }

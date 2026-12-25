@@ -4,6 +4,17 @@
 
 ## [Unreleased]
 
+## [1.1.5] - 2026-12-25
+
+### Android 15 (SDK 35+) edge-to-edge & απομάκρυνση deprecated window APIs
+- Προστέθηκε το [`EdgeToEdge.kt`](app/src/main/kotlin/com/dayone/app/ui/theme/EdgeToEdge.kt) με καθαρές σταθερές scrim, `SystemBarStyle.auto` factories συγχρονισμένα με την εναλλαγή φωτεινού/νυχτερινού θέματος, `Context.findComponentActivity()` και κοινά `WindowInsets` helpers (`dayOneHorizontalCutoutInsets`, `dayOneScaffoldWindowInsets`, `dayOneTopAppBarWindowInsets`).
+- Ενημερώθηκε το [`MainActivity.kt`](app/src/main/kotlin/com/dayone/app/MainActivity.kt) με ρητό `enableEdgeToEdge(statusBarStyle, navigationBarStyle)` πριν το `setContent`, και αντικαταστάθηκε η άμεση πρόσβαση σε `Activity.window` / `WindowCompat.getInsetsController` στο [`Theme.kt`](app/src/main/kotlin/com/dayone/app/ui/theme/Theme.kt) με `DisposableEffect` + `enableEdgeToEdge(...)` ώστε να διατηρείται η αντίθεση των system bar icons χωρίς deprecated window APIs στον κώδικα εφαρμογής.
+- Εφαρμόστηκαν συνεπή `displayCutout`, `safeDrawing` και `consumeWindowInsets` + `imePadding()` στα [`WelcomeScreen.kt`](app/src/main/kotlin/com/dayone/app/ui/welcome/WelcomeScreen.kt), [`DayEntryScreen.kt`](app/src/main/kotlin/com/dayone/app/ui/dayentry/DayEntryScreen.kt), [`BabyProfileScreen.kt`](app/src/main/kotlin/com/dayone/app/ui/profile/BabyProfileScreen.kt) (αφαίρεση διπλού padding σε status/nav bars), [`TimeSeriesScreen.kt`](app/src/main/kotlin/com/dayone/app/ui/timeseries/TimeSeriesScreen.kt) και [`GoogleSheetsSyncScreen.kt`](app/src/main/kotlin/com/dayone/app/ui/sheets/GoogleSheetsSyncScreen.kt) (αφαίρεση διπλού `navigationBarsPadding()`), καθώς και `weight(1f, fill = false)` στις προεπισκοπήσεις [`SummarySharePreviewDialog.kt`](app/src/main/kotlin/com/dayone/app/ui/components/SummarySharePreviewDialog.kt) και [`ChartSharePreviewDialog.kt`](app/src/main/kotlin/com/dayone/app/ui/timeseries/ChartSharePreviewDialog.kt) για landscape οθόνες.
+- Προστέθηκαν τα [`EdgeToEdgeConfigTest.kt`](app/src/test/kotlin/com/dayone/app/EdgeToEdgeConfigTest.kt) και [`EdgeToEdgeInsetsUiTest.kt`](app/src/androidTest/kotlin/com/dayone/app/EdgeToEdgeInsetsUiTest.kt), διατηρώντας απολύτως ανέπαφα τα drawables θηλασμού (`ic_feeding_*`), τα comic εικονίδια `v1.1.4` και την adaptive κλιμάκωση `v1.1.3`.
+
+### Έκδοση
+- Ορισμός έκδοσης **`1.1.5`** (`versionCode = 16`) στο [`app/build.gradle.kts`](app/build.gradle.kts) και ενημέρωση του [`SECURITY.md`](SECURITY.md).
+
 ## [1.1.4] - 2026-12-25
 
 ### Νέο comic λογότυπο & εικονίδια βρεφικού προσώπου

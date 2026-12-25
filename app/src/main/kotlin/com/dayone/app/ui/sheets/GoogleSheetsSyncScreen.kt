@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -168,8 +167,10 @@ fun GoogleSheetsSyncScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = com.dayone.app.ui.theme.dayOneScaffoldWindowInsets(),
         topBar = {
             TopAppBar(
+                windowInsets = com.dayone.app.ui.theme.dayOneTopAppBarWindowInsets(),
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                 ),
@@ -595,11 +596,7 @@ fun GoogleSheetsSyncScreen(
             }
 
             item(key = "bottom_spacer") {
-                Spacer(
-                    modifier = Modifier
-                        .navigationBarsPadding()
-                        .height(20.dp),
-                )
+                Spacer(modifier = Modifier.height(12.dp))
             }
         }
     }

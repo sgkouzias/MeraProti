@@ -175,6 +175,7 @@ internal fun ChartSharePreviewDialog(
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .weight(1f, fill = false)
                                 .heightIn(max = 380.dp),
                         ) {
                             Column(
