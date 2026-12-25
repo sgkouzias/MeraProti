@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+## [1.1.4] - 2026-12-25
+
+### Νέο comic λογότυπο & εικονίδια βρεφικού προσώπου
+- Αντικαταστάθηκε το [`assets/logo.png`](assets/logo.png) και το in-app [`logo.webp`](app/src/main/res/drawable-nodpi/logo.webp) με το νέο comic λογότυπο της **Μέρα Πρώτη**, και επαναδημιουργήθηκαν το [`dayone_sun_badge.png`](app/src/main/res/drawable-nodpi/dayone_sun_badge.png), το adaptive foreground [`ic_launcher_foreground.png`](app/src/main/res/drawable-nodpi/ic_launcher_foreground.png) (εντός ασφαλούς ζώνης χωρίς clipping) και όλα τα launcher icons (`mipmap-*`).
+- Ενημερώθηκαν αυτόματα μέσω του `dayone_sun_badge.png` οι κεφαλίδες/avatars (`BabyAvatar`, onboarding, προφίλ) καθώς και οι κάρτες PNG συνόψεων (ημέρας, μήνα, επιλεγμένων ημερών) και γραφημάτων (`DaySummaryCardRenderer`, `ChartShareCardRenderer`).
+- Αντικαταστάθηκε το γενικό `Icons.Rounded.ChildCare` με το νέο custom vector [`ComicBabyFaceIcon.kt`](app/src/main/kotlin/com/dayone/app/ui/components/ComicBabyFaceIcon.kt) στο [`CalendarScreen.kt`](app/src/main/kotlin/com/dayone/app/ui/calendar/CalendarScreen.kt) και στο [`WelcomeScreen.kt`](app/src/main/kotlin/com/dayone/app/ui/welcome/WelcomeScreen.kt), διατηρώντας απολύτως ανέπαφα τα drawables θηλασμού (`ic_feeding_*`) και την adaptive κλιμάκωση `v1.1.3`.
+
+### Έκδοση
+- Ορισμός έκδοσης **`1.1.4`** (`versionCode = 15`) στο [`app/build.gradle.kts`](app/build.gradle.kts) και ενημέρωση του [`SECURITY.md`](SECURITY.md).
+
 ## [1.1.3] - 2026-12-23
 
 ### Adaptive κλιμάκωση ημερολογίου σε tablet & landscape

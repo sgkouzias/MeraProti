@@ -33,7 +33,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
-import androidx.compose.material.icons.rounded.ChildCare
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LightMode
@@ -77,6 +76,7 @@ import com.dayone.app.R
 import com.dayone.app.ui.components.AutoSizeSingleLineText
 import com.dayone.app.ui.components.BabyAvatar
 import com.dayone.app.ui.components.BackupReminderBanner
+import com.dayone.app.ui.components.ComicBabyFaceIcon
 import com.dayone.app.ui.components.RetainedAnimatedVisibility
 import com.dayone.app.ui.components.SummaryShareDialog
 import com.dayone.app.ui.share.SummarySharePayload
@@ -339,7 +339,7 @@ private fun CalendarTopBar(
                 modifier = Modifier.size(36.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.ChildCare,
+                    imageVector = ComicBabyFaceIcon,
                     contentDescription = "Στοιχεία νεογνού",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(22.dp),

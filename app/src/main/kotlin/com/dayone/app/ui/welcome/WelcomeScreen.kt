@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.ChildCare
 import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -55,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dayone.app.R
 import com.dayone.app.ui.components.AutoSizeSingleLineText
+import com.dayone.app.ui.components.ComicBabyFaceIcon
 import com.dayone.app.ui.theme.CreamBackground
 import com.dayone.app.ui.theme.CreamSurfaceLow
 import com.dayone.app.ui.theme.DayOneMotion
@@ -245,7 +245,7 @@ fun WelcomeScreen(
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.ChildCare,
+                        imageVector = ComicBabyFaceIcon,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
