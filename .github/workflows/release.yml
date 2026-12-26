@@ -260,7 +260,7 @@ jobs:
           fi
           VERIFY_OUT="$(jarsigner -verify -verbose -certs "$AAB_PATH")"
           echo "$VERIFY_OUT"
-          if ! printf '%s\n' "$VERIFY_OUT" | grep -q "jar verified."; then
+          if [[ "$VERIFY_OUT" != *"jar verified."* ]]; then
             echo "::error::AAB signature verification failed (archive is unsigned or invalid): $AAB_PATH"
             exit 1
           fi
