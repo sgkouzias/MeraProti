@@ -55,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
@@ -175,181 +176,157 @@ fun TimeSeriesScreen(
             )
         },
     ) { innerPadding ->
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(
                     start = innerPadding.calculateStartPadding(layoutDirection),
                     top = innerPadding.calculateTopPadding(),
                     end = innerPadding.calculateEndPadding(layoutDirection),
-                )
-                .verticalScroll(rememberScrollState())
-                .padding(
-                    top = 12.dp,
-                    bottom = innerPadding.calculateBottomPadding() + 16.dp,
                 ),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val isWideLayout = maxWidth >= 720.dp
-                val isMediumTablet = maxWidth >= 600.dp && maxWidth < 720.dp
-                val horizontalPadding = if (isWideLayout || isMediumTablet) 24.dp else 16.dp
-                val chartHeight = when {
-                    isWideLayout && maxHeight < 500.dp -> 200.dp
-                    isWideLayout || isMediumTablet -> 280.dp
-                    else -> 240.dp
+            val configuration = LocalConfiguration.current
+            val availableWidth = if (maxWidth != Dp.Infinity) maxWidth else configuration.screenWidthDp.dp
+            val availableHeight = if (maxHeight != Dp.Infinity) maxHeight else configuration.screenHeightDp.dp
+            val isWideLayout = availableWidth >= 720.dp
+            val isMediumTablet = availableWidth >= 600.dp && availableWidth < 720.dp
+            val horizontalPadding = if (isWideLayout || isMediumTablet) 24.dp else 16.dp
+            val chartHeight = when {
+                isWideLayout && availableHeight < 500.dp -> 200.dp
+                isWideLayout || isMediumTablet -> 280.dp
+                else -> 240.dp
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(
+                        top = 12.dp,
+                        bottom = innerPadding.calculateBottomPadding() + 16.dp,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                // Metrics Selector
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = horizontalPadding),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    items(TimeSeriesMetric.entries, key = { it.name }) { metric ->
+                        FilterChip(
+                            selected = uiState.selectedMetric == metric,
+                            onClick = {
+                                if (uiState.selectedMetric != metric) {
+                                    haptic.performSegmentSwitch()
+                                }
+                                onSelectMetric(metric)
+                            },
+                            label = {
+                                Text(
+                                    text = GreekFormatters.metricLabel(metric),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 2.dp),
+                                )
+                            },
+                        )
+                    }
                 }
 
-                Column(
+                // Range Selector + Optional Month Shift
+                LazyRow(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    contentPadding = PaddingValues(horizontal = horizontalPadding),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // Metrics Selector
-                    LazyRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = horizontalPadding),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        items(TimeSeriesMetric.entries, key = { it.name }) { metric ->
-                            FilterChip(
-                                selected = uiState.selectedMetric == metric,
-                                onClick = {
-                                    if (uiState.selectedMetric != metric) {
-                                        haptic.performSegmentSwitch()
-                                    }
-                                    onSelectMetric(metric)
-                                },
-                                label = {
-                                    Text(
-                                        text = GreekFormatters.metricLabel(metric),
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        modifier = Modifier.padding(horizontal = 2.dp),
-                                    )
-                                },
-                            )
-                        }
-                    }
-
-                    // Range Selector + Optional Month Shift
-                    LazyRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = horizontalPadding),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        items(TimeSeriesRange.entries, key = { it.name }) { range ->
-                            FilterChip(
-                                selected = uiState.selectedRange == range,
-                                onClick = {
-                                    if (uiState.selectedRange != range) {
-                                        haptic.performSegmentSwitch()
-                                    }
-                                    onSelectRange(range)
-                                },
-                                label = {
-                                    Text(
-                                        text = GreekFormatters.rangeLabel(range),
-                                        style = MaterialTheme.typography.labelLarge.tabularNumbers(),
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        modifier = Modifier.padding(horizontal = 2.dp),
-                                    )
-                                },
-                            )
-                        }
-                    }
-
-                    AnimatedVisibility(
-                        visible = uiState.selectedRange == TimeSeriesRange.SELECTED_MONTH,
-                        enter = fadeIn(DayOneMotion.mediumTween()) + expandVertically(DayOneMotion.mediumTween()),
-                        exit = fadeOut(DayOneMotion.exitTween()) + shrinkVertically(DayOneMotion.exitTween()),
-                        modifier = Modifier.padding(horizontal = horizontalPadding),
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(
-                                0.75.dp,
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-                            ),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                IconButton(onClick = { onShiftMonth(-1) }) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                                        contentDescription = "Προηγούμενος μήνας",
-                                    )
+                    items(TimeSeriesRange.entries, key = { it.name }) { range ->
+                        FilterChip(
+                            selected = uiState.selectedRange == range,
+                            onClick = {
+                                if (uiState.selectedRange != range) {
+                                    haptic.performSegmentSwitch()
                                 }
-                                AutoSizeSingleLineText(
-                                    text = GreekFormatters.formatMonthYear(uiState.referenceMonth),
-                                    style = MaterialTheme.typography.titleMedium.tabularNumbers(),
-                                    minFontSize = 13.sp,
-                                    maxFontSize = 16.sp,
+                                onSelectRange(range)
+                            },
+                            label = {
+                                Text(
+                                    text = GreekFormatters.rangeLabel(range),
+                                    style = MaterialTheme.typography.labelLarge.tabularNumbers(),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 2.dp),
                                 )
-                                IconButton(onClick = { onShiftMonth(1) }) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                        contentDescription = "Επόμενος μήνας",
-                                    )
-                                }
-                            }
-                        }
+                            },
+                        )
                     }
+                }
 
-                    if (isWideLayout) {
+                AnimatedVisibility(
+                    visible = uiState.selectedRange == TimeSeriesRange.SELECTED_MONTH,
+                    enter = fadeIn(DayOneMotion.mediumTween()) + expandVertically(DayOneMotion.mediumTween()),
+                    exit = fadeOut(DayOneMotion.exitTween()) + shrinkVertically(DayOneMotion.exitTween()),
+                    modifier = Modifier.padding(horizontal = horizontalPadding),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(
+                            0.75.dp,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = horizontalPadding),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            verticalAlignment = Alignment.Top,
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            TimeSeriesChartCard(
-                                uiState = uiState,
-                                chartHeight = chartHeight,
-                                onSelectPointIndex = onSelectPointIndex,
-                                modifier = Modifier.weight(1.45f),
+                            IconButton(onClick = { onShiftMonth(-1) }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                    contentDescription = "Προηγούμενος μήνας",
+                                )
+                            }
+                            AutoSizeSingleLineText(
+                                text = GreekFormatters.formatMonthYear(uiState.referenceMonth),
+                                style = MaterialTheme.typography.titleMedium.tabularNumbers(),
+                                minFontSize = 13.sp,
+                                maxFontSize = 16.sp,
                             )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(14.dp),
-                            ) {
-                                uiState.selectedPoint?.let { selectedPoint ->
-                                    SelectedDayDetailCard(
-                                        metric = uiState.selectedMetric,
-                                        point = selectedPoint,
-                                        onOpenDayEntry = onOpenDayEntry,
-                                        babyBirthDate = uiState.babyBirthDate,
-                                        today = uiState.today,
-                                    )
-                                }
-                                PeriodSummaryRow(
-                                    metric = uiState.selectedMetric,
-                                    stats = uiState.summaryStats,
+                            IconButton(onClick = { onShiftMonth(1) }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = "Επόμενος μήνας",
                                 )
                             }
                         }
-                    } else {
-                        Box(modifier = Modifier.padding(horizontal = horizontalPadding)) {
-                            TimeSeriesChartCard(
-                                uiState = uiState,
-                                chartHeight = chartHeight,
-                                onSelectPointIndex = onSelectPointIndex,
-                            )
-                        }
+                    }
+                }
 
-                        val selectedPoint = uiState.selectedPoint
-                        if (selectedPoint != null) {
-                            Box(modifier = Modifier.padding(horizontal = horizontalPadding)) {
+                if (isWideLayout) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = horizontalPadding),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        TimeSeriesChartCard(
+                            uiState = uiState,
+                            chartHeight = chartHeight,
+                            onSelectPointIndex = onSelectPointIndex,
+                            modifier = Modifier.weight(1.45f),
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            uiState.selectedPoint?.let { selectedPoint ->
                                 SelectedDayDetailCard(
                                     metric = uiState.selectedMetric,
                                     point = selectedPoint,
@@ -358,18 +335,43 @@ fun TimeSeriesScreen(
                                     today = uiState.today,
                                 )
                             }
-                        }
-
-                        Box(modifier = Modifier.padding(horizontal = horizontalPadding)) {
                             PeriodSummaryRow(
                                 metric = uiState.selectedMetric,
                                 stats = uiState.summaryStats,
                             )
                         }
                     }
+                } else {
+                    Box(modifier = Modifier.padding(horizontal = horizontalPadding)) {
+                        TimeSeriesChartCard(
+                            uiState = uiState,
+                            chartHeight = chartHeight,
+                            onSelectPointIndex = onSelectPointIndex,
+                        )
+                    }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    val selectedPoint = uiState.selectedPoint
+                    if (selectedPoint != null) {
+                        Box(modifier = Modifier.padding(horizontal = horizontalPadding)) {
+                            SelectedDayDetailCard(
+                                metric = uiState.selectedMetric,
+                                point = selectedPoint,
+                                onOpenDayEntry = onOpenDayEntry,
+                                babyBirthDate = uiState.babyBirthDate,
+                                today = uiState.today,
+                            )
+                        }
+                    }
+
+                    Box(modifier = Modifier.padding(horizontal = horizontalPadding)) {
+                        PeriodSummaryRow(
+                            metric = uiState.selectedMetric,
+                            stats = uiState.summaryStats,
+                        )
+                    }
                 }
+
+                Spacer(modifier = Modifier.height(10.dp))
             }
         }
     }

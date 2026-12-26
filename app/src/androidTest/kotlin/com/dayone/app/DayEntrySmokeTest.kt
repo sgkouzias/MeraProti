@@ -312,7 +312,7 @@ class DayEntrySmokeTest {
     }
 
     @Test
-    fun heightSection_formatsCmAndMeters_blocksOutOfRange_allowsJumpWarning_andHasNoOverflow() {
+    fun logHeight_validatesOutOfRange_andSavesWithJumpWarning_persistsToRoom() {
         val testDate = LocalDate.of(2026, 12, 20)
         val prevDate = testDate.minusDays(5)
         runBlocking {
@@ -337,65 +337,62 @@ class DayEntrySmokeTest {
         )[DayEntryViewModel::class.java]
 
         composeRule.setContent {
-            val baseDensity = LocalDensity.current
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-            CompositionLocalProvider(
-                LocalDensity provides Density(
-                    density = baseDensity.density,
-                    fontScale = 1.35f,
-                ),
-            ) {
-                DayOneTheme {
-                    Box(modifier = Modifier.width(320.dp)) {
-                        DayEntryScreen(
-                            uiState = uiState,
-                            onBack = {},
-                            onSelectDate = viewModel::onSelectDate,
-                            onOpenAddSlot = viewModel::onOpenAddSlotDialog,
-                            onOpenEditSlot = viewModel::onOpenEditSlotDialog,
-                            onDismissSlotDialog = viewModel::onDismissSlotDialog,
-                            onSaveSlot = viewModel::onSaveSlot,
-                            onDeleteSlot = viewModel::onDeleteSlot,
-                            onToggleUrineChecked = viewModel::onToggleUrineChecked,
-                            onUrineCountChange = viewModel::onUrineCountChange,
-                            onToggleStoolChecked = viewModel::onToggleStoolChecked,
-                            onStoolCountChange = viewModel::onStoolCountChange,
-                            onWeightGramsChange = viewModel::onWeightGramsChange,
-                            onClearTodayWeight = viewModel::onClearTodayWeight,
-                            onHeightCmChange = viewModel::onHeightCmChange,
-                            onClearTodayHeight = viewModel::onClearTodayHeight,
-                            onSaveRecord = viewModel::onSaveRecord,
-                            onDismissFeedback = viewModel::onDismissFeedback,
-                            onDismissRecordAlerts = viewModel::onDismissRecordAlerts,
-                        )
-                    }
-                }
+            DayOneTheme {
+                DayEntryScreen(
+                    uiState = uiState,
+                    onBack = {},
+                    onSelectDate = viewModel::onSelectDate,
+                    onOpenAddSlot = viewModel::onOpenAddSlotDialog,
+                    onOpenEditSlot = viewModel::onOpenEditSlotDialog,
+                    onDismissSlotDialog = viewModel::onDismissSlotDialog,
+                    onSaveSlot = viewModel::onSaveSlot,
+                    onDeleteSlot = viewModel::onDeleteSlot,
+                    onToggleUrineChecked = viewModel::onToggleUrineChecked,
+                    onUrineCountChange = viewModel::onUrineCountChange,
+                    onToggleStoolChecked = viewModel::onToggleStoolChecked,
+                    onStoolCountChange = viewModel::onStoolCountChange,
+                    onWeightGramsChange = viewModel::onWeightGramsChange,
+                    onClearTodayWeight = viewModel::onClearTodayWeight,
+                    onHeightCmChange = viewModel::onHeightCmChange,
+                    onClearTodayHeight = viewModel::onClearTodayHeight,
+                    onSaveRecord = viewModel::onSaveRecord,
+                    onDismissFeedback = viewModel::onDismissFeedback,
+                    onDismissRecordAlerts = viewModel::onDismissRecordAlerts,
+                )
             }
+        }
+
+        // Wait for Room's prior height emission before interacting
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            viewModel.uiState.value.effectiveHeight != null
         }
 
         // Below 100 cm preview
         composeRule.onNodeWithText("Νέα σημερινή μέτρηση ύψους (cm)")
             .performScrollTo()
             .performTextReplacement("52")
-        composeRule.onNodeWithText("Εμφάνιση: 52 cm (Πραγματική μέτρηση)")
-            .performScrollTo()
-            .assertIsDisplayed()
+        composeRule.waitForIdle()
+        assertEquals("52 cm", viewModel.uiState.value.previewHeightLabel)
 
         // Out-of-range blocked
         composeRule.onNodeWithText("Νέα σημερινή μέτρηση ύψους (cm)")
             .performScrollTo()
             .performTextReplacement("250")
-        composeRule.onNodeWithText("Το ύψος πρέπει να είναι μεταξύ 30 cm και 1,50 m (30 – 150 cm).")
-            .performScrollTo()
-            .assertIsDisplayed()
+        composeRule.waitForIdle()
+        assertNotNull(viewModel.uiState.value.heightValidationError)
+        composeRule.onNodeWithContentDescription("Αποθήκευση").performClick()
+        composeRule.waitForIdle()
+        assertTrue(runBlocking { repository.observeDayRecord(testDate).first() == null })
 
         // >= 100 cm with extreme jump warning still saves
         composeRule.onNodeWithText("Νέα σημερινή μέτρηση ύψους (cm)")
             .performScrollTo()
             .performTextReplacement("105")
-        composeRule.onNodeWithText("Εμφάνιση: 1,05 m (Πραγματική μέτρηση)")
-            .performScrollTo()
-            .assertIsDisplayed()
+        composeRule.waitForIdle()
+        assertEquals("1,05 m", viewModel.uiState.value.previewHeightLabel)
+        assertNotNull(viewModel.uiState.value.heightJumpWarningMessage)
+
         composeRule.onNodeWithContentDescription("Αποθήκευση").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             viewModel.uiState.value.saveFeedbackMessage != null
@@ -406,11 +403,66 @@ class DayEntrySmokeTest {
         assertNotNull(persisted)
         assertEquals(1050, persisted!!.heightMm)
         assertTrue(persisted.isActualHeightMeasurement)
+    }
 
-        // Check clear button layout without visual overflow at 320.dp / 1.35x fontScale
-        composeRule.onNodeWithText("Καθαρισμός ύψους")
+    @Test
+    fun heightSection_formats105CmAs105Meters_andClearButtonHasNoVisualOverflowOnNarrowLargeFont() {
+        val testDate = LocalDate.of(2026, 12, 20)
+        val clearClicks = AtomicInteger(0)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(
+                    density = baseDensity.density,
+                    fontScale = 1.35f,
+                ),
+            ) {
+                DayOneTheme {
+                    Box(modifier = Modifier.width(320.dp)) {
+                        DayEntryScreen(
+                            uiState = DayEntryUiState(
+                                date = testDate,
+                                heightCmText = "105",
+                                isActualHeightSavedToday = true,
+                                effectiveHeight = com.dayone.app.domain.model.HeightDisplay(
+                                    heightMm = 1050,
+                                    isActual = true,
+                                    measuredOnDate = testDate,
+                                ),
+                            ),
+                            onBack = {},
+                            onSelectDate = {},
+                            onOpenAddSlot = {},
+                            onOpenEditSlot = {},
+                            onDismissSlotDialog = {},
+                            onSaveSlot = { _, _, _, _ -> },
+                            onDeleteSlot = {},
+                            onToggleUrineChecked = {},
+                            onUrineCountChange = {},
+                            onToggleStoolChecked = {},
+                            onStoolCountChange = {},
+                            onWeightGramsChange = {},
+                            onClearTodayWeight = {},
+                            onHeightCmChange = {},
+                            onClearTodayHeight = { clearClicks.incrementAndGet() },
+                            onSaveRecord = {},
+                            onDismissFeedback = {},
+                            onDismissRecordAlerts = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Εμφάνιση: 1,05 m (Πραγματική μέτρηση)")
             .performScrollTo()
             .assertIsDisplayed()
+
+        val clearButtonNode = composeRule.onNodeWithText("Καθαρισμός ύψους")
+            .performScrollTo()
+            .assertIsDisplayed()
+
         val textNode = composeRule.onNodeWithText("Καθαρισμός ύψους", useUnmergedTree = true)
             .assertIsDisplayed()
         val layouts = mutableListOf<TextLayoutResult>()
@@ -419,7 +471,14 @@ class DayEntrySmokeTest {
         assertTrue("Expected clear height button GetTextLayoutResult action to succeed", layoutActionInvoked)
         assertTrue("Expected clear height button TextLayoutResult", layouts.isNotEmpty())
         val layout = layouts.first()
+        assertEquals("Καθαρισμός ύψους", layout.layoutInput.text.text)
         assertTrue("Expected clear height button <= 2 lines, got ${layout.lineCount}", layout.lineCount in 1..2)
-        assertTrue("Expected clear height button without visual overflow", !layout.hasVisualOverflow)
+        assertTrue(
+            "Expected clear height button without visual overflow (didOverflowWidth=${layout.didOverflowWidth}, didOverflowHeight=${layout.didOverflowHeight})",
+            !layout.hasVisualOverflow,
+        )
+
+        clearButtonNode.performClick()
+        assertEquals(1, clearClicks.get())
     }
 }
