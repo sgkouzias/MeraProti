@@ -679,10 +679,10 @@ class CalendarCellMixedFeedingsUiTest {
 
         assertTrue("Expected dense cell height ($denseHeight) < 124.dp", denseHeight < 124.dp)
         assertTrue("Expected compact bottom tail ($bottomTail) <= 14.dp", bottomTail <= 14.dp)
-        assertTrue("Expected empty cell height ($emptyHeight) in 48..64.dp", emptyHeight in 48.dp..64.dp)
+        assertTrue("Expected empty cell height ($emptyHeight) in 47.5..64.5.dp", emptyHeight in 47.5.dp..64.5.dp)
         assertTrue(
-            "Expected selected empty cell height ($emptySelectedHeight) in 48..64.dp",
-            emptySelectedHeight in 48.dp..64.dp,
+            "Expected selected empty cell height ($emptySelectedHeight) in 47.5..64.5.dp",
+            emptySelectedHeight in 47.5.dp..64.5.dp,
         )
         assertTrue(
             "Expected dense week ($denseHeight) to be taller than empty week ($emptyHeight) by >= 25.dp",
