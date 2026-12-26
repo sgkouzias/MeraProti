@@ -9,6 +9,8 @@ import com.dayone.app.domain.formatter.SummaryShareFormatter
 import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.domain.model.BabyProfile
 import com.dayone.app.domain.model.DayRecord
+import com.dayone.app.domain.model.FeedingSlot
+import com.dayone.app.domain.model.FeedingType
 import com.dayone.app.domain.model.HeightDeltaSummary
 import com.dayone.app.domain.model.HeightDisplay
 import com.dayone.app.domain.model.TimeSeriesMetric
@@ -52,6 +54,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -494,5 +497,164 @@ class HeightFeatureTest {
         """.trimIndent().toByteArray(StandardCharsets.UTF_8)
         val invalidParsed = codec.parse(invalidHeightCsv)
         assertTrue(invalidParsed is SheetsParseResult.Error)
+    }
+
+    @Test
+    fun `calendar cell display content formats actual height below 100cm as cm and at or above 100cm as meters and omits missing or carried-forward height`() {
+        val day9 = LocalDate.of(2026, 12, 9)
+        val day10 = LocalDate.of(2026, 12, 10)
+        val day11 = LocalDate.of(2026, 12, 11)
+        val day12 = LocalDate.of(2026, 12, 12)
+        val day13 = LocalDate.of(2026, 12, 13)
+
+        val state = buildCalendarUiState(
+            month = YearMonth.of(2026, 12),
+            today = day13,
+            records = listOf(
+                DayRecord(
+                    date = day10,
+                    heightMm = 520,
+                    isActualHeightMeasurement = true,
+                ),
+                DayRecord(
+                    date = day11,
+                    urineCount = 3,
+                ),
+                DayRecord(
+                    date = day12,
+                    heightMm = 995,
+                    isActualHeightMeasurement = true,
+                ),
+                DayRecord(
+                    date = day13,
+                    weightGrams = 3450f,
+                    isActualWeightMeasurement = true,
+                    heightMm = 1050,
+                    isActualHeightMeasurement = true,
+                    feedingSlots = listOf(
+                        FeedingSlot(1L, day13, 60, FeedingType.MIXED, amountMl = 60),
+                    ),
+                ),
+            ),
+            priorWeight = null,
+            babyProfile = BabyProfile(
+                name = "Νίκος",
+                gender = BabyGender.BOY,
+                birthDate = day10,
+                isOnboardingCompleted = true,
+            ),
+            resolveWeightCarryForward = ResolveWeightCarryForwardUseCase(),
+            resolveHeightCarryForward = ResolveHeightCarryForwardUseCase(),
+        )
+
+        val cell9 = state.cells.single { it.date == day9 }.displayContent
+        assertNull(cell9.heightLabel)
+        assertNull(cell9.styledHeight)
+        assertEquals(0, cell9.visibleIndicatorCount)
+        assertFalse(cell9.accessibilityDescription.orEmpty().contains("Ύψος:"))
+
+        val cell10 = state.cells.single { it.date == day10 }.displayContent
+        assertEquals("52 cm", cell10.heightLabel)
+        assertEquals("52 cm", cell10.styledHeight?.text)
+        assertEquals(1, cell10.visibleIndicatorCount)
+        assertTrue(cell10.accessibilityDescription.orEmpty().contains("Ύψος: 52 cm"))
+
+        // Carried-forward height on day 11 must NOT render inside the calendar cell
+        val cell11Summary = state.cells.single { it.date == day11 }.summary!!
+        assertEquals(520, cell11Summary.heightDisplay?.heightMm)
+        assertFalse(cell11Summary.heightDisplay?.isActual == true)
+        val cell11 = state.cells.single { it.date == day11 }.displayContent
+        assertNull(cell11.heightLabel)
+        assertNull(cell11.styledHeight)
+        assertEquals(0, cell11.visibleIndicatorCount)
+        assertFalse(cell11.accessibilityDescription.orEmpty().contains("Ύψος:"))
+
+        // Rounding promotion boundary: 995 mm -> 1,00 m
+        val cell12 = state.cells.single { it.date == day12 }.displayContent
+        assertEquals("1,00 m", cell12.heightLabel)
+        assertEquals("1,00 m", cell12.styledHeight?.text)
+
+        // All 6 indicators present together
+        val cell13 = state.cells.single { it.date == day13 }.displayContent
+        assertEquals("1,05 m", cell13.heightLabel)
+        assertEquals("3,45kg", cell13.weightLabel)
+        assertEquals(6, cell13.visibleIndicatorCount)
+        assertTrue(cell13.accessibilityDescription.orEmpty().contains("Ύψος: 1,05 m"))
+    }
+
+    @Test
+    fun `buildCalendarUiState invalidates cached calendar cell when height is added updated or cleared`() {
+        val month = YearMonth.of(2026, 12)
+        val day14 = LocalDate.of(2026, 12, 14)
+        val resolveWeight = ResolveWeightCarryForwardUseCase()
+        val resolveHeight = ResolveHeightCarryForwardUseCase()
+
+        val initialState = buildCalendarUiState(
+            month = month,
+            today = day14,
+            records = listOf(DayRecord(date = day14, urineCount = 2)),
+            priorWeight = null,
+            babyProfile = null,
+            resolveWeightCarryForward = resolveWeight,
+            resolveHeightCarryForward = resolveHeight,
+        )
+        val initialCell = initialState.cells.single { it.date == day14 }
+        assertNull(initialCell.displayContent.heightLabel)
+
+        val addedState = buildCalendarUiState(
+            month = month,
+            today = day14,
+            records = listOf(
+                DayRecord(
+                    date = day14,
+                    urineCount = 2,
+                    heightMm = 540,
+                    isActualHeightMeasurement = true,
+                ),
+            ),
+            priorWeight = null,
+            babyProfile = null,
+            resolveWeightCarryForward = resolveWeight,
+            previousState = initialState,
+            resolveHeightCarryForward = resolveHeight,
+        )
+        val addedCell = addedState.cells.single { it.date == day14 }
+        assertNotSame(initialCell, addedCell)
+        assertEquals("54 cm", addedCell.displayContent.heightLabel)
+
+        val updatedState = buildCalendarUiState(
+            month = month,
+            today = day14,
+            records = listOf(
+                DayRecord(
+                    date = day14,
+                    urineCount = 2,
+                    heightMm = 1010,
+                    isActualHeightMeasurement = true,
+                ),
+            ),
+            priorWeight = null,
+            babyProfile = null,
+            resolveWeightCarryForward = resolveWeight,
+            previousState = addedState,
+            resolveHeightCarryForward = resolveHeight,
+        )
+        val updatedCell = updatedState.cells.single { it.date == day14 }
+        assertNotSame(addedCell, updatedCell)
+        assertEquals("1,01 m", updatedCell.displayContent.heightLabel)
+
+        val clearedState = buildCalendarUiState(
+            month = month,
+            today = day14,
+            records = listOf(DayRecord(date = day14, urineCount = 2)),
+            priorWeight = null,
+            babyProfile = null,
+            resolveWeightCarryForward = resolveWeight,
+            previousState = updatedState,
+            resolveHeightCarryForward = resolveHeight,
+        )
+        val clearedCell = clearedState.cells.single { it.date == day14 }
+        assertNotSame(updatedCell, clearedCell)
+        assertNull(clearedCell.displayContent.heightLabel)
     }
 }

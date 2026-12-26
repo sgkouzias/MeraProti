@@ -64,6 +64,7 @@ import com.dayone.app.domain.formatter.SupplementKpiFormatter
 import com.dayone.app.domain.model.FeedingBreakdown
 import com.dayone.app.domain.model.FeedingBreakdownItem
 import com.dayone.app.domain.model.FeedingType
+import com.dayone.app.domain.model.HeightDisplay
 import com.dayone.app.domain.model.ResolvedDaySummary
 import com.dayone.app.domain.model.WeightDisplay
 import com.dayone.app.ui.theme.DayOneMotion
@@ -110,9 +111,10 @@ internal fun feedingTypeIconRes(type: FeedingType): Int = when (type) {
 
 private val MetricLineBaseStyle = TextStyle(
     fontFamily = FontFamily.SansSerif,
-    lineHeight = 1.25.em,
+    lineHeight = 1.15.em,
     fontFeatureSettings = TABULAR_NUMBERS_FEATURE,
-    lineHeightStyle = GreekLineHeightStyle,
+    lineHeightStyle = CompactLineHeightStyle,
+    platformStyle = PlatformTextStyle(includeFontPadding = false),
 )
 
 private val AgeDayTextStyle = TextStyle(
@@ -139,6 +141,7 @@ data class CalendarCellDisplayContent(
     val supplementLabel: String? = null,
     val supplementPerFeedingLabel: String? = null,
     val weightLabel: String? = null,
+    val heightLabel: String? = null,
     val accessibilityDescription: String? = null,
     val styledSupplement: AnnotatedString? = supplementLabel?.let {
         styleLeadingMetric(text = it, valueWeight = FontWeight.Bold, unitWeight = FontWeight.Normal)
@@ -149,11 +152,15 @@ data class CalendarCellDisplayContent(
     val styledWeight: AnnotatedString? = weightLabel?.let {
         styleLeadingMetric(text = it, valueWeight = FontWeight.Bold, unitWeight = FontWeight.Normal)
     },
+    val styledHeight: AnnotatedString? = heightLabel?.let {
+        styleLeadingMetric(text = it, valueWeight = FontWeight.Bold, unitWeight = FontWeight.Normal)
+    },
     val visibleIndicatorCount: Int = (if (feedingsLabel != null) 1 else 0) +
         (if (feedingsBreakdownItems.isNotEmpty()) 1 else 0) +
         (if (supplementLabel != null) 1 else 0) +
         (if (supplementPerFeedingLabel != null) 1 else 0) +
-        (if (weightLabel != null) 1 else 0),
+        (if (weightLabel != null) 1 else 0) +
+        (if (heightLabel != null) 1 else 0),
 )
 
 internal fun buildCalendarCellContentDescription(
@@ -230,6 +237,9 @@ internal fun buildCalendarCellDisplayContent(
             ?.let(GreekFormatters::formatSupplementPerFeedingCalendarCell),
         weightLabel = summary.weightDisplay?.takeIf { it.isActual }?.let {
             GreekFormatters.formatWeightKgCompact(it.grams)
+        },
+        heightLabel = summary.heightDisplay?.takeIf { it.isActual }?.let {
+            GreekFormatters.formatHeight(it.heightMm)
         },
         accessibilityDescription = buildCalendarCellContentDescription(
             date = summary.date,
@@ -513,6 +523,16 @@ internal fun CalendarDayGridCell(
             metrics.dayNumberMediumStyle
         }
         val dayCircleSize = metrics.effectiveDayCircleSize(LocalDensity.current.fontScale)
+        val effectiveVerticalPadding = if (visibleIndicatorCount >= 6) {
+            (metrics.cellVerticalPadding - 1.dp).coerceAtLeast(1.5.dp)
+        } else {
+            metrics.cellVerticalPadding
+        }
+        val effectiveMetricSpacing = if (visibleIndicatorCount >= 6) {
+            (metrics.cellMetricSpacing - 0.5.dp).coerceAtLeast(0.5.dp)
+        } else {
+            metrics.cellMetricSpacing
+        }
 
         Column(
             modifier = Modifier
@@ -530,7 +550,7 @@ internal fun CalendarDayGridCell(
                 }
                 .padding(
                     horizontal = metrics.cellHorizontalPadding,
-                    vertical = metrics.cellVerticalPadding,
+                    vertical = effectiveVerticalPadding,
                 ),
             verticalArrangement = Arrangement.spacedBy(
                 metrics.cellSectionSpacing,
@@ -615,7 +635,7 @@ internal fun CalendarDayGridCell(
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(
-                        metrics.cellMetricSpacing,
+                        effectiveMetricSpacing,
                         Alignment.CenterVertically,
                     ),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -666,6 +686,16 @@ internal fun CalendarDayGridCell(
                             color = MaterialTheme.dayOneColors.weight,
                             style = MetricLineBaseStyle,
                             autoSize = metrics.metricAutoSize,
+                        )
+                    }
+
+                    displayContent.styledHeight?.let { styledHeight ->
+                        CalendarMetricLine(
+                            styledText = styledHeight,
+                            color = MaterialTheme.dayOneColors.height,
+                            style = MetricLineBaseStyle,
+                            autoSize = metrics.metricAutoSize,
+                            modifier = Modifier.testTag("calendar_cell_height_$date"),
                         )
                     }
                 }
@@ -750,6 +780,7 @@ private fun previewCalendarDayCell(
     feedingBreakdown: FeedingBreakdown,
     supplementMl: Int,
     weightGrams: Float,
+    heightMm: Int? = null,
 ): CalendarDayCell {
     val date = LocalDate.of(2026, 12, 18)
     val summary = ResolvedDaySummary(
@@ -766,6 +797,13 @@ private fun previewCalendarDayCell(
             isActual = true,
             measuredOnDate = date,
         ),
+        heightDisplay = heightMm?.let {
+            HeightDisplay(
+                heightMm = it,
+                isActual = true,
+                measuredOnDate = date,
+            )
+        },
         hasAnyLoggedData = true,
     )
     return CalendarDayCell(
@@ -788,6 +826,7 @@ private fun CalendarDayGridCellPreviewNormal() {
                 feedingBreakdown = FeedingBreakdown(breastOnly = 2, formulaOnly = 2, mixed = 4),
                 supplementMl = 185,
                 weightGrams = 3450f,
+                heightMm = 520,
             ),
             isDarkTheme = false,
             isSelectionMode = false,
@@ -796,7 +835,7 @@ private fun CalendarDayGridCellPreviewNormal() {
             showBottomBorder = true,
             modifier = Modifier
                 .width(50.dp)
-                .height(124.dp),
+                .height(136.dp),
         )
     }
 }
@@ -818,7 +857,7 @@ private fun CalendarDayGridCellPreviewSingleType() {
             showBottomBorder = true,
             modifier = Modifier
                 .width(50.dp)
-                .height(124.dp),
+                .height(136.dp),
         )
     }
 }
@@ -832,6 +871,7 @@ private fun CalendarDayGridCellPreviewNarrowWorstCase() {
                 feedingBreakdown = FeedingBreakdown(breastOnly = 12, formulaOnly = 12, mixed = 12),
                 supplementMl = 310,
                 weightGrams = 3540f,
+                heightMm = 1050,
             ),
             isDarkTheme = false,
             isSelectionMode = false,
@@ -840,7 +880,7 @@ private fun CalendarDayGridCellPreviewNarrowWorstCase() {
             showBottomBorder = true,
             modifier = Modifier
                 .width(42.dp)
-                .height(124.dp),
+                .height(136.dp),
         )
     }
 }
@@ -854,6 +894,7 @@ private fun CalendarDayGridCellPreviewNarrowWorstCaseLargeFont() {
                 feedingBreakdown = FeedingBreakdown(breastOnly = 12, formulaOnly = 12, mixed = 12),
                 supplementMl = 310,
                 weightGrams = 3540f,
+                heightMm = 1050,
             ),
             isDarkTheme = false,
             isSelectionMode = false,
@@ -862,7 +903,7 @@ private fun CalendarDayGridCellPreviewNarrowWorstCaseLargeFont() {
             showBottomBorder = true,
             modifier = Modifier
                 .width(42.dp)
-                .height(168.dp),
+                .height(184.dp),
         )
     }
 }
@@ -880,6 +921,7 @@ private fun CalendarDayGridCellPreviewTabletLandscape() {
                 feedingBreakdown = FeedingBreakdown(breastOnly = 12, formulaOnly = 12, mixed = 12),
                 supplementMl = 310,
                 weightGrams = 3540f,
+                heightMm = 1050,
             ),
             isDarkTheme = false,
             isSelectionMode = false,

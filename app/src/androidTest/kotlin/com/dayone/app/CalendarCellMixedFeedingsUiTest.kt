@@ -38,6 +38,8 @@ import com.dayone.app.domain.usecase.ResolveWeightCarryForwardUseCase
 import com.dayone.app.ui.calendar.CalendarScreen
 import com.dayone.app.ui.calendar.CalendarUiState
 import com.dayone.app.ui.calendar.buildCalendarUiState
+import com.dayone.app.ui.theme.DayOneDarkExtendedColors
+import com.dayone.app.ui.theme.DayOneLightExtendedColors
 import com.dayone.app.ui.theme.DayOneTheme
 import com.dayone.app.ui.theme.calendarBrandTitleColors
 import org.junit.Assert.assertEquals
@@ -96,7 +98,10 @@ class CalendarCellMixedFeedingsUiTest {
         }
     }
 
-    private fun worstCase12EachUiState(includeBirthDateInMonth: Boolean = true): CalendarUiState {
+    private fun worstCase12EachUiState(
+        includeBirthDateInMonth: Boolean = true,
+        heightMm: Int? = 1050,
+    ): CalendarUiState {
         val month = YearMonth.of(2026, 12)
         val date = LocalDate.of(2026, 12, 18)
         val slots = buildList {
@@ -136,6 +141,8 @@ class CalendarCellMixedFeedingsUiTest {
                     date = date,
                     weightGrams = 3540f,
                     isActualWeightMeasurement = true,
+                    heightMm = heightMm,
+                    isActualHeightMeasurement = heightMm != null,
                     feedingSlots = slots,
                 ),
             ),
@@ -451,6 +458,15 @@ class CalendarCellMixedFeedingsUiTest {
             .performScrollTo()
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
+        val heightNode = composeRule.onNodeWithTag("calendar_cell_height_$date", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val heightLayout = getTextLayoutResult(heightNode, "1,05 m")
+        assertEquals("1,05 m", heightLayout.layoutInput.text.text)
+        assertEquals("Expected '1,05 m' strictly on 1 line", 1, heightLayout.lineCount)
+        assertTrue("Expected '1,05 m' without width overflow", !heightLayout.didOverflowWidth)
+        assertTrue("Expected '1,05 m' without height overflow", !heightLayout.didOverflowHeight)
+        val heightBounds = heightNode.getUnclippedBoundsInRoot()
 
         assertTrue(
             "Expected breakdown row (bottom=${breakdownBounds.bottom}) above '310ml' (top=${supplementBounds.top})",
@@ -463,6 +479,14 @@ class CalendarCellMixedFeedingsUiTest {
         assertTrue(
             "Expected '3,54kg' (bottom=${weightBounds.bottom}) inside cell (bottom=${cellBounds.bottom})",
             weightBounds.bottom <= cellBounds.bottom + 0.5.dp,
+        )
+        assertTrue(
+            "Expected '1,05 m' (top=${heightBounds.top}) below '3,54kg' (bottom=${weightBounds.bottom})",
+            heightBounds.top >= weightBounds.bottom - 0.5.dp,
+        )
+        assertTrue(
+            "Expected '1,05 m' (bottom=${heightBounds.bottom}) inside cell (bottom=${cellBounds.bottom})",
+            heightBounds.bottom <= cellBounds.bottom + 0.5.dp,
         )
 
         // Verify all 4 legend items wrap cleanly within 320.dp root width
@@ -575,8 +599,8 @@ class CalendarCellMixedFeedingsUiTest {
         ).performScrollTo().assertIsDisplayed()
         val cellBounds = virtualBoundsInDp(cellNode)
         val cellHeight = cellBounds.bottom - cellBounds.top
-        val minExpectedCellHeight = (124f * fontScale).dp
-        val maxExpectedCellHeight = (164f * fontScale).dp
+        val minExpectedCellHeight = (136f * fontScale).dp
+        val maxExpectedCellHeight = (176f * fontScale).dp
         assertTrue(
             "Expected scaled cell height ($cellHeight) > compact baseline ($minExpectedCellHeight)",
             cellHeight > minExpectedCellHeight,
@@ -636,6 +660,14 @@ class CalendarCellMixedFeedingsUiTest {
         assertTrue("Expected '310ml' without width overflow", !supplementLayout.didOverflowWidth)
         val weightLayout = assertSingleLineNoHeightOverflow("3,54kg")
         assertTrue("Expected '3,54kg' without width overflow", !weightLayout.didOverflowWidth)
+        val heightNode = composeRule.onNodeWithTag("calendar_cell_height_$date", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val heightLayout = getTextLayoutResult(heightNode, "1,05 m")
+        assertEquals("1,05 m", heightLayout.layoutInput.text.text)
+        assertEquals("Expected '1,05 m' strictly on 1 line", 1, heightLayout.lineCount)
+        assertTrue("Expected '1,05 m' without width overflow", !heightLayout.didOverflowWidth)
+        assertTrue("Expected '1,05 m' without height overflow", !heightLayout.didOverflowHeight)
 
         val supplementBounds = virtualBoundsInDp(
             composeRule.onNodeWithText("310ml", useUnmergedTree = true),
@@ -643,6 +675,7 @@ class CalendarCellMixedFeedingsUiTest {
         val weightBounds = virtualBoundsInDp(
             composeRule.onNodeWithText("3,54kg", useUnmergedTree = true),
         )
+        val heightBounds = virtualBoundsInDp(heightNode)
         assertTrue(
             "Expected '310ml' bottom (${supplementBounds.bottom}) <= cell bottom (${cellBounds.bottom})",
             supplementBounds.bottom <= cellBounds.bottom + 0.5.dp,
@@ -650,6 +683,14 @@ class CalendarCellMixedFeedingsUiTest {
         assertTrue(
             "Expected '3,54kg' bottom (${weightBounds.bottom}) <= cell bottom (${cellBounds.bottom})",
             weightBounds.bottom <= cellBounds.bottom + 0.5.dp,
+        )
+        assertTrue(
+            "Expected '1,05 m' top (${heightBounds.top}) >= '3,54kg' bottom (${weightBounds.bottom})",
+            heightBounds.top >= weightBounds.bottom - 0.5.dp,
+        )
+        assertTrue(
+            "Expected '1,05 m' bottom (${heightBounds.bottom}) <= cell bottom (${cellBounds.bottom})",
+            heightBounds.bottom <= cellBounds.bottom + 0.5.dp,
         )
 
         composeRule.onNodeWithTag("calendar_legend", useUnmergedTree = true)
@@ -770,5 +811,75 @@ class CalendarCellMixedFeedingsUiTest {
         composeRule.onNodeWithTag("monthly_summary_supplement", useUnmergedTree = true)
             .performScrollTo()
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun calendarScreen_rendersRecordedHeightInCmAndMeters_withSemanticLightToken_andOmitsMissingOrCarriedForward() {
+        verifyCalendarCellHeightRendering(isDarkTheme = false)
+    }
+
+    @Test
+    fun calendarScreen_rendersRecordedHeightInCmAndMeters_withSemanticDarkToken_andOmitsMissingOrCarriedForward() {
+        verifyCalendarCellHeightRendering(isDarkTheme = true)
+    }
+
+    private fun verifyCalendarCellHeightRendering(isDarkTheme: Boolean) {
+        val month = YearMonth.of(2026, 12)
+        val emptyDate = LocalDate.of(2026, 12, 12)
+        val cmDate = LocalDate.of(2026, 12, 14)
+        val carriedForwardDate = LocalDate.of(2026, 12, 15)
+        val meterDate = LocalDate.of(2026, 12, 16)
+        val expectedColor = if (isDarkTheme) {
+            DayOneDarkExtendedColors.height
+        } else {
+            DayOneLightExtendedColors.height
+        }
+
+        val uiState = buildCalendarUiState(
+            month = month,
+            today = meterDate,
+            records = listOf(
+                DayRecord(date = emptyDate, urineCount = 1),
+                DayRecord(date = cmDate, heightMm = 520, isActualHeightMeasurement = true),
+                DayRecord(date = carriedForwardDate, urineCount = 2),
+                DayRecord(date = meterDate, heightMm = 1050, isActualHeightMeasurement = true),
+            ),
+            priorWeight = null,
+            babyProfile = BabyProfile(
+                name = "Νίκος",
+                gender = BabyGender.BOY,
+                birthDate = cmDate,
+                isOnboardingCompleted = true,
+            ),
+            resolveWeightCarryForward = resolveWeight,
+        )
+
+        renderCalendar(uiState = uiState, isDarkTheme = isDarkTheme)
+
+        val cmNode = composeRule.onNodeWithTag("calendar_cell_height_$cmDate", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val cmLayout = getTextLayoutResult(cmNode, "52 cm")
+        assertEquals("52 cm", cmLayout.layoutInput.text.text)
+        assertEquals(1, cmLayout.lineCount)
+        assertTrue(!cmLayout.didOverflowWidth)
+        assertTrue(!cmLayout.didOverflowHeight)
+        assertEquals(expectedColor, cmLayout.layoutInput.style.color)
+
+        val meterNode = composeRule.onNodeWithTag("calendar_cell_height_$meterDate", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val meterLayout = getTextLayoutResult(meterNode, "1,05 m")
+        assertEquals("1,05 m", meterLayout.layoutInput.text.text)
+        assertEquals(1, meterLayout.lineCount)
+        assertTrue(!meterLayout.didOverflowWidth)
+        assertTrue(!meterLayout.didOverflowHeight)
+        assertEquals(expectedColor, meterLayout.layoutInput.style.color)
+
+        composeRule.onNodeWithTag("calendar_cell_height_$carriedForwardDate", useUnmergedTree = true)
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag("calendar_cell_height_$emptyDate", useUnmergedTree = true)
+            .assertDoesNotExist()
+        composeRule.onNodeWithText("—", useUnmergedTree = true).assertDoesNotExist()
     }
 }

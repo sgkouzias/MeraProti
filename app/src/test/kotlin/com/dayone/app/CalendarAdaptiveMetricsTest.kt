@@ -73,7 +73,7 @@ class CalendarAdaptiveMetricsTest {
             assertEquals(1.0f, metrics.scaleFactor, 0.0001f)
             assertEquals(10.dp, metrics.screenHorizontalPadding)
             assertEquals(14.dp, metrics.screenSectionSpacing)
-            assertEquals(124.dp, metrics.baseCellHeight)
+            assertEquals(136.dp, metrics.baseCellHeight)
             assertEquals(22.dp, metrics.dayCircleSize)
             assertEquals(12.sp, metrics.dayNumberFontSize)
             assertEquals(14.sp, metrics.dayNumberLineHeight)
@@ -158,7 +158,7 @@ class CalendarAdaptiveMetricsTest {
 
         // Exact max endpoints at huge viewport
         assertEquals(20.dp, huge.screenHorizontalPadding)
-        assertEquals(164.dp, huge.baseCellHeight)
+        assertEquals(176.dp, huge.baseCellHeight)
         assertEquals(30.dp, huge.dayCircleSize)
         assertEquals(16.sp, huge.dayNumberFontSize)
         assertEquals(16.dp, huge.breakdownIconSize)
@@ -178,11 +178,11 @@ class CalendarAdaptiveMetricsTest {
     @Test
     fun `effectiveCellHeight and effectiveDayCircleSize clamp fontScale safely`() {
         val compact = resolveCalendarAdaptiveMetrics(360.dp, 780.dp)
-        assertEquals(124f, compact.effectiveCellHeight(0.85f).value, 0.01f)
-        assertEquals(124f, compact.effectiveCellHeight(1.0f).value, 0.01f)
-        assertEquals(167.4f, compact.effectiveCellHeight(1.35f).value, 0.05f)
-        assertEquals(186f, compact.effectiveCellHeight(1.5f).value, 0.01f)
-        assertEquals(186f, compact.effectiveCellHeight(2.0f).value, 0.01f)
+        assertEquals(136f, compact.effectiveCellHeight(0.85f).value, 0.01f)
+        assertEquals(136f, compact.effectiveCellHeight(1.0f).value, 0.01f)
+        assertEquals(183.6f, compact.effectiveCellHeight(1.35f).value, 0.05f)
+        assertEquals(204f, compact.effectiveCellHeight(1.5f).value, 0.01f)
+        assertEquals(204f, compact.effectiveCellHeight(2.0f).value, 0.01f)
 
         assertEquals(22f, compact.effectiveDayCircleSize(0.85f).value, 0.01f)
         assertEquals(22f, compact.effectiveDayCircleSize(1.0f).value, 0.01f)

@@ -299,7 +299,7 @@ internal fun resolveCalendarAdaptiveMetrics(
         screenHorizontalPadding = lerpHalfDp(10.dp, 20.dp, t),
         screenSectionSpacing = lerpHalfDp(14.dp, 20.dp, t),
         // Grid & weekday header
-        baseCellHeight = lerpHalfDp(124.dp, 164.dp, t),
+        baseCellHeight = lerpHalfDp(136.dp, 176.dp, t),
         weekdayHeaderFontSize = lerpHalfSp(12.sp, 15.sp, t),
         weekdayHeaderVerticalPadding = lerpHalfDp(9.dp, 12.dp, t),
         // Day cell chrome & spacing
