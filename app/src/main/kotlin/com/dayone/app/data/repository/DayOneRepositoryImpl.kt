@@ -1,16 +1,20 @@
 package com.dayone.app.data.repository
 
 import com.dayone.app.data.local.dao.DayOneDao
+import com.dayone.app.data.mapper.toActualHeightDisplay
 import com.dayone.app.data.mapper.toActualWeightDisplay
 import com.dayone.app.data.mapper.toDomain
 import com.dayone.app.data.mapper.toEntity
 import com.dayone.app.domain.model.BabyProfile
 import com.dayone.app.domain.model.DayRecord
 import com.dayone.app.domain.model.FeedingSlot
+import com.dayone.app.domain.model.HeightDisplay
 import com.dayone.app.domain.model.WeightDisplay
 import com.dayone.app.domain.repository.DayOneRepository
 import com.dayone.app.domain.sheets.ImportStrategy
 import com.dayone.app.domain.validation.DayOneValidator
+import com.dayone.app.domain.validation.ValidationError
+import com.dayone.app.domain.validation.ValidationResult
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.Clock
@@ -42,6 +46,21 @@ class DayOneRepositoryImpl(
         for (slot in record.feedingSlots) {
             if (validator.isFutureTimestamp(slot.dayDate, slot.timeMinutesOfDay, now)) {
                 throw IllegalArgumentException("Cannot save feeding slot in the future: ${slot.dayDate} ${slot.timeMinutesOfDay}")
+            }
+        }
+    }
+
+    private fun requireValidHeight(record: DayRecord) {
+        when (val result = validator.validateHeightMm(record.heightMm)) {
+            ValidationResult.Valid -> Unit
+            is ValidationResult.Invalid -> {
+                val message = when (result.reason) {
+                    ValidationError.HEIGHT_OUT_OF_RANGE ->
+                        "Το ύψος πρέπει να είναι μεταξύ ${DayOneValidator.MIN_HEIGHT_CM} cm και ${DayOneValidator.MAX_HEIGHT_CM} cm (${record.heightMm} mm)."
+                    else ->
+                        "Μη έγκυρη τιμή ύψους: ${record.heightMm}."
+                }
+                throw IllegalArgumentException(message)
             }
         }
     }
@@ -80,6 +99,10 @@ class DayOneRepositoryImpl(
         dao.observeLatestActualWeightBefore(date.toString())
             .map { it?.toActualWeightDisplay() }
 
+    override fun observeLatestActualHeightBefore(date: LocalDate): Flow<HeightDisplay?> =
+        dao.observeLatestActualHeightBefore(date.toString())
+            .map { it?.toActualHeightDisplay() }
+
     override suspend fun getAllDayRecords(): List<DayRecord> =
         dao.getAllRecordsWithSlots().map { it.toDomain() }
 
@@ -89,7 +112,10 @@ class DayOneRepositoryImpl(
     }
 
     override suspend fun importDayRecords(records: List<DayRecord>, strategy: ImportStrategy) {
-        records.forEach(::requireNotFutureRecord)
+        records.forEach { record ->
+            requireNotFutureRecord(record)
+            requireValidHeight(record)
+        }
         val mapped = mapRecordsForImport(records)
         when (strategy) {
             ImportStrategy.MERGE_UPSERT -> dao.importDayRecordsMerge(mapped)
@@ -131,11 +157,15 @@ class DayOneRepositoryImpl(
     override suspend fun getLatestActualWeightBefore(date: LocalDate): WeightDisplay? =
         dao.getLatestActualWeightBefore(date.toString())?.toActualWeightDisplay()
 
+    override suspend fun getLatestActualHeightBefore(date: LocalDate): HeightDisplay? =
+        dao.getLatestActualHeightBefore(date.toString())?.toActualHeightDisplay()
+
     override suspend fun getSlotCountForDay(date: LocalDate): Int =
         dao.getSlotCountForDay(date.toString())
 
     override suspend fun saveDayRecord(record: DayRecord) {
         requireNotFutureRecord(record)
+        requireValidHeight(record)
         dao.upsertDayRecordAndSyncSupplement(record.toEntity())
         onDataChanged()
     }

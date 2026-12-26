@@ -104,6 +104,7 @@ class ThemePaletteTest {
             assertWcagAa("$themeName supplement/surface", ext.supplement, scheme.surface)
             assertWcagAa("$themeName supplementPerFeeding/surface", ext.supplementPerFeeding, scheme.surface)
             assertWcagAa("$themeName weight/surface", ext.weight, scheme.surface)
+            assertWcagAa("$themeName height/surface", ext.height, scheme.surface)
             assertWcagAa("$themeName urine/surface", ext.urine, scheme.surface)
             assertWcagAa("$themeName stool/surface", ext.stool, scheme.surface)
 
@@ -115,6 +116,7 @@ class ThemePaletteTest {
                 ext.supplementPerFeedingContainer,
             )
             assertWcagAa("$themeName onWeightContainer", ext.onWeightContainer, ext.weightContainer)
+            assertWcagAa("$themeName onHeightContainer", ext.onHeightContainer, ext.heightContainer)
             assertWcagAa("$themeName onUrineContainer", ext.onUrineContainer, ext.urineContainer)
             assertWcagAa("$themeName onStoolContainer", ext.onStoolContainer, ext.stoolContainer)
         }

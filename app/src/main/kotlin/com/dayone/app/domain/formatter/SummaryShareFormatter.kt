@@ -2,6 +2,8 @@ package com.dayone.app.domain.formatter
 
 import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.domain.model.FeedingBreakdown
+import com.dayone.app.domain.model.HeightDeltaSummary
+import com.dayone.app.domain.model.HeightDisplay
 import com.dayone.app.domain.model.SelectedDatesSummary
 import com.dayone.app.domain.model.SummaryNoteEntry
 import com.dayone.app.domain.model.WeightDeltaSummary
@@ -32,6 +34,8 @@ data class DayShareSummaryInput(
     val notes: List<SummaryNoteEntry> = emptyList(),
     val ageLabel: String? = null,
     val isBeforeBirthDate: Boolean = false,
+    val heightDisplay: HeightDisplay? = null,
+    val heightDelta: HeightDeltaSummary? = null,
 ) {
     fun applyPrivacy(options: SummarySharePrivacyOptions): DayShareSummaryInput =
         if (options.includeBabyName && options.includeNotes) {
@@ -62,6 +66,8 @@ data class PeriodShareSummaryInput(
     val notes: List<SummaryNoteEntry> = emptyList(),
     val ageLabel: String? = null,
     val isCurrentMonthAge: Boolean = false,
+    val latestHeight: HeightDisplay? = null,
+    val latestHeightDelta: HeightDeltaSummary? = null,
 ) {
     fun applyPrivacy(options: SummarySharePrivacyOptions): PeriodShareSummaryInput =
         if (options.includeBabyName && options.includeNotes) {
@@ -150,6 +156,12 @@ object SummaryShareFormatter {
             includeActualDate = false,
         )
 
+        formatHeightLine(
+            height = effective.heightDisplay,
+            delta = effective.heightDelta,
+            includeActualDate = false,
+        )?.let { lines += it }
+
         appendNotesSection(lines, effective.notes, includeDate = false)
 
         return lines.joinToString("\n")
@@ -220,6 +232,23 @@ object SummaryShareFormatter {
             }
         }
 
+        effective.heightDisplay?.let { height ->
+            val formattedHeight = HeightFormatter.formatHeight(height.heightMm)
+            if (height.isActual) {
+                metricLines += "• Ύψος: $formattedHeight"
+                effective.heightDelta?.takeIf { it.hasAnyDelta }?.let { delta ->
+                    metricLines += "  ${HeightFormatter.formatDeltaCompact(delta)}"
+                }
+            } else {
+                val dateRef = if (height.measuredOnDate.year == effective.date.year) {
+                    DAY_MONTH_SHORT_FORMATTER.format(height.measuredOnDate)
+                } else {
+                    DATE_NUMERIC_FORMATTER.format(height.measuredOnDate)
+                }
+                metricLines += "• Ύψος: $formattedHeight (από $dateRef)"
+            }
+        }
+
         if (metricLines.isEmpty()) {
             lines += "• Χωρίς καταγραφές για την ημέρα"
         } else {
@@ -281,6 +310,12 @@ object SummaryShareFormatter {
             includeActualDate = true,
         )
 
+        formatHeightLine(
+            height = effective.latestHeight,
+            delta = effective.latestHeightDelta,
+            includeActualDate = true,
+        )?.let { lines += it }
+
         appendNotesSection(lines, effective.notes, includeDate = true)
 
         return lines.joinToString("\n")
@@ -324,6 +359,8 @@ object SummaryShareFormatter {
             totalStoolCount = effective.totalStoolCount,
             latestWeight = effective.latestWeight,
             latestWeightDelta = effective.latestWeightDelta,
+            latestHeight = effective.latestHeight,
+            latestHeightDelta = effective.latestHeightDelta,
             referenceYear = periodYear,
         )
 
@@ -443,6 +480,12 @@ object SummaryShareFormatter {
             includeActualDate = true,
         )
 
+        formatHeightLine(
+            height = summary.latestHeight,
+            delta = summary.latestHeightDelta,
+            includeActualDate = true,
+        )?.let { lines += it }
+
         appendNotesSection(lines, summary.notes, includeDate = true)
 
         return lines.joinToString("\n")
@@ -499,6 +542,8 @@ object SummaryShareFormatter {
             totalStoolCount = summary.totalStoolCount,
             latestWeight = summary.latestWeight,
             latestWeightDelta = summary.latestWeightDelta,
+            latestHeight = summary.latestHeight,
+            latestHeightDelta = summary.latestHeightDelta,
             referenceYear = if (spansMultipleYears) null else sortedSelected.lastOrNull()?.year,
         )
 
@@ -528,6 +573,8 @@ object SummaryShareFormatter {
         latestWeight: WeightDisplay?,
         latestWeightDelta: WeightDeltaSummary?,
         referenceYear: Int?,
+        latestHeight: HeightDisplay? = null,
+        latestHeightDelta: HeightDeltaSummary? = null,
     ): List<String> {
         val metricLines = mutableListOf<String>()
         if (totalFeedings > 0) {
@@ -561,6 +608,22 @@ object SummaryShareFormatter {
                 }
             } else {
                 metricLines += "• Βάρος: ${formatWeightGramsCompact(weight.grams)} (από $dateRef)"
+            }
+        }
+        latestHeight?.let { height ->
+            val dateRef = if (referenceYear != null && height.measuredOnDate.year == referenceYear) {
+                DAY_MONTH_SHORT_FORMATTER.format(height.measuredOnDate)
+            } else {
+                DATE_NUMERIC_FORMATTER.format(height.measuredOnDate)
+            }
+            val formattedHeight = HeightFormatter.formatHeight(height.heightMm)
+            if (height.isActual) {
+                metricLines += "• Ύψος: $formattedHeight ($dateRef)"
+                latestHeightDelta?.takeIf { it.hasAnyDelta }?.let { delta ->
+                    metricLines += "  ${HeightFormatter.formatDeltaCompact(delta)}"
+                }
+            } else {
+                metricLines += "• Ύψος: $formattedHeight (από $dateRef)"
             }
         }
         return metricLines
@@ -626,6 +689,24 @@ object SummaryShareFormatter {
             "• Βάρος: $gramsAndKg — πραγματική ζύγιση$datePart$deltaPart"
         } else {
             "• Βάρος: $gramsAndKg — από προηγούμενη ζύγιση (${DATE_NUMERIC_FORMATTER.format(weight.measuredOnDate)})"
+        }
+    }
+
+    private fun formatHeightLine(
+        height: HeightDisplay?,
+        delta: HeightDeltaSummary?,
+        includeActualDate: Boolean,
+    ): String? {
+        if (height == null) return null
+        val formattedHeight = HeightFormatter.formatHeight(height.heightMm)
+        return if (height.isActual) {
+            val datePart = if (includeActualDate) " (${DATE_NUMERIC_FORMATTER.format(height.measuredOnDate)})" else ""
+            val deltaPart = delta?.takeIf { it.hasAnyDelta }
+                ?.let { " (${HeightFormatter.formatDeltaCompact(it)})" }
+                .orEmpty()
+            "• Ύψος: $formattedHeight — πραγματική μέτρηση$datePart$deltaPart"
+        } else {
+            "• Ύψος: $formattedHeight — από προηγούμενη μέτρηση (${DATE_NUMERIC_FORMATTER.format(height.measuredOnDate)})"
         }
     }
 

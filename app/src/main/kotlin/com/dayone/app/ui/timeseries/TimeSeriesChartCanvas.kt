@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -25,8 +26,10 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.dayone.app.domain.formatter.HeightFormatter
 import com.dayone.app.domain.model.TimeSeriesMetric
 import com.dayone.app.domain.model.TimeSeriesPoint
 import com.dayone.app.ui.theme.DayOneMotion
@@ -50,8 +53,10 @@ fun TimeSeriesChartCanvas(
     selectedIndex: Int?,
     onSelectIndex: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    chartHeight: Dp = 240.dp,
 ) {
     val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val currentSelectedIndex by rememberUpdatedState(selectedIndex)
     val currentOnSelectIndex by rememberUpdatedState(onSelectIndex)
@@ -94,14 +99,25 @@ fun TimeSeriesChartCanvas(
 
     val nonNullValues = points.mapNotNull { it.value }
     val (yMin, yMax) = computeYBounds(metric, nonNullValues)
+    val gridSteps = 4
+    val yTickLabels = (0..gridSteps).map { i ->
+        val fraction = i / gridSteps.toFloat()
+        formatYAxisTick(metric, yMin + (yMax - yMin) * fraction)
+    }
+    val maxTickWidthPx = yTickLabels.maxOfOrNull {
+        textMeasurer.measure(it, style = labelTextStyle).size.width
+    } ?: 0
+    val leftPadDp = with(density) {
+        maxOf(48.dp, maxTickWidthPx.toDp() + 12.dp)
+    }
 
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(240.dp)
-            .pointerInput(points) {
+            .height(chartHeight)
+            .pointerInput(points, leftPadDp) {
                 if (points.isEmpty()) return@pointerInput
-                val leftPad = 48.dp.toPx()
+                val leftPad = leftPadDp.toPx()
                 val rightPad = 16.dp.toPx()
                 detectTapGestures { offset ->
                     val idx = mapXToIndex(offset.x, size.width.toFloat(), leftPad, rightPad, points.size)
@@ -111,9 +127,9 @@ fun TimeSeriesChartCanvas(
                     currentOnSelectIndex(idx)
                 }
             }
-            .pointerInput(points) {
+            .pointerInput(points, leftPadDp) {
                 if (points.isEmpty()) return@pointerInput
-                val leftPad = 48.dp.toPx()
+                val leftPad = leftPadDp.toPx()
                 val rightPad = 16.dp.toPx()
                 var lastDragIndex: Int? = null
                 detectHorizontalDragGestures(
@@ -131,20 +147,18 @@ fun TimeSeriesChartCanvas(
                 }
             },
     ) {
-        val leftPad = 48.dp.toPx()
+        val leftPad = leftPadDp.toPx()
         val rightPad = 16.dp.toPx()
         val topPad = 16.dp.toPx()
         val bottomPad = 28.dp.toPx()
 
         val chartWidth = (size.width - leftPad - rightPad).coerceAtLeast(1f)
-        val chartHeight = (size.height - topPad - bottomPad).coerceAtLeast(1f)
+        val chartHeightPx = (size.height - topPad - bottomPad).coerceAtLeast(1f)
 
         // 1. Horizontal Y-axis gridlines and labels (4 intervals -> 5 lines)
-        val gridSteps = 4
         for (i in 0..gridSteps) {
             val fraction = i / gridSteps.toFloat()
-            val y = topPad + chartHeight * (1f - fraction)
-            val tickValue = yMin + (yMax - yMin) * fraction
+            val y = topPad + chartHeightPx * (1f - fraction)
 
             drawLine(
                 color = gridColor,
@@ -153,7 +167,7 @@ fun TimeSeriesChartCanvas(
                 strokeWidth = 1.dp.toPx(),
             )
 
-            val yLabel = formatYAxisTick(metric, tickValue)
+            val yLabel = yTickLabels[i]
             val measured = textMeasurer.measure(yLabel, style = labelTextStyle)
             drawText(
                 textLayoutResult = measured,
@@ -171,7 +185,7 @@ fun TimeSeriesChartCanvas(
             val value = point.value ?: return@mapIndexed null
             val x = indexToX(index, points.size, leftPad, chartWidth)
             val normY = ((value - yMin) / (yMax - yMin).coerceAtLeast(1f)).coerceIn(0f, 1f)
-            val y = topPad + chartHeight * (1f - normY)
+            val y = topPad + chartHeightPx * (1f - normY)
             Offset(x, y)
         }
 
@@ -194,7 +208,7 @@ fun TimeSeriesChartCanvas(
         placedXLabels.forEach { placed ->
             drawText(
                 textLayoutResult = measureXLabel(placed.index),
-                topLeft = Offset(placed.leftX, topPad + chartHeight + 6.dp.toPx()),
+                topLeft = Offset(placed.leftX, topPad + chartHeightPx + 6.dp.toPx()),
             )
         }
 
@@ -205,7 +219,7 @@ fun TimeSeriesChartCanvas(
                 primaryColor.copy(alpha = 0.02f),
             ),
             startY = topPad,
-            endY = topPad + chartHeight,
+            endY = topPad + chartHeightPx,
         )
         var runStart = -1
         for (i in 0..coords.size) {
@@ -217,13 +231,13 @@ fun TimeSeriesChartCanvas(
                 if (runEnd > runStart) {
                     val fillPath = Path().apply {
                         val startOffset = coords[runStart]!!
-                        moveTo(startOffset.x, topPad + chartHeight)
+                        moveTo(startOffset.x, topPad + chartHeightPx)
                         for (k in runStart..runEnd) {
                             val pt = coords[k]!!
                             lineTo(pt.x, pt.y)
                         }
                         val endOffset = coords[runEnd]!!
-                        lineTo(endOffset.x, topPad + chartHeight)
+                        lineTo(endOffset.x, topPad + chartHeightPx)
                         close()
                     }
                     drawPath(path = fillPath, brush = areaBrush)
@@ -256,7 +270,7 @@ fun TimeSeriesChartCanvas(
             drawLine(
                 color = cursorColor.copy(alpha = cursorColor.alpha * animatedSelectionAlpha),
                 start = Offset(selectedX, topPad),
-                end = Offset(selectedX, topPad + chartHeight),
+                end = Offset(selectedX, topPad + chartHeightPx),
                 strokeWidth = 1.5.dp.toPx(),
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f),
             )
@@ -386,34 +400,49 @@ internal fun computeYBounds(
     if (values.isEmpty()) {
         return when (metric) {
             TimeSeriesMetric.WEIGHT -> 2500f to 4500f
+            TimeSeriesMetric.HEIGHT -> 450f to 650f
             TimeSeriesMetric.SUPPLEMENT_ML -> 0f to 200f
             TimeSeriesMetric.SUPPLEMENT_PER_FEEDING -> 0f to 60f
             else -> 0f to 10f
         }
     }
 
-    return if (metric == TimeSeriesMetric.WEIGHT) {
-        val rawMin = values.min()
-        val rawMax = values.max()
-        val span = (rawMax - rawMin).coerceAtLeast(200f)
-        val pad = span * 0.15f
-        val niceMin = (floor(((rawMin - pad) / 100f).toDouble()) * 100f).toFloat().coerceAtLeast(0f)
-        val niceMax = (ceil(((rawMax + pad) / 100f).toDouble()) * 100f).toFloat()
-        niceMin to niceMax.coerceAtLeast(niceMin + 200f)
-    } else {
-        val rawMax = values.max()
-        val step = when (metric) {
-            TimeSeriesMetric.SUPPLEMENT_ML -> 40f
-            TimeSeriesMetric.SUPPLEMENT_PER_FEEDING -> if (rawMax <= 20f) 4f else 20f
-            else -> 4f
+    return when (metric) {
+        TimeSeriesMetric.WEIGHT -> {
+            val rawMin = values.min()
+            val rawMax = values.max()
+            val span = (rawMax - rawMin).coerceAtLeast(200f)
+            val pad = span * 0.15f
+            val niceMin = (floor(((rawMin - pad) / 100f).toDouble()) * 100f).toFloat().coerceAtLeast(0f)
+            val niceMax = (ceil(((rawMax + pad) / 100f).toDouble()) * 100f).toFloat()
+            niceMin to niceMax.coerceAtLeast(niceMin + 200f)
         }
-        val niceMax = (ceil((rawMax.coerceAtLeast(step) / step).toDouble()) * step).toFloat()
-        0f to niceMax
+        TimeSeriesMetric.HEIGHT -> {
+            val rawMin = values.min()
+            val rawMax = values.max()
+            val span = (rawMax - rawMin).coerceAtLeast(40f)
+            val pad = span * 0.2f
+            val niceMin = (floor(((rawMin - pad) / 10f).toDouble()) * 10f).toFloat().coerceAtLeast(0f)
+            val minStepMm = ceil(((rawMax + pad - niceMin) / 40f).toDouble()).toFloat().coerceAtLeast(1f) * 10f
+            val niceMax = niceMin + minStepMm * 4f
+            niceMin to niceMax
+        }
+        else -> {
+            val rawMax = values.max()
+            val step = when (metric) {
+                TimeSeriesMetric.SUPPLEMENT_ML -> 40f
+                TimeSeriesMetric.SUPPLEMENT_PER_FEEDING -> if (rawMax <= 20f) 4f else 20f
+                else -> 4f
+            }
+            val niceMax = (ceil((rawMax.coerceAtLeast(step) / step).toDouble()) * step).toFloat()
+            0f to niceMax
+        }
     }
 }
 
 internal fun formatYAxisTick(metric: TimeSeriesMetric, value: Float): String = when (metric) {
     TimeSeriesMetric.WEIGHT -> "${value.roundToInt()}g"
+    TimeSeriesMetric.HEIGHT -> HeightFormatter.formatHeight(value.roundToInt())
     TimeSeriesMetric.SUPPLEMENT_ML -> "${value.roundToInt()}"
     TimeSeriesMetric.SUPPLEMENT_PER_FEEDING -> "${value.roundToInt()}"
     else -> value.roundToInt().toString()

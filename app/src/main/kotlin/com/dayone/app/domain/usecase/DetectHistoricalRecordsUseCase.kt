@@ -1,5 +1,6 @@
 package com.dayone.app.domain.usecase
 
+import com.dayone.app.domain.formatter.HeightFormatter
 import com.dayone.app.domain.formatter.SupplementKpiFormatter
 import com.dayone.app.domain.formatter.formatWeightGramsCompact
 import com.dayone.app.domain.model.DayRecord
@@ -86,6 +87,7 @@ class DetectHistoricalRecordsUseCase {
         }
         val metricValue = when (alert.metric) {
             TimeSeriesMetric.WEIGHT -> "Βάρος ${formatWeightGramsCompact(alert.newValue)}"
+            TimeSeriesMetric.HEIGHT -> "Ύψος ${HeightFormatter.formatHeight(alert.newValue.roundToInt())}"
             TimeSeriesMetric.SUPPLEMENT_ML -> "Συμπλήρωμα ${alert.newValue.roundToInt()} ml"
             TimeSeriesMetric.SUPPLEMENT_PER_FEEDING ->
                 "Συμπλήρωμα ανά θηλασμό ${SupplementKpiFormatter.formatWithUnit(alert.newValue)}"
@@ -105,6 +107,9 @@ class DetectHistoricalRecordsUseCase {
             TimeSeriesMetric.WEIGHT -> record.weightGrams?.takeIf {
                 record.isActualWeightMeasurement && it.isFinite() && it > 0f
             }
+            TimeSeriesMetric.HEIGHT -> record.heightMm?.takeIf {
+                record.isActualHeightMeasurement && it > 0
+            }?.toFloat()
             TimeSeriesMetric.SUPPLEMENT_ML -> record.supplementMl.takeIf { it > 0 }?.toFloat()
             TimeSeriesMetric.SUPPLEMENT_PER_FEEDING -> record.supplementPerFeedingMl
             TimeSeriesMetric.STOOL_COUNT -> record.stoolCount.takeIf { it > 0 }?.toFloat()

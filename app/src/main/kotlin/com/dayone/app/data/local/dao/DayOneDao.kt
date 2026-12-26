@@ -65,6 +65,30 @@ interface DayOneDao {
     )
     suspend fun getLatestActualWeightBefore(date: String): DayRecordEntity?
 
+    @Query(
+        """
+        SELECT * FROM day_records
+        WHERE date < :date
+          AND isActualHeightMeasurement = 1
+          AND heightMm IS NOT NULL
+        ORDER BY date DESC
+        LIMIT 1
+        """,
+    )
+    fun observeLatestActualHeightBefore(date: String): Flow<DayRecordEntity?>
+
+    @Query(
+        """
+        SELECT * FROM day_records
+        WHERE date < :date
+          AND isActualHeightMeasurement = 1
+          AND heightMm IS NOT NULL
+        ORDER BY date DESC
+        LIMIT 1
+        """,
+    )
+    suspend fun getLatestActualHeightBefore(date: String): DayRecordEntity?
+
     @Query("SELECT COUNT(*) FROM feeding_slots WHERE dayDate = :date")
     suspend fun getSlotCountForDay(date: String): Int
 

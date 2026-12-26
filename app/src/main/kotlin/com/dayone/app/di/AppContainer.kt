@@ -19,9 +19,11 @@ import com.dayone.app.domain.storage.BabyPhotoStore
 import com.dayone.app.domain.usecase.BackupZipUseCase
 import com.dayone.app.domain.usecase.BuildSelectedDatesSummaryUseCase
 import com.dayone.app.domain.usecase.BuildTimeSeriesUseCase
+import com.dayone.app.domain.usecase.ComputeHeightDeltaUseCase
 import com.dayone.app.domain.usecase.ComputeWeightDeltaUseCase
 import com.dayone.app.domain.usecase.DetectHistoricalRecordsUseCase
 import com.dayone.app.domain.usecase.ManageFeedingSlotUseCase
+import com.dayone.app.domain.usecase.ResolveHeightCarryForwardUseCase
 import com.dayone.app.domain.usecase.ResolveWeightCarryForwardUseCase
 import com.dayone.app.domain.usecase.ResetAllDataUseCase
 import com.dayone.app.domain.usecase.SaveDayRecordUseCase
@@ -65,11 +67,17 @@ class AppContainer(context: Context) {
     val resolveWeightCarryForwardUseCase: ResolveWeightCarryForwardUseCase =
         ResolveWeightCarryForwardUseCase()
 
+    val resolveHeightCarryForwardUseCase: ResolveHeightCarryForwardUseCase =
+        ResolveHeightCarryForwardUseCase()
+
     val computeWeightDeltaUseCase: ComputeWeightDeltaUseCase =
         ComputeWeightDeltaUseCase()
 
+    val computeHeightDeltaUseCase: ComputeHeightDeltaUseCase =
+        ComputeHeightDeltaUseCase()
+
     val buildSelectedDatesSummaryUseCase: BuildSelectedDatesSummaryUseCase =
-        BuildSelectedDatesSummaryUseCase(computeWeightDeltaUseCase)
+        BuildSelectedDatesSummaryUseCase(computeWeightDeltaUseCase, computeHeightDeltaUseCase)
 
     val buildTimeSeriesUseCase: BuildTimeSeriesUseCase =
         BuildTimeSeriesUseCase(resolveWeightCarryForwardUseCase)
@@ -86,7 +94,7 @@ class AppContainer(context: Context) {
         DetectHistoricalRecordsUseCase()
 
     val googleSheetsCodec: GoogleSheetsCodec =
-        GoogleSheetsCodec(resolveWeightCarryForwardUseCase, validator)
+        GoogleSheetsCodec(resolveWeightCarryForwardUseCase, validator, resolveHeightCarryForwardUseCase)
 
     val syncGoogleSheetsUseCase: SyncGoogleSheetsUseCase by lazy {
         SyncGoogleSheetsUseCase(repository, googleSheetsCodec)

@@ -2,6 +2,7 @@ package com.dayone.app.ui.util
 
 import com.dayone.app.domain.formatter.DATE_NUMERIC_FORMATTER
 import com.dayone.app.domain.formatter.DAY_MONTH_SHORT_FORMATTER
+import com.dayone.app.domain.formatter.HeightFormatter
 import com.dayone.app.domain.formatter.SupplementKpiFormatter
 import com.dayone.app.domain.formatter.formatTimeMinutes as formatDomainTimeMinutes
 import com.dayone.app.domain.formatter.formatWeightGramsAndKg as formatDomainWeightGramsAndKg
@@ -9,9 +10,11 @@ import com.dayone.app.domain.formatter.formatWeightGramsCompact as formatDomainW
 import com.dayone.app.domain.formatter.formatWeightKg as formatDomainWeightKg
 import com.dayone.app.domain.formatter.formatWeightKgCompact as formatDomainWeightKgCompact
 import com.dayone.app.domain.model.FeedingType
+import com.dayone.app.domain.model.HeightDeltaSummary
 import com.dayone.app.domain.model.TimeSeriesMetric
 import com.dayone.app.domain.model.TimeSeriesRange
 import com.dayone.app.domain.validation.DayOneValidator
+import com.dayone.app.domain.validation.HeightJumpWarning
 import com.dayone.app.domain.validation.ValidationError
 import java.time.LocalDate
 import java.time.YearMonth
@@ -78,6 +81,23 @@ object GreekFormatters {
 
     fun formatWeightGramsCompact(grams: Float): String = formatDomainWeightGramsCompact(grams)
 
+    fun formatHeight(heightMm: Int): String = HeightFormatter.formatHeight(heightMm)
+
+    fun formatHeightSignedDelta(deltaMm: Int): String = HeightFormatter.formatSignedDelta(deltaMm)
+
+    fun formatHeightDeltaCompact(delta: HeightDeltaSummary): String = HeightFormatter.formatDeltaCompact(delta)
+
+    fun formatHeightJumpWarning(warning: HeightJumpWarning): String {
+        val signedDelta = HeightFormatter.formatSignedDelta(warning.deltaMm)
+        val prevValue = HeightFormatter.formatHeight(warning.previousHeightMm)
+        val prevDate = formatShortDate(warning.previousDate)
+        return if (warning.deltaMm < 0) {
+            "Προσοχή: απότομη μείωση ύψους ($signedDelta σε σχέση με $prevValue στις $prevDate). Ελέγξτε αν είναι σκόπιμη πριν την αποθήκευση."
+        } else {
+            "Προσοχή: μεγάλο άλμα ύψους ($signedDelta σε σχέση με $prevValue στις $prevDate). Μπορείτε να αποθηκεύσετε αν είναι σωστή η μέτρηση."
+        }
+    }
+
     fun formatSupplementPerFeeding(mlPerFeeding: Float): String =
         SupplementKpiFormatter.formatWithUnit(mlPerFeeding)
 
@@ -99,6 +119,7 @@ object GreekFormatters {
     fun metricLabel(metric: TimeSeriesMetric): String = when (metric) {
         TimeSeriesMetric.FEEDINGS -> "Θηλασμοί"
         TimeSeriesMetric.WEIGHT -> "Βάρος"
+        TimeSeriesMetric.HEIGHT -> "Ύψος"
         TimeSeriesMetric.SUPPLEMENT_ML -> "Συμπλήρωμα (ml)"
         TimeSeriesMetric.SUPPLEMENT_PER_FEEDING -> "Συμπλήρωμα ανά θηλασμό"
         TimeSeriesMetric.STOOL_COUNT -> "Κενώσεις"
@@ -108,6 +129,7 @@ object GreekFormatters {
     fun metricFullTitle(metric: TimeSeriesMetric): String = when (metric) {
         TimeSeriesMetric.FEEDINGS -> "Αριθμός θηλασμών ανά ημέρα"
         TimeSeriesMetric.WEIGHT -> "Βάρος νεογνού (g)"
+        TimeSeriesMetric.HEIGHT -> "Ύψος (μήκος)"
         TimeSeriesMetric.SUPPLEMENT_ML -> "Πρόσθετο συμπλήρωμα γάλακτος (ml)"
         TimeSeriesMetric.SUPPLEMENT_PER_FEEDING -> "Συμπλήρωμα ανά θηλασμό (ml / θηλασμό)"
         TimeSeriesMetric.STOOL_COUNT -> "Ημερήσιος αριθμός κενώσεων"
@@ -132,6 +154,10 @@ object GreekFormatters {
             "Ο αριθμός κενώσεων δεν μπορεί να υπερβαίνει τις ${DayOneValidator.MAX_DIAPER_COUNT} ανά ημέρα."
         ValidationError.INVALID_WEIGHT_GRAMS ->
             "Το βάρος πρέπει να είναι μεταξύ 250 g και 25.000 g (0,25 – 25 kg)."
+        ValidationError.INVALID_HEIGHT_CM ->
+            "Το ύψος πρέπει να είναι θετικός αριθμός σε cm."
+        ValidationError.HEIGHT_OUT_OF_RANGE ->
+            "Το ύψος πρέπει να είναι μεταξύ ${DayOneValidator.MIN_HEIGHT_CM} cm και ${HeightFormatter.formatHeight(DayOneValidator.MAX_HEIGHT_MM)} (${DayOneValidator.MIN_HEIGHT_CM} – ${DayOneValidator.MAX_HEIGHT_CM} cm)."
         ValidationError.NEGATIVE_SLOT_AMOUNT_ML ->
             "Τα ml του διαστήματος δεν μπορούν να είναι αρνητικά."
         ValidationError.SLOT_AMOUNT_ML_TOO_HIGH ->

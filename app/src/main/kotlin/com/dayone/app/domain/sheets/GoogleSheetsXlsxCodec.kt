@@ -59,7 +59,7 @@ internal object GoogleSheetsXlsxCodec {
                 buildWorksheetXml(
                     headers = GoogleSheetsSchema.DAILY_SUMMARY_HEADERS,
                     rows = dailyRows,
-                    colWidths = listOf(14, 20, 18, 25, 11, 11, 12, 20, 26),
+                    colWidths = listOf(14, 20, 18, 25, 11, 11, 12, 20, 26, 12, 26),
                 ),
             )
             writeZipEntry(

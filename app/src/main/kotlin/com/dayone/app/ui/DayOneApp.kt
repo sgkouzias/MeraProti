@@ -195,6 +195,8 @@ private fun DayOneNavHost(
                     buildSelectedDatesSummary = container.buildSelectedDatesSummaryUseCase,
                     todayProvider = { LocalDate.now(container.clock) },
                     backupSettingsStore = container.backupSettingsStore,
+                    resolveHeightCarryForward = container.resolveHeightCarryForwardUseCase,
+                    computeHeightDelta = container.computeHeightDeltaUseCase,
                 ),
             )
             val uiState by vm.uiState.collectAsStateWithLifecycle()
@@ -414,6 +416,8 @@ private fun DayOneNavHost(
                                 detectHistoricalRecords = container.detectHistoricalRecordsUseCase,
                                 computeWeightDelta = container.computeWeightDeltaUseCase,
                                 clock = container.clock,
+                                resolveHeightCarryForward = container.resolveHeightCarryForwardUseCase,
+                                computeHeightDelta = container.computeHeightDeltaUseCase,
                             ),
                         )
                         LaunchedEffect(route.sessionId, route.date) {
@@ -436,6 +440,8 @@ private fun DayOneNavHost(
                             onStoolCountChange = vm::onStoolCountChange,
                             onWeightGramsChange = vm::onWeightGramsChange,
                             onClearTodayWeight = vm::onClearTodayWeight,
+                            onHeightCmChange = vm::onHeightCmChange,
+                            onClearTodayHeight = vm::onClearTodayHeight,
                             onSaveRecord = vm::onSaveRecord,
                             onDismissFeedback = vm::onDismissFeedback,
                             onDismissRecordAlerts = vm::onDismissRecordAlerts,

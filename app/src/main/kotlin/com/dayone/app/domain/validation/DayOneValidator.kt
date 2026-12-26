@@ -1,10 +1,13 @@
 package com.dayone.app.domain.validation
 
+import com.dayone.app.domain.formatter.HeightFormatter
 import com.dayone.app.domain.model.DayRecord
 import com.dayone.app.domain.model.FeedingSlot
+import com.dayone.app.domain.model.HeightDisplay
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.temporal.ChronoUnit
 
 enum class ValidationError {
     NEGATIVE_URINE_COUNT,
@@ -12,6 +15,8 @@ enum class ValidationError {
     NEGATIVE_STOOL_COUNT,
     STOOL_COUNT_TOO_HIGH,
     INVALID_WEIGHT_GRAMS,
+    INVALID_HEIGHT_CM,
+    HEIGHT_OUT_OF_RANGE,
     NEGATIVE_SLOT_AMOUNT_ML,
     SLOT_AMOUNT_ML_TOO_HIGH,
     DAILY_SUPPLEMENT_ML_TOO_HIGH,
@@ -30,6 +35,15 @@ sealed interface ValidationResult {
     data object Valid : ValidationResult
     data class Invalid(val reason: ValidationError) : ValidationResult
 }
+
+/** Non-blocking warning raised when a valid height measurement differs drastically from the prior actual value. */
+data class HeightJumpWarning(
+    val previousHeightMm: Int,
+    val previousDate: LocalDate,
+    val newHeightMm: Int,
+    val deltaMm: Int,
+    val daysBetween: Long,
+)
 
 /**
  * Validates user-entered baby profile names, birth dates, feeding slots, and daily care records
@@ -119,7 +133,64 @@ class DayOneValidator(
         return ValidationResult.Valid
     }
 
-    /** Validates non-future date, diaper counts, optional weight (`250..25000 g`), slot count (`<= 48`), slots, and daily supplement total on [record]. */
+    /** Validates optional height in canonical millimeters (`300..1500 mm`, i.e. `30..150 cm`). */
+    fun validateHeightMm(heightMm: Int?): ValidationResult {
+        if (heightMm == null) return ValidationResult.Valid
+        if (heightMm <= 0) return ValidationResult.Invalid(ValidationError.INVALID_HEIGHT_CM)
+        if (heightMm !in MIN_HEIGHT_MM..MAX_HEIGHT_MM) {
+            return ValidationResult.Invalid(ValidationError.HEIGHT_OUT_OF_RANGE)
+        }
+        return ValidationResult.Valid
+    }
+
+    /** Validates optional height in centimeters (`30..150 cm`), rejecting NaN/infinite/non-positive values. */
+    fun validateHeightCm(heightCm: Float?): ValidationResult {
+        if (heightCm == null) return ValidationResult.Valid
+        if (!heightCm.isFinite() || heightCm <= 0f) {
+            return ValidationResult.Invalid(ValidationError.INVALID_HEIGHT_CM)
+        }
+        val mm = runCatching { HeightFormatter.cmToMm(heightCm) }
+            .getOrElse { return ValidationResult.Invalid(ValidationError.HEIGHT_OUT_OF_RANGE) }
+        return validateHeightMm(mm)
+    }
+
+    /**
+     * Detects extreme (non-blocking) height jumps compared to [previousActualHeight]:
+     * - decrease of `>= 2 cm`
+     * - increase of `>= 8 cm` within `<= 30` days
+     * - single increase of `>= 15 cm` regardless of interval
+     */
+    fun detectHeightJumpWarning(
+        newHeightMm: Int,
+        newDate: LocalDate,
+        previousActualHeight: HeightDisplay?,
+    ): HeightJumpWarning? {
+        val prior = previousActualHeight?.takeIf {
+            it.isActual && it.measuredOnDate.isBefore(newDate)
+        } ?: return null
+
+        val deltaMm = newHeightMm - prior.heightMm
+        val daysBetween = ChronoUnit.DAYS.between(prior.measuredOnDate, newDate)
+        val isExtremeDecrease = deltaMm <= -HEIGHT_JUMP_WARNING_DECREASE_MM
+        val isSharpShortTermIncrease =
+            daysBetween <= HEIGHT_JUMP_SHORT_INTERVAL_DAYS &&
+                deltaMm >= HEIGHT_JUMP_SHORT_INTERVAL_INCREASE_MM
+        val isExtremeIncrease = deltaMm >= HEIGHT_JUMP_WARNING_INCREASE_MM
+
+        return if (isExtremeDecrease || isSharpShortTermIncrease || isExtremeIncrease) {
+            HeightJumpWarning(
+                previousHeightMm = prior.heightMm,
+                previousDate = prior.measuredOnDate,
+                newHeightMm = newHeightMm,
+                deltaMm = deltaMm,
+                daysBetween = daysBetween,
+            )
+        } else {
+            null
+        }
+    }
+
+    /** Validates non-future date, diaper counts, optional weight (`250..25000 g`), optional height (`30..150 cm`), slot count (`<= 48`), slots, and daily supplement total on [record]. */
     fun validateDayRecord(
         record: DayRecord,
         now: LocalDateTime = currentLocalDateTime(),
@@ -145,6 +216,10 @@ class DayOneValidator(
                 record.weightGrams > MAX_WEIGHT_GRAMS)
         ) {
             return ValidationResult.Invalid(ValidationError.INVALID_WEIGHT_GRAMS)
+        }
+        val heightValidation = validateHeightMm(record.heightMm)
+        if (heightValidation is ValidationResult.Invalid) {
+            return heightValidation
         }
         if (record.feedingSlots.size > MAX_SLOTS_PER_DAY) {
             return ValidationResult.Invalid(ValidationError.TOO_MANY_SLOTS_PER_DAY)
@@ -175,5 +250,13 @@ class DayOneValidator(
         const val MAX_DIAPER_COUNT = 40
         const val MIN_WEIGHT_GRAMS = 250f
         const val MAX_WEIGHT_GRAMS = 25_000f
+        const val MIN_HEIGHT_CM = 30
+        const val MAX_HEIGHT_CM = 150
+        const val MIN_HEIGHT_MM = MIN_HEIGHT_CM * 10
+        const val MAX_HEIGHT_MM = MAX_HEIGHT_CM * 10
+        const val HEIGHT_JUMP_WARNING_DECREASE_MM = 20
+        const val HEIGHT_JUMP_WARNING_INCREASE_MM = 150
+        const val HEIGHT_JUMP_SHORT_INTERVAL_DAYS = 30L
+        const val HEIGHT_JUMP_SHORT_INTERVAL_INCREASE_MM = 80
     }
 }

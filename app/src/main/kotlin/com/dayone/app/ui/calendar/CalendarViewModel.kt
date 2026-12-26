@@ -10,6 +10,7 @@ import com.dayone.app.domain.backup.BackupSettingsStore
 import com.dayone.app.domain.backup.DEFAULT_SNOOZE_MILLIS
 import com.dayone.app.domain.formatter.BabyAgeFormatter
 import com.dayone.app.domain.formatter.BabyTitleFormatter
+import com.dayone.app.domain.formatter.HeightFormatter
 import com.dayone.app.domain.formatter.PeriodShareSummaryInput
 import com.dayone.app.domain.formatter.SelectedDatesShareSummaryInput
 import com.dayone.app.domain.formatter.SummaryShareFormatter
@@ -17,6 +18,8 @@ import com.dayone.app.domain.formatter.WeightDeltaFormatter
 import com.dayone.app.domain.model.BabyProfile
 import com.dayone.app.domain.model.DayRecord
 import com.dayone.app.domain.model.FeedingBreakdown
+import com.dayone.app.domain.model.HeightDeltaSummary
+import com.dayone.app.domain.model.HeightDisplay
 import com.dayone.app.domain.model.ResolvedDaySummary
 import com.dayone.app.domain.model.SelectedDatesSummary
 import com.dayone.app.domain.model.SummaryNoteEntry
@@ -24,10 +27,13 @@ import com.dayone.app.domain.model.WeightDeltaSummary
 import com.dayone.app.domain.model.WeightDisplay
 import com.dayone.app.domain.model.collectSummaryNotesFromRecords
 import com.dayone.app.domain.repository.DayOneRepository
-import com.dayone.app.domain.repository.observeBabyProfileWithBirthWeight
+import com.dayone.app.domain.repository.observeBabyProfileWithBirthMeasurements
 import com.dayone.app.domain.usecase.BuildSelectedDatesSummaryUseCase
+import com.dayone.app.domain.usecase.ComputeHeightDeltaUseCase
 import com.dayone.app.domain.usecase.ComputeWeightDeltaUseCase
+import com.dayone.app.domain.usecase.ResolveHeightCarryForwardUseCase
 import com.dayone.app.domain.usecase.ResolveWeightCarryForwardUseCase
+import com.dayone.app.ui.theme.styleLeadingMetric
 import com.dayone.app.ui.theme.styleWeightDelta
 import com.dayone.app.ui.theme.styleWeightGramsAndKg
 import com.dayone.app.ui.util.GreekFormatters
@@ -96,6 +102,14 @@ data class CalendarUiState(
     val latestWeightDelta: WeightDeltaSummary? = null,
     val latestWeightDeltaLabel: String? = latestWeightDelta?.let(WeightDeltaFormatter::formatCompact),
     val latestWeightDeltaStyledText: AnnotatedString? = latestWeightDeltaLabel?.let(::styleWeightDelta),
+    val latestDisplayHeight: HeightDisplay? = null,
+    val latestHeightSubtitle: String? = latestDisplayHeight?.let(::formatLatestHeightSubtitle),
+    val latestHeightStyledText: AnnotatedString? = latestDisplayHeight?.let {
+        styleLeadingMetric(GreekFormatters.formatHeight(it.heightMm))
+    },
+    val latestHeightDelta: HeightDeltaSummary? = null,
+    val latestHeightDeltaLabel: String? = latestHeightDelta?.let(HeightFormatter::formatDeltaCompact),
+    val latestHeightDeltaStyledText: AnnotatedString? = latestHeightDeltaLabel?.let(::styleWeightDelta),
     val monthNotes: List<SummaryNoteEntry> = emptyList(),
     val isSelectionMode: Boolean = false,
     val selectedDates: Set<LocalDate> = emptySet(),
@@ -174,6 +188,8 @@ data class CalendarUiState(
             latestWeight = latestDisplayWeight,
             latestWeightDelta = latestWeightDelta,
             notes = monthNotes,
+            latestHeight = latestDisplayHeight,
+            latestHeightDelta = latestHeightDelta,
         )
 
     val periodShareSummaryText: String
@@ -191,6 +207,22 @@ private fun formatLatestWeightSubtitle(weight: WeightDisplay): String {
         "Από προηγούμενη ζύγιση ($dateLabel)"
     }
 }
+
+private fun formatLatestHeightSubtitle(height: HeightDisplay): String {
+    val dateLabel = GreekFormatters.formatShortDate(height.measuredOnDate)
+    return if (height.isActual) {
+        "Τελευταία μέτρηση ύψους ($dateLabel)"
+    } else {
+        "Ύψος από προηγούμενη μέτρηση ($dateLabel)"
+    }
+}
+
+private data class MonthMeasurementsPayload(
+    val month: YearMonth,
+    val records: List<DayRecord>,
+    val priorWeight: WeightDisplay?,
+    val priorHeight: HeightDisplay?,
+)
 
 private data class SelectionSnapshot(
     val isSelectionMode: Boolean,
@@ -210,22 +242,21 @@ class CalendarViewModel(
     private val repository: DayOneRepository,
     private val resolveWeightCarryForward: ResolveWeightCarryForwardUseCase,
     private val computeWeightDelta: ComputeWeightDeltaUseCase = ComputeWeightDeltaUseCase(),
+    private val computeHeightDelta: ComputeHeightDeltaUseCase = ComputeHeightDeltaUseCase(),
     private val buildSelectedDatesSummary: BuildSelectedDatesSummaryUseCase =
-        BuildSelectedDatesSummaryUseCase(computeWeightDelta),
+        BuildSelectedDatesSummaryUseCase(computeWeightDelta, computeHeightDelta),
     private val todayProvider: () -> LocalDate = { LocalDate.now() },
     private val computationDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     private val backupSettingsStore: BackupSettingsStore? = null,
     private val nowEpochMsProvider: () -> Long = { System.currentTimeMillis() },
+    private val resolveHeightCarryForward: ResolveHeightCarryForwardUseCase = ResolveHeightCarryForwardUseCase(),
 ) : ViewModel() {
 
     private val displayedMonth = MutableStateFlow(YearMonth.from(todayProvider()))
     private val isSelectionMode = MutableStateFlow(false)
     private val selectedDates = MutableStateFlow<Set<LocalDate>>(emptySet())
 
-    private val profileWithBirthWeightFlow = repository.observeBabyProfileWithBirthWeight()
-    private val birthActualWeightFlow = profileWithBirthWeightFlow
-        .map { it.second }
-        .distinctUntilChanged()
+    private val profileWithBirthMeasurementsFlow = repository.observeBabyProfileWithBirthMeasurements()
 
     private val monthRecordsFlow = displayedMonth.flatMapLatest { month ->
         val startDate = month.atDay(1)
@@ -233,8 +264,14 @@ class CalendarViewModel(
         combine(
             repository.observeRecordsInRange(startDate, endDate).distinctUntilChanged(),
             repository.observeLatestActualWeightBefore(startDate).distinctUntilChanged(),
-        ) { records, priorWeight ->
-            Triple(month, records, priorWeight)
+            repository.observeLatestActualHeightBefore(startDate).distinctUntilChanged(),
+        ) { records, priorWeight, priorHeight ->
+            MonthMeasurementsPayload(
+                month = month,
+                records = records,
+                priorWeight = priorWeight,
+                priorHeight = priorHeight,
+            )
         }
     }
 
@@ -246,6 +283,9 @@ class CalendarViewModel(
         babyProfile = null,
         resolveWeightCarryForward = resolveWeightCarryForward,
         computeWeightDelta = computeWeightDelta,
+        priorHeight = null,
+        resolveHeightCarryForward = resolveHeightCarryForward,
+        computeHeightDelta = computeHeightDelta,
     )
 
     private val monthUiStateFlow = flow {
@@ -256,20 +296,24 @@ class CalendarViewModel(
         monthCache[initialUiState.displayedMonth] = initialUiState
         combine(
             monthRecordsFlow,
-            profileWithBirthWeightFlow,
-        ) { (month, records, priorWeight), (babyProfile, birthActualWeight) ->
+            profileWithBirthMeasurementsFlow,
+        ) { payload, (babyProfile, birthMeasurements) ->
             val built = buildCalendarUiState(
-                month = month,
+                month = payload.month,
                 today = todayProvider(),
-                records = records,
-                priorWeight = priorWeight,
+                records = payload.records,
+                priorWeight = payload.priorWeight,
                 babyProfile = babyProfile,
                 resolveWeightCarryForward = resolveWeightCarryForward,
-                birthActualWeight = birthActualWeight,
+                birthActualWeight = birthMeasurements.birthWeight,
                 computeWeightDelta = computeWeightDelta,
-                previousState = monthCache[month],
+                previousState = monthCache[payload.month],
+                priorHeight = payload.priorHeight,
+                birthActualHeight = birthMeasurements.birthHeight,
+                resolveHeightCarryForward = resolveHeightCarryForward,
+                computeHeightDelta = computeHeightDelta,
             )
-            monthCache[month] = built
+            monthCache[payload.month] = built
             built
         }.collect { emit(it) }
     }
@@ -286,14 +330,17 @@ class CalendarViewModel(
                 combine(
                     repository.observeRecordsInRange(minDate, maxDate).distinctUntilChanged(),
                     repository.observeLatestActualWeightBefore(minDate).distinctUntilChanged(),
-                    profileWithBirthWeightFlow,
-                ) { spanRecords, priorBeforeSpan, (babyProfile, birthWeight) ->
+                    repository.observeLatestActualHeightBefore(minDate).distinctUntilChanged(),
+                    profileWithBirthMeasurementsFlow,
+                ) { spanRecords, priorWeightBeforeSpan, priorHeightBeforeSpan, (babyProfile, birthMeasurements) ->
                     buildSelectedDatesSummary(
                         selectedDates = dates,
                         records = spanRecords,
-                        priorActualWeightBeforeRange = priorBeforeSpan,
-                        birthActualWeight = birthWeight,
+                        priorActualWeightBeforeRange = priorWeightBeforeSpan,
+                        birthActualWeight = birthMeasurements.birthWeight,
                         birthDate = babyProfile?.birthDate,
+                        priorActualHeightBeforeRange = priorHeightBeforeSpan,
+                        birthActualHeight = birthMeasurements.birthHeight,
                     )
                 }
             }
@@ -430,15 +477,19 @@ class CalendarViewModel(
             todayProvider: () -> LocalDate = { LocalDate.now() },
             computationDispatcher: CoroutineDispatcher = Dispatchers.Default,
             backupSettingsStore: BackupSettingsStore? = null,
+            resolveHeightCarryForward: ResolveHeightCarryForwardUseCase = ResolveHeightCarryForwardUseCase(),
+            computeHeightDelta: ComputeHeightDeltaUseCase = ComputeHeightDeltaUseCase(),
         ): ViewModelProvider.Factory = singleViewModelFactory {
             CalendarViewModel(
                 repository = repository,
                 resolveWeightCarryForward = resolveWeightCarryForward,
                 computeWeightDelta = computeWeightDelta,
+                computeHeightDelta = computeHeightDelta,
                 buildSelectedDatesSummary = buildSelectedDatesSummary,
                 todayProvider = todayProvider,
                 computationDispatcher = computationDispatcher,
                 backupSettingsStore = backupSettingsStore,
+                resolveHeightCarryForward = resolveHeightCarryForward,
             )
         }
     }
@@ -461,6 +512,10 @@ internal fun buildCalendarUiState(
     selectedDates: Set<LocalDate> = emptySet(),
     selectedDatesSummary: SelectedDatesSummary? = null,
     previousState: CalendarUiState? = null,
+    priorHeight: HeightDisplay? = null,
+    birthActualHeight: HeightDisplay? = null,
+    resolveHeightCarryForward: ResolveHeightCarryForwardUseCase = ResolveHeightCarryForwardUseCase(),
+    computeHeightDelta: ComputeHeightDeltaUseCase = ComputeHeightDeltaUseCase(),
 ): CalendarUiState {
     val monthDates = (1..month.lengthOfMonth()).map { month.atDay(it) }
     val recordsByDate = records.associateBy { it.date }
@@ -468,6 +523,11 @@ internal fun buildCalendarUiState(
         dates = monthDates,
         recordsByDate = recordsByDate,
         priorActualWeight = priorWeight,
+    )
+    val resolvedHeights = resolveHeightCarryForward.resolveSeries(
+        dates = monthDates,
+        recordsByDate = recordsByDate,
+        priorActualHeight = priorHeight,
     )
 
     val firstDayOffset = month.atDay(1).dayOfWeek.value - DayOfWeek.MONDAY.value // 0..6
@@ -495,6 +555,7 @@ internal fun buildCalendarUiState(
             val date = month.atDay(dayNumber)
             val record = recordsByDate[date]
             val weightDisplay = resolvedWeights[date]
+            val heightDisplay = resolvedHeights[date]
             val breakdown = record?.feedingBreakdown ?: FeedingBreakdown.EMPTY
             val summary = ResolvedDaySummary(
                 date = date,
@@ -507,6 +568,7 @@ internal fun buildCalendarUiState(
                 stoolCount = record?.stoolCount ?: 0,
                 weightDisplay = weightDisplay,
                 hasAnyLoggedData = record?.hasAnyLoggedData == true,
+                heightDisplay = heightDisplay,
             )
             val isToday = date == today
             val isDayOne = birthDate != null && date == birthDate
@@ -600,6 +662,42 @@ internal fun buildCalendarUiState(
         latestWeightDeltaLabel?.let(::styleWeightDelta)
     }
 
+    val latestActualHeightRecordInMonth = records
+        .filter { it.actualHeightDisplay != null }
+        .maxByOrNull { it.date }
+    val latestHeightInMonth = latestActualHeightRecordInMonth?.actualHeightDisplay
+        ?: priorHeight?.copy(isActual = false)
+    val effectiveBirthHeight = birthActualHeight ?: birthDate?.let { bDate ->
+        recordsByDate[bDate]?.actualHeightDisplay
+    }
+    val latestHeightDelta = computeHeightDelta.computeForLatestActualInPeriod(
+        records = records,
+        priorActualBeforePeriod = priorHeight,
+        birthActualHeight = effectiveBirthHeight,
+    )
+    val latestHeightSubtitle = if (previousState?.latestDisplayHeight == latestHeightInMonth) {
+        previousState?.latestHeightSubtitle
+    } else {
+        latestHeightInMonth?.let(::formatLatestHeightSubtitle)
+    }
+    val latestHeightStyledText = if (previousState?.latestDisplayHeight == latestHeightInMonth) {
+        previousState?.latestHeightStyledText
+    } else {
+        latestHeightInMonth?.let {
+            styleLeadingMetric(GreekFormatters.formatHeight(it.heightMm))
+        }
+    }
+    val latestHeightDeltaLabel = if (previousState?.latestHeightDelta == latestHeightDelta) {
+        previousState?.latestHeightDeltaLabel
+    } else {
+        latestHeightDelta?.let(HeightFormatter::formatDeltaCompact)
+    }
+    val latestHeightDeltaStyledText = if (previousState?.latestHeightDelta == latestHeightDelta) {
+        previousState?.latestHeightDeltaStyledText
+    } else {
+        latestHeightDeltaLabel?.let(::styleWeightDelta)
+    }
+
     val monthBreakdown = FeedingBreakdown.fromRecords(records)
 
     return CalendarUiState(
@@ -622,6 +720,12 @@ internal fun buildCalendarUiState(
         latestWeightDelta = latestWeightDelta,
         latestWeightDeltaLabel = latestWeightDeltaLabel,
         latestWeightDeltaStyledText = latestWeightDeltaStyledText,
+        latestDisplayHeight = latestHeightInMonth,
+        latestHeightSubtitle = latestHeightSubtitle,
+        latestHeightStyledText = latestHeightStyledText,
+        latestHeightDelta = latestHeightDelta,
+        latestHeightDeltaLabel = latestHeightDeltaLabel,
+        latestHeightDeltaStyledText = latestHeightDeltaStyledText,
         monthNotes = collectSummaryNotesFromRecords(records),
         isSelectionMode = isSelectionMode,
         selectedDates = selectedDates,

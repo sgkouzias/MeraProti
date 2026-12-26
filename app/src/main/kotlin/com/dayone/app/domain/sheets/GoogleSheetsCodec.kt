@@ -1,6 +1,7 @@
 package com.dayone.app.domain.sheets
 
 import com.dayone.app.domain.model.DayRecord
+import com.dayone.app.domain.usecase.ResolveHeightCarryForwardUseCase
 import com.dayone.app.domain.usecase.ResolveWeightCarryForwardUseCase
 import com.dayone.app.domain.validation.DayOneValidator
 
@@ -14,11 +15,13 @@ import com.dayone.app.domain.validation.DayOneValidator
 class GoogleSheetsCodec(
     resolveWeightCarryForward: ResolveWeightCarryForwardUseCase = ResolveWeightCarryForwardUseCase(),
     validator: DayOneValidator = DayOneValidator(),
+    resolveHeightCarryForward: ResolveHeightCarryForwardUseCase = ResolveHeightCarryForwardUseCase(),
 ) {
 
     private val validationHelpers = GoogleSheetsValidationHelpers(
         resolveWeightCarryForward = resolveWeightCarryForward,
         validator = validator,
+        resolveHeightCarryForward = resolveHeightCarryForward,
     )
 
     /** Exports [records] to a two-sheet `.xlsx` workbook byte array. */

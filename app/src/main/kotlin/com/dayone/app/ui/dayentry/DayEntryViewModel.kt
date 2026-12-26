@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.dayone.app.domain.formatter.BabyAgeFormatter
 import com.dayone.app.domain.formatter.DayShareSummaryInput
+import com.dayone.app.domain.formatter.HeightFormatter
+import com.dayone.app.domain.formatter.HeightInputParseResult
 import com.dayone.app.domain.formatter.SummaryShareFormatter
 import com.dayone.app.domain.formatter.WeightDeltaFormatter
 import com.dayone.app.domain.model.BabyGender
@@ -12,6 +14,8 @@ import com.dayone.app.domain.model.DayRecord
 import com.dayone.app.domain.model.FeedingBreakdown
 import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
+import com.dayone.app.domain.model.HeightDeltaSummary
+import com.dayone.app.domain.model.HeightDisplay
 import com.dayone.app.domain.model.TimeSeriesMetric
 import com.dayone.app.domain.model.WeightDeltaSummary
 import com.dayone.app.domain.model.WeightDisplay
@@ -19,17 +23,20 @@ import com.dayone.app.domain.model.collectSummaryNotesFromSlots
 import com.dayone.app.domain.model.computeSupplementPerFeedingMl
 import com.dayone.app.domain.model.hasBreastMilkInSlots
 import com.dayone.app.domain.repository.DayOneRepository
-import com.dayone.app.domain.repository.observeBabyProfileWithBirthWeight
+import com.dayone.app.domain.repository.observeBabyProfileWithBirthMeasurements
+import com.dayone.app.domain.usecase.ComputeHeightDeltaUseCase
 import com.dayone.app.domain.usecase.ComputeWeightDeltaUseCase
 import com.dayone.app.domain.usecase.DetectHistoricalRecordsUseCase
 import com.dayone.app.domain.usecase.HistoricalRecordAlert
 import com.dayone.app.domain.usecase.ManageFeedingSlotUseCase
+import com.dayone.app.domain.usecase.ResolveHeightCarryForwardUseCase
 import com.dayone.app.domain.usecase.ResolveWeightCarryForwardUseCase
 import com.dayone.app.domain.usecase.SaveDayRecordUseCase
 import com.dayone.app.domain.usecase.SaveRecordResult
 import com.dayone.app.domain.usecase.SlotResult
 import com.dayone.app.domain.validation.DayOneValidator
 import com.dayone.app.domain.validation.ValidationError
+import com.dayone.app.domain.validation.ValidationResult
 import com.dayone.app.ui.util.GreekFormatters
 import com.dayone.app.ui.util.singleViewModelFactory
 import kotlinx.coroutines.CoroutineDispatcher
@@ -70,6 +77,12 @@ data class DayEntryUiState(
     val isActualWeightSavedToday: Boolean = false,
     val effectiveWeight: WeightDisplay? = null,
     val weightDelta: WeightDeltaSummary? = null,
+    val heightCmText: String = "",
+    val isActualHeightSavedToday: Boolean = false,
+    val effectiveHeight: HeightDisplay? = null,
+    val heightDelta: HeightDeltaSummary? = null,
+    val heightValidationError: String? = null,
+    val heightJumpWarningMessage: String? = null,
     val hasUnsavedChanges: Boolean = false,
     val validationMessage: String? = null,
     val saveFeedbackMessage: String? = null,
@@ -107,6 +120,9 @@ data class DayEntryUiState(
     val weightDeltaLabel: String?
         get() = weightDelta?.let(WeightDeltaFormatter::formatCompact)
 
+    val heightDeltaLabel: String?
+        get() = heightDelta?.let(HeightFormatter::formatDeltaCompact)
+
     val isBeforeBirthDate: Boolean
         get() = babyBirthDate != null && date.isBefore(babyBirthDate)
 
@@ -133,6 +149,8 @@ data class DayEntryUiState(
             notes = collectSummaryNotesFromSlots(feedingSlots),
             ageLabel = dayAgeLabel,
             isBeforeBirthDate = isBeforeBirthDate,
+            heightDisplay = effectiveHeight,
+            heightDelta = heightDelta,
         )
 
     val shareSummaryText: String
@@ -150,6 +168,12 @@ data class DayEntryUiState(
 
     val previewWeightKg: Float?
         get() = previewWeightGrams?.let { it / 1000f }
+
+    val previewHeightMm: Int?
+        get() = (HeightFormatter.parseInputCm(heightCmText) as? HeightInputParseResult.Parsed)?.heightMm
+
+    val previewHeightLabel: String?
+        get() = previewHeightMm?.let(GreekFormatters::formatHeight)
 }
 
 /**
@@ -169,7 +193,11 @@ class DayEntryViewModel(
     private val computeWeightDelta: ComputeWeightDeltaUseCase = ComputeWeightDeltaUseCase(),
     private val computationDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     private val clock: Clock = Clock.systemDefaultZone(),
+    private val resolveHeightCarryForward: ResolveHeightCarryForwardUseCase = ResolveHeightCarryForwardUseCase(),
+    private val computeHeightDelta: ComputeHeightDeltaUseCase = ComputeHeightDeltaUseCase(),
 ) : ViewModel() {
+
+    private val validator = DayOneValidator(clock)
 
     private data class SelectedDayRequest(
         val date: LocalDate,
@@ -187,10 +215,19 @@ class DayEntryViewModel(
 
     private var activeSessionId: Long? = null
     private var hasUnsavedWeightEdit = false
+    private var hasUnsavedHeightEdit = false
     private var isSavingRecord = false
     private var isSavingSlot = false
     private var latestPersistedRecord: DayRecord? = null
+    private var latestPriorActualHeight: HeightDisplay? = null
     private val notifiedKeysByDate = mutableMapOf<LocalDate, MutableSet<String>>()
+
+    private data class DayEntryMeasurementsPayload(
+        val date: LocalDate,
+        val record: DayRecord?,
+        val priorWeight: WeightDisplay?,
+        val priorHeight: HeightDisplay?,
+    )
 
     private data class DayEntryResolvedSnapshot(
         val date: LocalDate,
@@ -203,31 +240,50 @@ class DayEntryViewModel(
         val isActualWeight: Boolean,
         val resolvedWeight: WeightDisplay?,
         val weightDelta: WeightDeltaSummary?,
+        val isActualHeight: Boolean,
+        val resolvedHeight: HeightDisplay?,
+        val heightDelta: HeightDeltaSummary?,
+        val priorHeight: HeightDisplay?,
     )
 
     init {
-        val profileWithBirthWeightFlow = repository.observeBabyProfileWithBirthWeight()
+        val profileWithBirthMeasurementsFlow = repository.observeBabyProfileWithBirthMeasurements()
 
         val dayDataFlow = selectedDayRequest.flatMapLatest { (date, _) ->
             combine(
                 repository.observeDayRecord(date),
                 repository.observeLatestActualWeightBefore(date),
-            ) { record, priorWeight ->
-                Triple(date, record, priorWeight)
+                repository.observeLatestActualHeightBefore(date),
+            ) { record, priorWeight, priorHeight ->
+                DayEntryMeasurementsPayload(
+                    date = date,
+                    record = record,
+                    priorWeight = priorWeight,
+                    priorHeight = priorHeight,
+                )
             }
         }
 
         viewModelScope.launch {
             combine(
                 dayDataFlow,
-                profileWithBirthWeightFlow,
-            ) { (date, record, priorWeight), (babyProfile, birthActualWeight) ->
-                val resolvedWeight = resolveWeightCarryForward.resolveForDay(record, priorWeight)
+                profileWithBirthMeasurementsFlow,
+            ) { payload, (babyProfile, birthMeasurements) ->
+                val date = payload.date
+                val record = payload.record
+                val resolvedWeight = resolveWeightCarryForward.resolveForDay(record, payload.priorWeight)
                 val isActual = record?.isActualWeightMeasurement == true && record.weightGrams != null
                 val weightDelta = computeWeightDelta.computeForActualDay(
                     record = record,
-                    priorActualWeight = priorWeight,
-                    birthActualWeight = birthActualWeight,
+                    priorActualWeight = payload.priorWeight,
+                    birthActualWeight = birthMeasurements.birthWeight,
+                )
+                val resolvedHeight = resolveHeightCarryForward.resolveForDay(record, payload.priorHeight)
+                val isActualHeight = record?.isActualHeightMeasurement == true && record.heightMm != null
+                val heightDelta = computeHeightDelta.computeForActualDay(
+                    record = record,
+                    priorActualHeight = payload.priorHeight,
+                    birthActualHeight = birthMeasurements.birthHeight,
                 )
                 DayEntryResolvedSnapshot(
                     date = date,
@@ -240,6 +296,10 @@ class DayEntryViewModel(
                     isActualWeight = isActual,
                     resolvedWeight = resolvedWeight,
                     weightDelta = weightDelta,
+                    isActualHeight = isActualHeight,
+                    resolvedHeight = resolvedHeight,
+                    heightDelta = heightDelta,
+                    priorHeight = payload.priorHeight,
                 )
             }
                 .flowOn(computationDispatcher)
@@ -247,8 +307,10 @@ class DayEntryViewModel(
                     val date = resolved.date
                     val record = resolved.record
                     val isActual = resolved.isActualWeight
+                    val isActualHeight = resolved.isActualHeight
 
                     latestPersistedRecord = record
+                    latestPriorActualHeight = resolved.priorHeight
                     _uiState.update { prev ->
                         val dateChanged = prev.date != date
                         val nextWeightText = if (dateChanged || !hasUnsavedWeightEdit) {
@@ -256,6 +318,16 @@ class DayEntryViewModel(
                         } else {
                             prev.weightGramsText
                         }
+                        val nextHeightText = if (dateChanged || !hasUnsavedHeightEdit) {
+                            record?.heightMm?.takeIf { isActualHeight }?.let(HeightFormatter::formatInputCm).orEmpty()
+                        } else {
+                            prev.heightCmText
+                        }
+                        val (heightErr, heightWarn) = evaluateHeightFeedback(
+                            rawText = nextHeightText,
+                            date = date,
+                            priorActualHeight = resolved.priorHeight,
+                        )
 
                         val next = prev.copy(
                             date = date,
@@ -271,6 +343,12 @@ class DayEntryViewModel(
                             isActualWeightSavedToday = isActual,
                             effectiveWeight = resolved.resolvedWeight,
                             weightDelta = resolved.weightDelta,
+                            heightCmText = nextHeightText,
+                            isActualHeightSavedToday = isActualHeight,
+                            effectiveHeight = resolved.resolvedHeight,
+                            heightDelta = resolved.heightDelta,
+                            heightValidationError = heightErr,
+                            heightJumpWarningMessage = heightWarn,
                         )
                         next.copy(
                             hasUnsavedChanges = computeDayEntryHasUnsavedChanges(next, record),
@@ -305,10 +383,12 @@ class DayEntryViewModel(
             return
         }
         hasUnsavedWeightEdit = false
+        hasUnsavedHeightEdit = false
         val sameDate = _uiState.value.date == newDate
         val persistedForSameDate = if (sameDate) latestPersistedRecord else null
         if (!sameDate) {
             latestPersistedRecord = null
+            latestPriorActualHeight = null
         }
         _uiState.update { prev ->
             if (!sameDate) {
@@ -323,6 +403,12 @@ class DayEntryViewModel(
                     isActualWeightSavedToday = false,
                     effectiveWeight = null,
                     weightDelta = null,
+                    heightCmText = "",
+                    isActualHeightSavedToday = false,
+                    effectiveHeight = null,
+                    heightDelta = null,
+                    heightValidationError = null,
+                    heightJumpWarningMessage = null,
                     hasUnsavedChanges = false,
                     validationMessage = null,
                     saveFeedbackMessage = null,
@@ -333,6 +419,17 @@ class DayEntryViewModel(
             } else {
                 val isActual = persistedForSameDate?.isActualWeightMeasurement == true &&
                     persistedForSameDate.weightGrams != null
+                val isActualHeight = persistedForSameDate?.isActualHeightMeasurement == true &&
+                    persistedForSameDate.heightMm != null
+                val nextHeightText = persistedForSameDate?.heightMm
+                    ?.takeIf { isActualHeight }
+                    ?.let(HeightFormatter::formatInputCm)
+                    .orEmpty()
+                val (heightErr, heightWarn) = evaluateHeightFeedback(
+                    rawText = nextHeightText,
+                    date = newDate,
+                    priorActualHeight = latestPriorActualHeight,
+                )
                 prev.copy(
                     date = newDate,
                     today = today,
@@ -342,6 +439,10 @@ class DayEntryViewModel(
                         ?.toString()
                         .orEmpty(),
                     isActualWeightSavedToday = isActual,
+                    heightCmText = nextHeightText,
+                    isActualHeightSavedToday = isActualHeight,
+                    heightValidationError = heightErr,
+                    heightJumpWarningMessage = heightWarn,
                     hasUnsavedChanges = false,
                     validationMessage = null,
                     saveFeedbackMessage = null,
@@ -391,7 +492,11 @@ class DayEntryViewModel(
                 val previous = repository.observeDayRecord(state.date).first()
                 if (saveDayRecord(record) is SaveRecordResult.Success) {
                     hasUnsavedWeightEdit = false
-                    val saved = record.copy(isActualWeightMeasurement = record.weightGrams != null)
+                    hasUnsavedHeightEdit = false
+                    val saved = record.copy(
+                        isActualWeightMeasurement = record.weightGrams != null,
+                        isActualHeightMeasurement = record.heightMm != null,
+                    )
                     latestPersistedRecord = saved
                     _uiState.update { current ->
                         val updated = updateState(current).copy(validationMessage = null)
@@ -441,6 +546,8 @@ class DayEntryViewModel(
         viewModelScope.launch {
             hasUnsavedWeightEdit = false
             val state = _uiState.value
+            val preservedHeightMm = latestPersistedRecord?.heightMm
+                ?.takeIf { latestPersistedRecord?.isActualHeightMeasurement == true }
             val record = DayRecord(
                 date = state.date,
                 urineCount = state.urineCount,
@@ -448,16 +555,77 @@ class DayEntryViewModel(
                 weightGrams = null,
                 isActualWeightMeasurement = false,
                 feedingSlots = state.feedingSlots,
+                heightMm = preservedHeightMm,
+                isActualHeightMeasurement = preservedHeightMm != null,
             )
             if (saveDayRecord(record) is SaveRecordResult.Success) {
                 latestPersistedRecord = record
-                _uiState.update {
-                    it.copy(
+                _uiState.update { current ->
+                    val updated = current.copy(
                         weightGramsText = "",
                         isActualWeightSavedToday = false,
-                        hasUnsavedChanges = false,
                         validationMessage = null,
                         saveFeedbackMessage = "Η σημερινή ζύγιση καθαρίστηκε. Εμφανίζεται η μεταφορά προηγούμενης ζύγισης.",
+                    )
+                    updated.copy(
+                        hasUnsavedChanges = computeDayEntryHasUnsavedChanges(updated, record),
+                    )
+                }
+            }
+        }
+    }
+
+    fun onHeightCmChange(raw: String) {
+        val filtered = raw.filter { it.isDigit() || it == '.' || it == ',' }
+        hasUnsavedHeightEdit = true
+        _uiState.update { current ->
+            val (heightErr, heightWarn) = evaluateHeightFeedback(
+                rawText = filtered,
+                date = current.date,
+                priorActualHeight = latestPriorActualHeight,
+            )
+            val updated = current.copy(
+                heightCmText = filtered,
+                heightValidationError = heightErr,
+                heightJumpWarningMessage = heightWarn,
+                validationMessage = null,
+                saveFeedbackMessage = null,
+            )
+            updated.copy(
+                hasUnsavedChanges = computeDayEntryHasUnsavedChanges(updated, latestPersistedRecord),
+            )
+        }
+    }
+
+    fun onClearTodayHeight() {
+        viewModelScope.launch {
+            hasUnsavedHeightEdit = false
+            val state = _uiState.value
+            val preservedWeight = latestPersistedRecord?.weightGrams
+                ?.takeIf { latestPersistedRecord?.isActualWeightMeasurement == true }
+            val record = DayRecord(
+                date = state.date,
+                urineCount = state.urineCount,
+                stoolCount = state.stoolCount,
+                weightGrams = preservedWeight,
+                isActualWeightMeasurement = preservedWeight != null,
+                feedingSlots = state.feedingSlots,
+                heightMm = null,
+                isActualHeightMeasurement = false,
+            )
+            if (saveDayRecord(record) is SaveRecordResult.Success) {
+                latestPersistedRecord = record
+                _uiState.update { current ->
+                    val updated = current.copy(
+                        heightCmText = "",
+                        isActualHeightSavedToday = false,
+                        heightValidationError = null,
+                        heightJumpWarningMessage = null,
+                        validationMessage = null,
+                        saveFeedbackMessage = "Η σημερινή μέτρηση ύψους καθαρίστηκε. Εμφανίζεται η μεταφορά προηγούμενης μέτρησης.",
+                    )
+                    updated.copy(
+                        hasUnsavedChanges = computeDayEntryHasUnsavedChanges(updated, record),
                     )
                 }
             }
@@ -470,6 +638,23 @@ class DayEntryViewModel(
         viewModelScope.launch {
             try {
                 val state = _uiState.value
+                val (heightErr, heightWarn) = evaluateHeightFeedback(
+                    rawText = state.heightCmText,
+                    date = state.date,
+                    priorActualHeight = latestPriorActualHeight,
+                )
+                if (heightErr != null) {
+                    _uiState.update { current ->
+                        current.copy(
+                            heightValidationError = heightErr,
+                            validationMessage = heightErr,
+                            saveFeedbackMessage = null,
+                            hasUnsavedChanges = computeDayEntryHasUnsavedChanges(current, latestPersistedRecord),
+                        )
+                    }
+                    return@launch
+                }
+
                 val record = buildRecordFromState(state)
                 if (record == null) {
                     _uiState.update { current ->
@@ -486,14 +671,26 @@ class DayEntryViewModel(
                 when (val result = saveDayRecord(record)) {
                     is SaveRecordResult.Success -> {
                         hasUnsavedWeightEdit = false
-                        val saved = record.copy(isActualWeightMeasurement = record.weightGrams != null)
+                        hasUnsavedHeightEdit = false
+                        val saved = record.copy(
+                            isActualWeightMeasurement = record.weightGrams != null,
+                            isActualHeightMeasurement = record.heightMm != null,
+                        )
                         latestPersistedRecord = saved
+                        val savedFeedback = if (heightWarn != null) {
+                            "Οι καταχωρήσεις για ${GreekFormatters.formatShortDate(state.date)} αποθηκεύτηκαν. $heightWarn"
+                        } else {
+                            "Οι καταχωρήσεις για ${GreekFormatters.formatShortDate(state.date)} αποθηκεύτηκαν."
+                        }
                         _uiState.update {
                             it.copy(
                                 weightGramsText = saved.weightGrams?.roundToInt()?.toString().orEmpty(),
+                                heightCmText = saved.heightMm?.let(HeightFormatter::formatInputCm).orEmpty(),
+                                heightValidationError = null,
+                                heightJumpWarningMessage = heightWarn,
                                 hasUnsavedChanges = false,
                                 validationMessage = null,
-                                saveFeedbackMessage = "Οι καταχωρήσεις για ${GreekFormatters.formatShortDate(state.date)} αποθηκεύτηκαν.",
+                                saveFeedbackMessage = savedFeedback,
                             )
                         }
                         evaluateAndEmitRecordAlerts(
@@ -503,9 +700,18 @@ class DayEntryViewModel(
                     }
 
                     is SaveRecordResult.Error -> {
+                        val message = GreekFormatters.validationErrorMessage(result.error)
                         _uiState.update { current ->
                             current.copy(
-                                validationMessage = GreekFormatters.validationErrorMessage(result.error),
+                                heightValidationError = if (
+                                    result.error == ValidationError.INVALID_HEIGHT_CM ||
+                                    result.error == ValidationError.HEIGHT_OUT_OF_RANGE
+                                ) {
+                                    message
+                                } else {
+                                    current.heightValidationError
+                                },
+                                validationMessage = message,
                                 saveFeedbackMessage = null,
                                 hasUnsavedChanges = computeDayEntryHasUnsavedChanges(current, latestPersistedRecord),
                             )
@@ -685,12 +891,42 @@ class DayEntryViewModel(
         return "${alert.metric.name}:${alert.type.name}:$quantized"
     }
 
+    private fun evaluateHeightFeedback(
+        rawText: String,
+        date: LocalDate,
+        priorActualHeight: HeightDisplay?,
+    ): Pair<String?, String?> = when (val parsed = HeightFormatter.parseInputCm(rawText)) {
+        HeightInputParseResult.Empty -> null to null
+        HeightInputParseResult.InvalidFormat,
+        HeightInputParseResult.NonPositive ->
+            GreekFormatters.validationErrorMessage(ValidationError.INVALID_HEIGHT_CM) to null
+        is HeightInputParseResult.Parsed -> when (val validation = validator.validateHeightMm(parsed.heightMm)) {
+            is ValidationResult.Invalid ->
+                GreekFormatters.validationErrorMessage(validation.reason) to null
+            ValidationResult.Valid -> {
+                val warning = validator.detectHeightJumpWarning(
+                    newHeightMm = parsed.heightMm,
+                    newDate = date,
+                    previousActualHeight = priorActualHeight,
+                )?.let(GreekFormatters::formatHeightJumpWarning)
+                null to warning
+            }
+        }
+    }
+
     private fun buildRecordFromState(state: DayEntryUiState): DayRecord? {
         val weightTrimmed = state.weightGramsText.trim().replace(',', '.')
         val weightGrams = if (weightTrimmed.isEmpty()) {
             null
         } else {
             weightTrimmed.toFloatOrNull() ?: return null
+        }
+
+        val heightMm = when (val parsedHeight = HeightFormatter.parseInputCm(state.heightCmText)) {
+            HeightInputParseResult.Empty -> null
+            is HeightInputParseResult.Parsed -> parsedHeight.heightMm
+            HeightInputParseResult.InvalidFormat,
+            HeightInputParseResult.NonPositive -> return null
         }
 
         return DayRecord(
@@ -700,6 +936,8 @@ class DayEntryViewModel(
             weightGrams = weightGrams,
             isActualWeightMeasurement = weightGrams != null,
             feedingSlots = state.feedingSlots,
+            heightMm = heightMm,
+            isActualHeightMeasurement = heightMm != null,
         )
     }
 
@@ -714,6 +952,8 @@ class DayEntryViewModel(
             computeWeightDelta: ComputeWeightDeltaUseCase = ComputeWeightDeltaUseCase(),
             computationDispatcher: CoroutineDispatcher = Dispatchers.Default,
             clock: Clock = Clock.systemDefaultZone(),
+            resolveHeightCarryForward: ResolveHeightCarryForwardUseCase = ResolveHeightCarryForwardUseCase(),
+            computeHeightDelta: ComputeHeightDeltaUseCase = ComputeHeightDeltaUseCase(),
         ): ViewModelProvider.Factory = singleViewModelFactory {
             DayEntryViewModel(
                 initialDate = initialDate,
@@ -725,6 +965,8 @@ class DayEntryViewModel(
                 computeWeightDelta = computeWeightDelta,
                 computationDispatcher = computationDispatcher,
                 clock = clock,
+                resolveHeightCarryForward = resolveHeightCarryForward,
+                computeHeightDelta = computeHeightDelta,
             )
         }
     }
@@ -743,8 +985,25 @@ internal fun computeDayEntryHasUnsavedChanges(
     val persistedWeight = persistedRecord?.weightGrams?.takeIf { persistedRecord.isActualWeightMeasurement }
     val persistedCanonicalText = persistedWeight?.roundToInt()?.toString().orEmpty()
     val trimmedDraft = state.weightGramsText.trim()
-    if (trimmedDraft == persistedCanonicalText) return false
-    if (trimmedDraft.isEmpty()) return persistedWeight != null
-    val draftWeight = trimmedDraft.replace(',', '.').toFloatOrNull() ?: return true
-    return persistedWeight == null || abs(draftWeight - persistedWeight) > 0.01f
+    val weightChanged = when {
+        trimmedDraft == persistedCanonicalText -> false
+        trimmedDraft.isEmpty() -> persistedWeight != null
+        else -> {
+            val draftWeight = trimmedDraft.replace(',', '.').toFloatOrNull()
+            draftWeight == null || persistedWeight == null || abs(draftWeight - persistedWeight) > 0.01f
+        }
+    }
+    if (weightChanged) return true
+
+    val persistedHeightMm = persistedRecord?.heightMm?.takeIf { persistedRecord.isActualHeightMeasurement }
+    val persistedHeightText = persistedHeightMm?.let(HeightFormatter::formatInputCm).orEmpty()
+    val trimmedHeightDraft = state.heightCmText.trim()
+    return when {
+        trimmedHeightDraft == persistedHeightText -> false
+        trimmedHeightDraft.isEmpty() -> persistedHeightMm != null
+        else -> {
+            val parsed = HeightFormatter.parseInputCm(trimmedHeightDraft) as? HeightInputParseResult.Parsed
+            parsed == null || persistedHeightMm == null || parsed.heightMm != persistedHeightMm
+        }
+    }
 }

@@ -91,6 +91,10 @@ val CategoryWeightLight = Color(0xFF286A4E)
 val CategoryWeightContainerLight = Color(0xFFDCEEE5)
 val CategoryWeightOnContainerLight = Color(0xFF103828)
 
+val CategoryHeightLight = Color(0xFF2F528F)
+val CategoryHeightContainerLight = Color(0xFFE0E8F6)
+val CategoryHeightOnContainerLight = Color(0xFF142A4F)
+
 val CategoryUrineLight = Color(0xFF346482)
 val CategoryUrineContainerLight = Color(0xFFDFEDF5)
 val CategoryUrineOnContainerLight = Color(0xFF133346)
@@ -115,6 +119,10 @@ val CategorySupplementPerFeedingOnContainerDark = Color(0xFFE6CCF3)
 val CategoryWeightDark = Color(0xFF88CEAE)
 val CategoryWeightContainerDark = Color(0xFF1C3329)
 val CategoryWeightOnContainerDark = Color(0xFFC1EAD7)
+
+val CategoryHeightDark = Color(0xFF9AB8EC)
+val CategoryHeightContainerDark = Color(0xFF1E293D)
+val CategoryHeightOnContainerDark = Color(0xFFD0E0FA)
 
 val CategoryUrineDark = Color(0xFF8DBFD9)
 val CategoryUrineContainerDark = Color(0xFF1D303B)

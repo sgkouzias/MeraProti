@@ -29,6 +29,7 @@ class SaveDayRecordUseCase(
 
         val sanitized = record.copy(
             isActualWeightMeasurement = record.weightGrams != null,
+            isActualHeightMeasurement = record.heightMm != null,
         )
         repository.saveDayRecord(sanitized)
         return SaveRecordResult.Success

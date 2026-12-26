@@ -161,7 +161,8 @@ class TimeSeriesViewModel(
         if (points.isEmpty()) return MetricSummaryStats()
 
         return when (metric) {
-            TimeSeriesMetric.WEIGHT -> {
+            TimeSeriesMetric.WEIGHT,
+            TimeSeriesMetric.HEIGHT -> {
                 val actualValues = points.mapNotNull { it.value }
                 if (actualValues.isEmpty()) {
                     MetricSummaryStats(actualMeasurementsCount = 0)

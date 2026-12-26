@@ -98,6 +98,8 @@ fun DayEntryScreen(
     onStoolCountChange: (Int) -> Unit,
     onWeightGramsChange: (String) -> Unit,
     onClearTodayWeight: () -> Unit,
+    onHeightCmChange: (String) -> Unit = {},
+    onClearTodayHeight: () -> Unit = {},
     onSaveRecord: () -> Unit,
     onDismissFeedback: () -> Unit,
     onDismissRecordAlerts: () -> Unit = onDismissFeedback,
@@ -206,6 +208,12 @@ fun DayEntryScreen(
                 onWeightGramsChange = onWeightGramsChange,
                 onClearTodayWeight = onClearTodayWeight,
             )
+
+            HeightSection(
+                uiState = uiState,
+                onHeightCmChange = onHeightCmChange,
+                onClearTodayHeight = onClearTodayHeight,
+            )
         }
     }
 
@@ -238,7 +246,7 @@ fun DayEntryScreen(
             title = { Text("Μη αποθηκευμένες αλλαγές") },
             text = {
                 Text(
-                    "Υπάρχουν μη αποθηκευμένες αλλαγές στο βάρος. Θέλετε να απορριφθούν;",
+                    "Υπάρχουν μη αποθηκευμένες αλλαγές στο βάρος ή το ύψος. Θέλετε να απορριφθούν;",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },

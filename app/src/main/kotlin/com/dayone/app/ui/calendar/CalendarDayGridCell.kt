@@ -189,6 +189,9 @@ internal fun buildCalendarCellContentDescription(
         summary.weightDisplay?.takeIf { it.isActual }?.let { weight ->
             add("Βάρος: ${GreekFormatters.formatWeightKgCompact(weight.grams)}")
         }
+        summary.heightDisplay?.takeIf { it.isActual }?.let { height ->
+            add("Ύψος: ${GreekFormatters.formatHeight(height.heightMm)}")
+        }
     }
     return parts.joinToString(", ")
 }

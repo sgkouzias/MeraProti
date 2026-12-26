@@ -114,6 +114,15 @@ internal fun ImportPreviewCard(
                         ),
                         style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
                     )
+                    if (parsed.actualHeightsCount > 0) {
+                        Text(
+                            text = buildLabelValueText(
+                                label = "Πραγματικές μετρήσεις ύψους: ",
+                                value = parsed.actualHeightsCount.toString(),
+                            ),
+                            style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
+                        )
+                    }
                     if (parsed.minDate != null && parsed.maxDate != null) {
                         Text(
                             text = buildLabelValueText(

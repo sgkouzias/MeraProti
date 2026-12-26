@@ -3,6 +3,7 @@ package com.dayone.app
 import com.dayone.app.domain.model.BabyProfile
 import com.dayone.app.domain.model.DayRecord
 import com.dayone.app.domain.model.FeedingSlot
+import com.dayone.app.domain.model.HeightDisplay
 import com.dayone.app.domain.model.WeightDisplay
 import com.dayone.app.domain.repository.DayOneRepository
 import com.dayone.app.domain.sheets.ImportStrategy
@@ -40,6 +41,9 @@ open class FakeDayOneRepository : DayOneRepository {
 
     override fun observeLatestActualWeightBefore(date: LocalDate): Flow<WeightDisplay?> =
         recordsState.map { findLatestActualWeightBefore(it, date) }
+
+    override fun observeLatestActualHeightBefore(date: LocalDate): Flow<HeightDisplay?> =
+        recordsState.map { findLatestActualHeightBefore(it, date) }
 
     override suspend fun getAllDayRecords(): List<DayRecord> =
         recordsState.value.values.sortedBy { it.date }
@@ -86,6 +90,9 @@ open class FakeDayOneRepository : DayOneRepository {
 
     override suspend fun getLatestActualWeightBefore(date: LocalDate): WeightDisplay? =
         findLatestActualWeightBefore(recordsState.value, date)
+
+    override suspend fun getLatestActualHeightBefore(date: LocalDate): HeightDisplay? =
+        findLatestActualHeightBefore(recordsState.value, date)
 
     override suspend fun getSlotCountForDay(date: LocalDate): Int =
         recordsState.value[date]?.feedingSlots?.size ?: 0
@@ -145,6 +152,20 @@ open class FakeDayOneRepository : DayOneRepository {
         ?.let {
             WeightDisplay(
                 grams = it.weightGrams!!,
+                isActual = true,
+                measuredOnDate = it.date,
+            )
+        }
+
+    private fun findLatestActualHeightBefore(
+        map: Map<LocalDate, DayRecord>,
+        date: LocalDate,
+    ): HeightDisplay? = map.values
+        .filter { it.date.isBefore(date) && it.isActualHeightMeasurement && it.heightMm != null }
+        .maxByOrNull { it.date }
+        ?.let {
+            HeightDisplay(
+                heightMm = it.heightMm!!,
                 isActual = true,
                 measuredOnDate = it.date,
             )

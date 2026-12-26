@@ -195,4 +195,51 @@ class DayOneDaoRepositoryTest {
         assertEquals(1, guardedRepo.getAllDayRecords().size)
         assertEquals(1, guardedRepo.getSlotCountForDay(historicalDate))
     }
+
+    @Test
+    fun repository_persistsHeightMm_looksUpLatestActual_andRejectsInvalidOrFutureHeight() = runTest {
+        val zone = java.time.ZoneId.of("Europe/Athens")
+        val fixedClock = java.time.Clock.fixed(java.time.Instant.parse("2026-12-26T09:30:00Z"), zone)
+        val today = LocalDate.of(2026, 12, 26)
+        val d1 = today.minusDays(10)
+        val d2 = today.minusDays(5)
+        val guardedRepo = DayOneRepositoryImpl(database.dayOneDao(), clock = fixedClock)
+
+        guardedRepo.saveDayRecord(DayRecord(date = d1, heightMm = 520, isActualHeightMeasurement = true))
+        guardedRepo.saveDayRecord(DayRecord(date = d2, heightMm = 1050, isActualHeightMeasurement = true))
+
+        val priorBeforeToday = guardedRepo.getLatestActualHeightBefore(today)
+        assertNotNull(priorBeforeToday)
+        assertEquals(1050, priorBeforeToday!!.heightMm)
+        assertEquals(d2, priorBeforeToday.measuredOnDate)
+
+        val priorBeforeD2 = guardedRepo.getLatestActualHeightBefore(d2)
+        assertNotNull(priorBeforeD2)
+        assertEquals(520, priorBeforeD2!!.heightMm)
+        assertEquals(d1, priorBeforeD2.measuredOnDate)
+
+        var tooLowFailed = false
+        try {
+            guardedRepo.saveDayRecord(DayRecord(date = today, heightMm = 50, isActualHeightMeasurement = true))
+        } catch (_: IllegalArgumentException) {
+            tooLowFailed = true
+        }
+        assertTrue(tooLowFailed)
+
+        var tooHighFailed = false
+        try {
+            guardedRepo.saveDayRecord(DayRecord(date = today, heightMm = 2500, isActualHeightMeasurement = true))
+        } catch (_: IllegalArgumentException) {
+            tooHighFailed = true
+        }
+        assertTrue(tooHighFailed)
+
+        var futureHeightFailed = false
+        try {
+            guardedRepo.saveDayRecord(DayRecord(date = today.plusDays(1), heightMm = 530, isActualHeightMeasurement = true))
+        } catch (_: IllegalArgumentException) {
+            futureHeightFailed = true
+        }
+        assertTrue(futureHeightFailed)
+    }
 }

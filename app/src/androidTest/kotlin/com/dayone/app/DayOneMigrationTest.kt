@@ -12,7 +12,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Verifies Room schema migrations from version 1 through version 5 using exported JSON schemas
+ * Verifies Room schema migrations from version 1 through version 6 using exported JSON schemas
  * and [MigrationTestHelper].
  */
 @RunWith(AndroidJUnit4::class)
@@ -142,7 +142,34 @@ class DayOneMigrationTest {
     }
 
     @Test
-    fun migrateAll_1To5_preservesDataAndOpensWithRoom() {
+    fun migrate5To6_addsHeightColumnsAndPreservesExistingData() {
+        helper.createDatabase(TEST_DB_NAME, 5).apply {
+            execSQL(
+                """
+                INSERT INTO `day_records`
+                (`date`, `hasBreastMilk`, `supplementMl`, `supplementPerFeedingMl`, `urineCount`, `stoolCount`, `weightGrams`, `isActualWeightMeasurement`)
+                VALUES ('2026-12-15', 1, 90, 45.0, 5, 2, 3450.0, 1)
+                """.trimIndent(),
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(TEST_DB_NAME, 6, true, DayOneDatabase.MIGRATION_5_6)
+        db.query(
+            "SELECT date, weightGrams, isActualWeightMeasurement, heightMm, isActualHeightMeasurement FROM day_records WHERE date = '2026-12-15'",
+        ).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("2026-12-15", cursor.getString(0))
+            assertEquals(3450f, cursor.getFloat(1), 0.01f)
+            assertEquals(1, cursor.getInt(2))
+            assertTrue(cursor.isNull(3))
+            assertEquals(0, cursor.getInt(4))
+        }
+        db.close()
+    }
+
+    @Test
+    fun migrateAll_1To6_preservesDataAndOpensWithRoom() {
         helper.createDatabase(TEST_DB_NAME_ALL, 1).apply {
             execSQL(
                 """
@@ -173,16 +200,19 @@ class DayOneMigrationTest {
                 DayOneDatabase.MIGRATION_2_3,
                 DayOneDatabase.MIGRATION_3_4,
                 DayOneDatabase.MIGRATION_4_5,
+                DayOneDatabase.MIGRATION_5_6,
             )
             .build()
             .apply {
                 openHelper.writableDatabase.query(
-                    "SELECT date, supplementMl, supplementPerFeedingMl FROM day_records WHERE date = '2026-12-12'",
+                    "SELECT date, supplementMl, supplementPerFeedingMl, heightMm, isActualHeightMeasurement FROM day_records WHERE date = '2026-12-12'",
                 ).use { cursor ->
                     assertTrue(cursor.moveToFirst())
                     assertEquals("2026-12-12", cursor.getString(0))
                     assertEquals(120, cursor.getInt(1))
                     assertEquals(60.0, cursor.getDouble(2), 0.01)
+                    assertTrue(cursor.isNull(3))
+                    assertEquals(0, cursor.getInt(4))
                 }
                 close()
             }

@@ -13,7 +13,7 @@ import com.dayone.app.data.local.entity.FeedingSlotEntity
 
 /**
  * Room database storing [DayRecordEntity], [FeedingSlotEntity], and singleton [BabyProfileEntity]
- * rows with schema migrations from v1 through v5.
+ * rows with schema migrations from v1 through v6.
  */
 @Database(
     entities = [
@@ -21,7 +21,7 @@ import com.dayone.app.data.local.entity.FeedingSlotEntity
         FeedingSlotEntity::class,
         BabyProfileEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class DayOneDatabase : RoomDatabase() {
@@ -81,6 +81,13 @@ abstract class DayOneDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `day_records` ADD COLUMN `heightMm` INTEGER")
+                db.execSQL("ALTER TABLE `day_records` ADD COLUMN `isActualHeightMeasurement` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun getInstance(context: Context): DayOneDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -88,7 +95,7 @@ abstract class DayOneDatabase : RoomDatabase() {
                     DayOneDatabase::class.java,
                     "dayone.db",
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .build()
                     .also { instance = it }
             }

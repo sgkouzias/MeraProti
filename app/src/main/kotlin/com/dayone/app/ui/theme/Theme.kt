@@ -94,6 +94,9 @@ data class DayOneExtendedColors(
     val weight: Color,
     val weightContainer: Color,
     val onWeightContainer: Color,
+    val height: Color,
+    val heightContainer: Color,
+    val onHeightContainer: Color,
     val urine: Color,
     val urineContainer: Color,
     val onUrineContainer: Color,
@@ -104,6 +107,7 @@ data class DayOneExtendedColors(
     fun forMetric(metric: TimeSeriesMetric): Color = when (metric) {
         TimeSeriesMetric.FEEDINGS -> feedings
         TimeSeriesMetric.WEIGHT -> weight
+        TimeSeriesMetric.HEIGHT -> height
         TimeSeriesMetric.SUPPLEMENT_ML -> supplement
         TimeSeriesMetric.SUPPLEMENT_PER_FEEDING -> supplementPerFeeding
         TimeSeriesMetric.STOOL_COUNT -> stool
@@ -124,6 +128,9 @@ internal val DayOneLightExtendedColors = DayOneExtendedColors(
     weight = CategoryWeightLight,
     weightContainer = CategoryWeightContainerLight,
     onWeightContainer = CategoryWeightOnContainerLight,
+    height = CategoryHeightLight,
+    heightContainer = CategoryHeightContainerLight,
+    onHeightContainer = CategoryHeightOnContainerLight,
     urine = CategoryUrineLight,
     urineContainer = CategoryUrineContainerLight,
     onUrineContainer = CategoryUrineOnContainerLight,
@@ -145,6 +152,9 @@ internal val DayOneDarkExtendedColors = DayOneExtendedColors(
     weight = CategoryWeightDark,
     weightContainer = CategoryWeightContainerDark,
     onWeightContainer = CategoryWeightOnContainerDark,
+    height = CategoryHeightDark,
+    heightContainer = CategoryHeightContainerDark,
+    onHeightContainer = CategoryHeightOnContainerDark,
     urine = CategoryUrineDark,
     urineContainer = CategoryUrineContainerDark,
     onUrineContainer = CategoryUrineOnContainerDark,

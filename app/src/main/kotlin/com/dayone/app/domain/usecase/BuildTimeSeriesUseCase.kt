@@ -56,6 +56,28 @@ class BuildTimeSeriesUseCase(
                 .toList()
         }
 
+        if (metric == TimeSeriesMetric.HEIGHT) {
+            return recordsByDate.values
+                .asSequence()
+                .filter { record ->
+                    !record.date.isBefore(startDate) &&
+                        !record.date.isAfter(endDate) &&
+                        record.isActualHeightMeasurement &&
+                        record.heightMm?.let { it > 0 } == true
+                }
+                .sortedBy { it.date }
+                .map { record ->
+                    TimeSeriesPoint(
+                        date = record.date,
+                        value = record.heightMm!!.toFloat(),
+                        isCarriedForward = false,
+                        sourceDate = record.date,
+                        hasRecord = true,
+                    )
+                }
+                .toList()
+        }
+
         val dates = buildDateRange(startDate, endDate)
 
         return dates.map { date ->
@@ -69,6 +91,8 @@ class BuildTimeSeriesUseCase(
                 )
 
                 TimeSeriesMetric.WEIGHT -> error("Handled above")
+
+                TimeSeriesMetric.HEIGHT -> error("Handled above")
 
                 TimeSeriesMetric.SUPPLEMENT_ML -> TimeSeriesPoint(
                     date = date,

@@ -33,6 +33,7 @@ data class ParsedSheetsImport(
     val actualWeightsCount: Int,
     val minDate: LocalDate?,
     val maxDate: LocalDate?,
+    val actualHeightsCount: Int = 0,
 )
 
 /**
@@ -53,6 +54,8 @@ object GoogleSheetsSchema {
     const val SHEET_DAILY_SUMMARY = "Ημερήσια_Σύνοψη"
     const val SHEET_FEEDING_SLOTS = "Χρονικά_Διαστήματα_Ταΐσματος"
     const val KPI_SUPPLEMENT_PER_FEEDING_HEADER = "Συμπλήρωμα_ανά_Θηλασμό_ml"
+    const val HEIGHT_CM_HEADER = "Ύψος_cm"
+    const val ACTUAL_HEIGHT_HEADER = "Πραγματική_Μέτρηση_Ύψους"
 
     val REQUIRED_DAILY_SUMMARY_HEADERS = listOf(
         "Ημερομηνία",
@@ -65,7 +68,10 @@ object GoogleSheetsSchema {
         "Πραγματική_Ζύγιση",
     )
 
-    val DAILY_SUMMARY_HEADERS = REQUIRED_DAILY_SUMMARY_HEADERS + KPI_SUPPLEMENT_PER_FEEDING_HEADER
+    val DAILY_SUMMARY_HEADERS = REQUIRED_DAILY_SUMMARY_HEADERS +
+        KPI_SUPPLEMENT_PER_FEEDING_HEADER +
+        HEIGHT_CM_HEADER +
+        ACTUAL_HEIGHT_HEADER
 
     val FEEDING_SLOTS_HEADERS = listOf(
         "Ημερομηνία",
@@ -98,6 +104,8 @@ internal data class DailyHeaderIndices(
     val weightIdx: Int,
     val actualWeightIdx: Int,
     val kpiIdx: Int?,
+    val heightIdx: Int? = null,
+    val actualHeightIdx: Int? = null,
 )
 
 /**

@@ -198,6 +198,85 @@ internal fun MonthlySummaryCard(
                     }
                 }
             }
+
+            val latestHeight = uiState.latestDisplayHeight
+            if (latestHeight != null) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.dayOneColors.heightContainer.copy(
+                        alpha = if (isDarkTheme) 0.78f else 0.68f,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("monthly_summary_height"),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                            .dayOneAnimateContentSize(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            uiState.latestHeightSubtitle?.let { heightSubtitle ->
+                                AutoSizeSingleLineText(
+                                    text = heightSubtitle,
+                                    style = MaterialTheme.typography.labelMedium.tabularNumbers().copy(
+                                        fontWeight = FontWeight.Normal,
+                                        lineHeight = 1.35.em,
+                                        letterSpacing = (-0.1).sp,
+                                    ),
+                                    color = MaterialTheme.dayOneColors.onHeightContainer.copy(alpha = 0.85f),
+                                    minFontSize = 10.sp,
+                                    maxFontSize = 12.sp,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                            uiState.latestHeightStyledText?.let { styledHeightText ->
+                                AutoSizeSingleLineText(
+                                    text = styledHeightText,
+                                    style = MaterialTheme.typography.titleMedium.tabularNumbers().copy(
+                                        lineHeight = 1.35.em,
+                                    ),
+                                    color = MaterialTheme.dayOneColors.onHeightContainer,
+                                    minFontSize = 13.sp,
+                                    maxFontSize = 16.sp,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+
+                        val latestHeightDelta = uiState.latestHeightDelta
+                        val styledHeightDeltaText = uiState.latestHeightDeltaStyledText
+                        if (latestHeightDelta != null && styledHeightDeltaText != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Icon(
+                                    imageVector = latestHeightDelta.trendIcon(),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.dayOneColors.onHeightContainer,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                AutoSizeSingleLineText(
+                                    text = styledHeightDeltaText,
+                                    style = MaterialTheme.typography.labelSmall.tabularNumbers().copy(
+                                        lineHeight = 1.35.em,
+                                    ),
+                                    color = MaterialTheme.dayOneColors.onHeightContainer,
+                                    minFontSize = 9.5.sp,
+                                    maxFontSize = 12.sp,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 

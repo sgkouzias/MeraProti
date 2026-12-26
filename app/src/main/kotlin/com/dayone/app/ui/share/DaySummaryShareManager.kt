@@ -211,6 +211,7 @@ object DaySummaryShareManager {
     fun chartMetricFileSlug(metric: TimeSeriesMetric): String = when (metric) {
         TimeSeriesMetric.FEEDINGS -> "feedings"
         TimeSeriesMetric.WEIGHT -> "weight"
+        TimeSeriesMetric.HEIGHT -> "height"
         TimeSeriesMetric.SUPPLEMENT_ML -> "supplement_ml"
         TimeSeriesMetric.SUPPLEMENT_PER_FEEDING -> "supplement_per_feeding"
         TimeSeriesMetric.URINE_COUNT -> "urine"

@@ -114,7 +114,7 @@ data class FeedingSlot(
 )
 
 /**
- * Daily care record aggregating feeding slots, diaper counts, and optional actual weight.
+ * Daily care record aggregating feeding slots, diaper counts, optional actual weight, and optional actual height.
  *
  * [hasBreastMilk], [supplementMl], and [supplementPerFeedingMl] are always derived from
  * [feedingSlots] so daily totals and status indicators stay consistent with individual entries.
@@ -126,6 +126,8 @@ data class DayRecord(
     val weightGrams: Float? = null,
     val isActualWeightMeasurement: Boolean = false,
     val feedingSlots: List<FeedingSlot> = emptyList(),
+    val heightMm: Int? = null,
+    val isActualHeightMeasurement: Boolean = false,
 ) {
     val hasBreastMilk: Boolean
         get() = hasBreastMilkInSlots(feedingSlots)
@@ -151,12 +153,22 @@ data class DayRecord(
             supplementMl > 0 ||
             urineCount > 0 ||
             stoolCount > 0 ||
-            (isActualWeightMeasurement && weightGrams != null)
+            (isActualWeightMeasurement && weightGrams != null) ||
+            (isActualHeightMeasurement && heightMm != null)
 
     val actualWeightDisplay: WeightDisplay?
         get() = weightGrams?.takeIf { isActualWeightMeasurement }?.let { grams ->
             WeightDisplay(
                 grams = grams,
+                isActual = true,
+                measuredOnDate = date,
+            )
+        }
+
+    val actualHeightDisplay: HeightDisplay?
+        get() = heightMm?.takeIf { isActualHeightMeasurement }?.let { mm ->
+            HeightDisplay(
+                heightMm = mm,
                 isActual = true,
                 measuredOnDate = date,
             )
@@ -236,6 +248,37 @@ data class WeightDisplay(
     val measuredOnDate: LocalDate,
 )
 
+/** Height (length) value in canonical millimeters paired with whether it is an actual measurement or carried forward. */
+data class HeightDisplay(
+    val heightMm: Int,
+    val isActual: Boolean,
+    val measuredOnDate: LocalDate,
+) {
+    val heightCm: Float
+        get() = heightMm / 10f
+}
+
+/** Computed height change relative to the previous actual measurement and/or birth height. */
+data class HeightDeltaSummary(
+    val currentHeightMm: Int,
+    val currentDate: LocalDate,
+    val previousActualHeightMm: Int? = null,
+    val previousActualDate: LocalDate? = null,
+    val deltaFromPreviousMm: Int? = null,
+    val birthHeightMm: Int? = null,
+    val birthDate: LocalDate? = null,
+    val deltaFromBirthMm: Int? = null,
+) {
+    val isPreviousSameAsBirth: Boolean
+        get() = previousActualDate != null && birthDate != null && previousActualDate == birthDate
+
+    val hasAnyDelta: Boolean
+        get() = deltaFromPreviousMm != null || deltaFromBirthMm != null
+
+    val primaryDeltaMm: Int
+        get() = deltaFromPreviousMm ?: deltaFromBirthMm ?: 0
+}
+
 /** Computed weight change relative to the previous actual measurement and/or birth weight. */
 data class WeightDeltaSummary(
     val currentWeightGrams: Float,
@@ -268,6 +311,7 @@ data class ResolvedDaySummary(
     val stoolCount: Int,
     val weightDisplay: WeightDisplay?,
     val hasAnyLoggedData: Boolean,
+    val heightDisplay: HeightDisplay? = null,
 ) {
     val supplementPerFeedingMl: Float?
         get() = computeSupplementPerFeedingMl(supplementMl, feedingCount)
@@ -276,6 +320,7 @@ data class ResolvedDaySummary(
 enum class TimeSeriesMetric {
     FEEDINGS,
     WEIGHT,
+    HEIGHT,
     SUPPLEMENT_ML,
     SUPPLEMENT_PER_FEEDING,
     STOOL_COUNT,
@@ -311,6 +356,8 @@ data class SelectedDatesSummary(
     val latestWeightDelta: WeightDeltaSummary?,
     val notes: List<SummaryNoteEntry> = emptyList(),
     val ageRangeLabel: String? = null,
+    val latestHeight: HeightDisplay? = null,
+    val latestHeightDelta: HeightDeltaSummary? = null,
 ) {
     val selectedDaysCount: Int
         get() = selectedDates.size

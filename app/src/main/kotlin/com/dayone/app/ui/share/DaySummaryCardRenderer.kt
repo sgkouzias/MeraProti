@@ -20,6 +20,7 @@ import com.dayone.app.domain.formatter.DATE_NUMERIC_FORMATTER
 import com.dayone.app.domain.formatter.DAY_MONTH_SHORT_FORMATTER
 import com.dayone.app.domain.formatter.DayShareSummaryInput
 import com.dayone.app.domain.formatter.FeedingBreakdownFormatter
+import com.dayone.app.domain.formatter.HeightFormatter
 import com.dayone.app.domain.formatter.PeriodShareSummaryInput
 import com.dayone.app.domain.formatter.SelectedDatesShareSummaryInput
 import com.dayone.app.domain.formatter.SummaryShareFormatter
@@ -31,6 +32,8 @@ import com.dayone.app.domain.formatter.formatWeightGramsAndKg
 import com.dayone.app.domain.formatter.normalizeWhitespace
 import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.domain.model.FeedingBreakdown
+import com.dayone.app.domain.model.HeightDeltaSummary
+import com.dayone.app.domain.model.HeightDisplay
 import com.dayone.app.domain.model.SummaryNoteEntry
 import com.dayone.app.domain.model.WeightDeltaSummary
 import com.dayone.app.domain.model.WeightDisplay
@@ -38,6 +41,9 @@ import com.dayone.app.domain.model.computeSupplementPerFeedingMl
 import com.dayone.app.ui.theme.CategoryFeedingsContainerLight
 import com.dayone.app.ui.theme.CategoryFeedingsLight
 import com.dayone.app.ui.theme.CategoryFeedingsOnContainerLight
+import com.dayone.app.ui.theme.CategoryHeightContainerLight
+import com.dayone.app.ui.theme.CategoryHeightLight
+import com.dayone.app.ui.theme.CategoryHeightOnContainerLight
 import com.dayone.app.ui.theme.CategoryStoolContainerLight
 import com.dayone.app.ui.theme.CategoryStoolLight
 import com.dayone.app.ui.theme.CategoryStoolOnContainerLight
@@ -84,6 +90,10 @@ data class DaySummaryCardModel(
     val hasWeight: Boolean,
     val notes: List<String>,
     val overflowNotesCount: Int,
+    val heightValue: String? = null,
+    val heightStatusBadge: String? = null,
+    val heightDeltaLabel: String? = null,
+    val hasHeight: Boolean = false,
 )
 
 /** Builds and renders a clean, warm-linen Greek daily summary card PNG completely offline. */
@@ -170,6 +180,19 @@ object DaySummaryCardRenderer {
             null
         }
 
+        val height = effective.heightDisplay
+        val heightValue = height?.let { HeightFormatter.formatHeight(it.heightMm) }
+        val heightStatusBadge = when {
+            height == null -> null
+            height.isActual -> "Πραγματική μέτρηση"
+            else -> "Από ${DATE_NUMERIC_FORMATTER.format(height.measuredOnDate)}"
+        }
+        val heightDeltaLabel = if (height?.isActual == true && effective.heightDelta?.hasAnyDelta == true) {
+            HeightFormatter.formatDeltaCompact(effective.heightDelta)
+        } else {
+            null
+        }
+
         val sortedNotes = SummaryShareFormatter.normalizeSortedNotes(effective.notes)
         val visibleNotes = sortedNotes
             .take(MAX_RENDERED_NOTES)
@@ -199,6 +222,10 @@ object DaySummaryCardRenderer {
             hasWeight = weight != null,
             notes = visibleNotes,
             overflowNotesCount = overflowNotesCount,
+            heightValue = heightValue,
+            heightStatusBadge = heightStatusBadge,
+            heightDeltaLabel = heightDeltaLabel,
+            hasHeight = height != null,
         )
     }
 
@@ -245,6 +272,8 @@ object DaySummaryCardRenderer {
             latestWeightDelta = effective.latestWeightDelta,
             visibleNotes = visibleNotes,
             overflowNotesCount = overflowCount,
+            latestHeight = effective.latestHeight,
+            latestHeightDelta = effective.latestHeightDelta,
         )
     }
 
@@ -287,6 +316,8 @@ object DaySummaryCardRenderer {
             latestWeightDelta = summary.latestWeightDelta,
             visibleNotes = visibleNotes,
             overflowNotesCount = overflowCount,
+            latestHeight = summary.latestHeight,
+            latestHeightDelta = summary.latestHeightDelta,
         )
     }
 
@@ -305,6 +336,8 @@ object DaySummaryCardRenderer {
         latestWeightDelta: WeightDeltaSummary?,
         visibleNotes: List<String>,
         overflowNotesCount: Int,
+        latestHeight: HeightDisplay? = null,
+        latestHeightDelta: HeightDeltaSummary? = null,
     ): DaySummaryCardModel {
         val feedingsSubtitle = buildFeedingsCardSubtitle(
             totalFeedings = totalFeedings,
@@ -326,6 +359,17 @@ object DaySummaryCardRenderer {
         } else {
             null
         }
+        val heightValue = latestHeight?.let { HeightFormatter.formatHeight(it.heightMm) }
+        val heightStatusBadge = when {
+            latestHeight == null -> null
+            latestHeight.isActual -> "Πραγματική (${DATE_NUMERIC_FORMATTER.format(latestHeight.measuredOnDate)})"
+            else -> "Από ${DATE_NUMERIC_FORMATTER.format(latestHeight.measuredOnDate)}"
+        }
+        val heightDeltaLabel = if (latestHeight?.isActual == true && latestHeightDelta?.hasAnyDelta == true) {
+            HeightFormatter.formatDeltaCompact(latestHeightDelta)
+        } else {
+            null
+        }
         return DaySummaryCardModel(
             numericDateLabel = pillLabel,
             fullDateLabel = subtitleLabel,
@@ -343,6 +387,10 @@ object DaySummaryCardRenderer {
             hasWeight = latestWeight != null,
             notes = visibleNotes,
             overflowNotesCount = overflowNotesCount,
+            heightValue = heightValue,
+            heightStatusBadge = heightStatusBadge,
+            heightDeltaLabel = heightDeltaLabel,
+            hasHeight = latestHeight != null,
         )
     }
 
@@ -442,6 +490,11 @@ object DaySummaryCardRenderer {
         val weightValuePaint = textPaint(38f, weightValueColor.toArgb(), boldTypeface)
         val weightDeltaPaint = textPaint(25f, CategoryWeightLight.toArgb(), mediumTypeface)
 
+        val heightLabelPaint = textPaint(25f, CategoryHeightLight.toArgb(), mediumTypeface)
+        val heightBadgePaint = textPaint(22f, CategoryHeightLight.toArgb(), mediumTypeface)
+        val heightValuePaint = textPaint(38f, CategoryHeightOnContainerLight.toArgb(), boldTypeface)
+        val heightDeltaPaint = textPaint(25f, CategoryHeightLight.toArgb(), mediumTypeface)
+
         val notesHeaderPaint = textPaint(26f, CreamMutedInk.toArgb(), boldTypeface)
         val noteTextPaint = textPaint(25f, CreamInk.toArgb(), regularTypeface)
         val noteOverflowPaint = textPaint(23f, CreamMutedInk.toArgb(), mediumTypeface)
@@ -457,6 +510,18 @@ object DaySummaryCardRenderer {
         val weightValueLayout = buildStaticLayout(model.weightValue, weightValuePaint, weightInnerWidth, 1.18f)
         val weightDeltaLayout = model.weightDeltaLabel?.let {
             buildStaticLayout(it, weightDeltaPaint, weightInnerWidth, 1.22f)
+        }
+        val heightValueLayout = if (model.hasHeight && model.heightValue != null) {
+            buildStaticLayout(model.heightValue, heightValuePaint, weightInnerWidth, 1.18f)
+        } else {
+            null
+        }
+        val heightDeltaLayout = if (model.hasHeight) {
+            model.heightDeltaLabel?.let {
+                buildStaticLayout(it, heightDeltaPaint, weightInnerWidth, 1.22f)
+            }
+        } else {
+            null
         }
 
         val noteInnerWidth = (contentWidth - 2f * TILE_PADDING_H).roundToInt().coerceAtLeast(160)
@@ -497,6 +562,13 @@ object DaySummaryCardRenderer {
         val weightContentHeight = weightHeaderHeight + 14f + weightValueLayout.height +
             (weightDeltaLayout?.let { 12f + it.height } ?: 0f)
         val weightCardHeight = TILE_PADDING_V * 2f + weightContentHeight
+        val heightCardHeight = if (heightValueLayout != null) {
+            val heightContentHeight = weightHeaderHeight + 14f + heightValueLayout.height +
+                (heightDeltaLayout?.let { 12f + it.height } ?: 0f)
+            TILE_PADDING_V * 2f + heightContentHeight
+        } else {
+            0f
+        }
 
         val notesCardHeight = if (noteLayouts.isNotEmpty()) {
             val notesBodyHeight = noteLayouts.sumOf { it.height } + (noteLayouts.size - 1).coerceAtLeast(0) * 14f
@@ -513,6 +585,7 @@ object DaySummaryCardRenderer {
             row1Height + TILE_GAP +
             row2Height + TILE_GAP +
             weightCardHeight +
+            (if (heightCardHeight > 0f) TILE_GAP + heightCardHeight else 0f) +
             (if (notesCardHeight > 0f) SECTION_GAP + notesCardHeight else 0f) +
             CARD_PADDING
 
@@ -748,6 +821,51 @@ object DaySummaryCardRenderer {
                 drawStaticLayout(canvas, it, weightRect.left + TILE_PADDING_H, wy)
             }
             y += weightCardHeight
+
+            // Optional full-width Height card
+            if (heightValueLayout != null) {
+                y += TILE_GAP
+                val heightRect = RectF(contentLeft, y, contentLeft + contentWidth, y + heightCardHeight)
+                fillPaint.color = CategoryHeightContainerLight.toArgb()
+                canvas.drawRoundRect(heightRect, TILE_CORNER_RADIUS, TILE_CORNER_RADIUS, fillPaint)
+
+                val heightHeaderCenterY = heightRect.top + TILE_PADDING_V + weightHeaderHeight / 2f
+                canvas.drawText(
+                    "Ύψος",
+                    heightRect.left + TILE_PADDING_H,
+                    centeredBaseline(heightHeaderCenterY, heightLabelPaint),
+                    heightLabelPaint,
+                )
+
+                model.heightStatusBadge?.let { badgeText ->
+                    val badgePadH = 16f
+                    val badgeH = 36f
+                    val badgeW = heightBadgePaint.measureText(badgeText) + badgePadH * 2f
+                    val badgeRect = RectF(
+                        heightRect.right - TILE_PADDING_H - badgeW,
+                        heightHeaderCenterY - badgeH / 2f,
+                        heightRect.right - TILE_PADDING_H,
+                        heightHeaderCenterY + badgeH / 2f,
+                    )
+                    fillPaint.color = CreamSurface.copy(alpha = 0.72f).toArgb()
+                    canvas.drawRoundRect(badgeRect, badgeH / 2f, badgeH / 2f, fillPaint)
+                    canvas.drawText(
+                        badgeText,
+                        badgeRect.left + badgePadH,
+                        centeredBaseline(heightHeaderCenterY, heightBadgePaint),
+                        heightBadgePaint,
+                    )
+                }
+
+                var hy = heightRect.top + TILE_PADDING_V + weightHeaderHeight + 14f
+                drawStaticLayout(canvas, heightValueLayout, heightRect.left + TILE_PADDING_H, hy)
+                hy += heightValueLayout.height
+                heightDeltaLayout?.let {
+                    hy += 12f
+                    drawStaticLayout(canvas, it, heightRect.left + TILE_PADDING_H, hy)
+                }
+                y += heightCardHeight
+            }
 
             // Optional Notes Card
             if (noteLayouts.isNotEmpty()) {

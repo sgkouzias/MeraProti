@@ -10,6 +10,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -59,6 +60,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -188,211 +190,187 @@ fun TimeSeriesScreen(
                 ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // Metrics Selector
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                items(TimeSeriesMetric.entries, key = { it.name }) { metric ->
-                    FilterChip(
-                        selected = uiState.selectedMetric == metric,
-                        onClick = {
-                            if (uiState.selectedMetric != metric) {
-                                haptic.performSegmentSwitch()
-                            }
-                            onSelectMetric(metric)
-                        },
-                        label = {
-                            Text(
-                                text = GreekFormatters.metricLabel(metric),
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(horizontal = 2.dp),
-                            )
-                        },
-                    )
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val isWideLayout = maxWidth >= 720.dp
+                val isMediumTablet = maxWidth >= 600.dp && maxWidth < 720.dp
+                val horizontalPadding = if (isWideLayout || isMediumTablet) 24.dp else 16.dp
+                val chartHeight = when {
+                    isWideLayout && maxHeight < 500.dp -> 200.dp
+                    isWideLayout || isMediumTablet -> 280.dp
+                    else -> 240.dp
                 }
-            }
 
-            // Range Selector + Optional Month Shift
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                items(TimeSeriesRange.entries, key = { it.name }) { range ->
-                    FilterChip(
-                        selected = uiState.selectedRange == range,
-                        onClick = {
-                            if (uiState.selectedRange != range) {
-                                haptic.performSegmentSwitch()
-                            }
-                            onSelectRange(range)
-                        },
-                        label = {
-                            Text(
-                                text = GreekFormatters.rangeLabel(range),
-                                style = MaterialTheme.typography.labelLarge.tabularNumbers(),
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(horizontal = 2.dp),
-                            )
-                        },
-                    )
-                }
-            }
-
-            AnimatedVisibility(
-                visible = uiState.selectedRange == TimeSeriesRange.SELECTED_MONTH,
-                enter = fadeIn(DayOneMotion.mediumTween()) + expandVertically(DayOneMotion.mediumTween()),
-                exit = fadeOut(DayOneMotion.exitTween()) + shrinkVertically(DayOneMotion.exitTween()),
-                modifier = Modifier.padding(horizontal = 16.dp),
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(
-                        0.75.dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-                    ),
+                Column(
                     modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                    // Metrics Selector
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = horizontalPadding),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        IconButton(onClick = { onShiftMonth(-1) }) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                                contentDescription = "Προηγούμενος μήνας",
-                            )
-                        }
-                        AutoSizeSingleLineText(
-                            text = GreekFormatters.formatMonthYear(uiState.referenceMonth),
-                            style = MaterialTheme.typography.titleMedium.tabularNumbers(),
-                            minFontSize = 13.sp,
-                            maxFontSize = 16.sp,
-                        )
-                        IconButton(onClick = { onShiftMonth(1) }) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                contentDescription = "Επόμενος μήνας",
+                        items(TimeSeriesMetric.entries, key = { it.name }) { metric ->
+                            FilterChip(
+                                selected = uiState.selectedMetric == metric,
+                                onClick = {
+                                    if (uiState.selectedMetric != metric) {
+                                        haptic.performSegmentSwitch()
+                                    }
+                                    onSelectMetric(metric)
+                                },
+                                label = {
+                                    Text(
+                                        text = GreekFormatters.metricLabel(metric),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(horizontal = 2.dp),
+                                    )
+                                },
                             )
                         }
                     }
-                }
-            }
 
-            // Main Chart Card
-            DayOneSectionCard(
-                modifier = Modifier.padding(horizontal = 16.dp),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .padding(16.dp)
-                        .dayOneAnimateContentSize(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        text = GreekFormatters.metricFullTitle(uiState.selectedMetric),
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 2.dp),
-                    )
+                    // Range Selector + Optional Month Shift
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = horizontalPadding),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        items(TimeSeriesRange.entries, key = { it.name }) { range ->
+                            FilterChip(
+                                selected = uiState.selectedRange == range,
+                                onClick = {
+                                    if (uiState.selectedRange != range) {
+                                        haptic.performSegmentSwitch()
+                                    }
+                                    onSelectRange(range)
+                                },
+                                label = {
+                                    Text(
+                                        text = GreekFormatters.rangeLabel(range),
+                                        style = MaterialTheme.typography.labelLarge.tabularNumbers(),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(horizontal = 2.dp),
+                                    )
+                                },
+                            )
+                        }
+                    }
 
                     AnimatedVisibility(
-                        visible = uiState.selectedMetric == TimeSeriesMetric.WEIGHT,
-                        enter = fadeIn(DayOneMotion.fastTween()) + expandVertically(DayOneMotion.fastTween()),
+                        visible = uiState.selectedRange == TimeSeriesRange.SELECTED_MONTH,
+                        enter = fadeIn(DayOneMotion.mediumTween()) + expandVertically(DayOneMotion.mediumTween()),
                         exit = fadeOut(DayOneMotion.exitTween()) + shrinkVertically(DayOneMotion.exitTween()),
+                        modifier = Modifier.padding(horizontal = horizontalPadding),
                     ) {
-                        WeightChartLegend()
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(
+                                0.75.dp,
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                IconButton(onClick = { onShiftMonth(-1) }) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                        contentDescription = "Προηγούμενος μήνας",
+                                    )
+                                }
+                                AutoSizeSingleLineText(
+                                    text = GreekFormatters.formatMonthYear(uiState.referenceMonth),
+                                    style = MaterialTheme.typography.titleMedium.tabularNumbers(),
+                                    minFontSize = 13.sp,
+                                    maxFontSize = 16.sp,
+                                )
+                                IconButton(onClick = { onShiftMonth(1) }) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                        contentDescription = "Επόμενος μήνας",
+                                    )
+                                }
+                            }
+                        }
                     }
 
-                    val hasAnyWeightData = uiState.selectedMetric != TimeSeriesMetric.WEIGHT ||
-                        uiState.points.any { it.value != null }
-
-                    if (!hasAnyWeightData) {
-                        Box(
+                    if (isWideLayout) {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(180.dp),
-                            contentAlignment = Alignment.Center,
+                                .padding(horizontal = horizontalPadding),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.Top,
                         ) {
-                            Text(
-                                text = "Δεν υπάρχουν καταγεγραμμένες ζυγίσεις για αυτό το διάστημα.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
+                            TimeSeriesChartCard(
+                                uiState = uiState,
+                                chartHeight = chartHeight,
+                                onSelectPointIndex = onSelectPointIndex,
+                                modifier = Modifier.weight(1.45f),
                             )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                uiState.selectedPoint?.let { selectedPoint ->
+                                    SelectedDayDetailCard(
+                                        metric = uiState.selectedMetric,
+                                        point = selectedPoint,
+                                        onOpenDayEntry = onOpenDayEntry,
+                                        babyBirthDate = uiState.babyBirthDate,
+                                        today = uiState.today,
+                                    )
+                                }
+                                PeriodSummaryRow(
+                                    metric = uiState.selectedMetric,
+                                    stats = uiState.summaryStats,
+                                )
+                            }
                         }
                     } else {
-                        TimeSeriesChartCanvas(
-                            points = uiState.points,
-                            metric = uiState.selectedMetric,
-                            selectedIndex = uiState.selectedPointIndex,
-                            onSelectIndex = onSelectPointIndex,
-                        )
-                        if (uiState.selectedMetric == TimeSeriesMetric.SUPPLEMENT_PER_FEEDING &&
-                            uiState.points.none { it.value != null }
-                        ) {
-                            Text(
-                                text = "Δεν υπάρχουν ημέρες με μη μηδενικό συμπλήρωμα ανά θηλασμό σε αυτό το διάστημα.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        Box(modifier = Modifier.padding(horizontal = horizontalPadding)) {
+                            TimeSeriesChartCard(
+                                uiState = uiState,
+                                chartHeight = chartHeight,
+                                onSelectPointIndex = onSelectPointIndex,
                             )
                         }
-                        val helperText = if (uiState.selectedMetric == TimeSeriesMetric.WEIGHT && uiState.points.size == 1) {
-                            "1 καταγεγραμμένη ζύγιση σε αυτό το διάστημα"
-                        } else {
-                            "Πατήστε ή σύρετε για λεπτομέρειες"
+
+                        val selectedPoint = uiState.selectedPoint
+                        if (selectedPoint != null) {
+                            Box(modifier = Modifier.padding(horizontal = horizontalPadding)) {
+                                SelectedDayDetailCard(
+                                    metric = uiState.selectedMetric,
+                                    point = selectedPoint,
+                                    onOpenDayEntry = onOpenDayEntry,
+                                    babyBirthDate = uiState.babyBirthDate,
+                                    today = uiState.today,
+                                )
+                            }
                         }
-                        AutoSizeSingleLineText(
-                            text = helperText,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Normal,
-                                fontSize = 11.sp,
-                                lineHeight = 1.35.em,
-                                letterSpacing = (-0.1).sp,
-                            ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            minFontSize = 8.5.sp,
-                            maxFontSize = 11.sp,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+
+                        Box(modifier = Modifier.padding(horizontal = horizontalPadding)) {
+                            PeriodSummaryRow(
+                                metric = uiState.selectedMetric,
+                                stats = uiState.summaryStats,
+                            )
+                        }
                     }
+
+                    Spacer(modifier = Modifier.height(10.dp))
                 }
             }
-
-            val selectedPoint = uiState.selectedPoint
-            if (selectedPoint != null) {
-                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                    SelectedDayDetailCard(
-                        metric = uiState.selectedMetric,
-                        point = selectedPoint,
-                        onOpenDayEntry = onOpenDayEntry,
-                        babyBirthDate = uiState.babyBirthDate,
-                        today = uiState.today,
-                    )
-                }
-            }
-
-            Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                PeriodSummaryRow(
-                    metric = uiState.selectedMetric,
-                    stats = uiState.summaryStats,
-                )
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
         }
     }
 
@@ -406,6 +384,111 @@ fun TimeSeriesScreen(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun TimeSeriesChartCard(
+    uiState: TimeSeriesUiState,
+    chartHeight: Dp,
+    onSelectPointIndex: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    DayOneSectionCard(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .padding(16.dp)
+                .dayOneAnimateContentSize(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = GreekFormatters.metricFullTitle(uiState.selectedMetric),
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
+            )
+
+            AnimatedVisibility(
+                visible = uiState.selectedMetric == TimeSeriesMetric.WEIGHT,
+                enter = fadeIn(DayOneMotion.fastTween()) + expandVertically(DayOneMotion.fastTween()),
+                exit = fadeOut(DayOneMotion.exitTween()) + shrinkVertically(DayOneMotion.exitTween()),
+            ) {
+                WeightChartLegend()
+            }
+
+            AnimatedVisibility(
+                visible = uiState.selectedMetric == TimeSeriesMetric.HEIGHT,
+                enter = fadeIn(DayOneMotion.fastTween()) + expandVertically(DayOneMotion.fastTween()),
+                exit = fadeOut(DayOneMotion.exitTween()) + shrinkVertically(DayOneMotion.exitTween()),
+            ) {
+                HeightChartLegend()
+            }
+
+            val isWeightOrHeight = uiState.selectedMetric == TimeSeriesMetric.WEIGHT ||
+                uiState.selectedMetric == TimeSeriesMetric.HEIGHT
+            val hasAnyMeasurementData = !isWeightOrHeight || uiState.points.any { it.value != null }
+
+            if (!hasAnyMeasurementData) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(180.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (uiState.selectedMetric == TimeSeriesMetric.HEIGHT) {
+                            "Δεν υπάρχουν καταγεγραμμένες μετρήσεις ύψους για αυτό το διάστημα."
+                        } else {
+                            "Δεν υπάρχουν καταγεγραμμένες ζυγίσεις για αυτό το διάστημα."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            } else {
+                TimeSeriesChartCanvas(
+                    points = uiState.points,
+                    metric = uiState.selectedMetric,
+                    selectedIndex = uiState.selectedPointIndex,
+                    onSelectIndex = onSelectPointIndex,
+                    chartHeight = chartHeight,
+                )
+                if (uiState.selectedMetric == TimeSeriesMetric.SUPPLEMENT_PER_FEEDING &&
+                    uiState.points.none { it.value != null }
+                ) {
+                    Text(
+                        text = "Δεν υπάρχουν ημέρες με μη μηδενικό συμπλήρωμα ανά θηλασμό σε αυτό το διάστημα.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                val helperText = when {
+                    uiState.selectedMetric == TimeSeriesMetric.WEIGHT && uiState.points.size == 1 ->
+                        "1 καταγεγραμμένη ζύγιση σε αυτό το διάστημα"
+                    uiState.selectedMetric == TimeSeriesMetric.HEIGHT && uiState.points.size == 1 ->
+                        "1 καταγεγραμμένη μέτρηση ύψους σε αυτό το διάστημα"
+                    else ->
+                        "Πατήστε ή σύρετε για λεπτομέρειες"
+                }
+                AutoSizeSingleLineText(
+                    text = helperText,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Normal,
+                        fontSize = 11.sp,
+                        lineHeight = 1.35.em,
+                        letterSpacing = (-0.1).sp,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    minFontSize = 8.5.sp,
+                    maxFontSize = 11.sp,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
     }
 }
 
@@ -425,6 +508,33 @@ private fun WeightChartLegend() {
         )
         Text(
             text = "Καταγεγραμμένες ζυγίσεις",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Normal,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun HeightChartLegend() {
+    val color = MaterialTheme.dayOneColors.height
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .clip(CircleShape)
+                .background(color),
+        )
+        Text(
+            text = "Καταγεγραμμένες μετρήσεις ύψους",
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Normal,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

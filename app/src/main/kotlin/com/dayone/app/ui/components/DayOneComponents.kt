@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.dayone.app.domain.model.HeightDeltaSummary
 import com.dayone.app.domain.model.WeightDeltaSummary
 import com.dayone.app.ui.theme.DayOneMotion
 import com.dayone.app.ui.theme.performConfirm
@@ -440,5 +441,11 @@ fun <T : Any> RetainedAnimatedVisibility(
 fun WeightDeltaSummary.trendIcon(): ImageVector = when {
     primaryDeltaGrams > 0 -> Icons.AutoMirrored.Rounded.TrendingUp
     primaryDeltaGrams < 0 -> Icons.AutoMirrored.Rounded.TrendingDown
+    else -> Icons.AutoMirrored.Rounded.TrendingFlat
+}
+
+fun HeightDeltaSummary.trendIcon(): ImageVector = when {
+    primaryDeltaMm > 0 -> Icons.AutoMirrored.Rounded.TrendingUp
+    primaryDeltaMm < 0 -> Icons.AutoMirrored.Rounded.TrendingDown
     else -> Icons.AutoMirrored.Rounded.TrendingFlat
 }

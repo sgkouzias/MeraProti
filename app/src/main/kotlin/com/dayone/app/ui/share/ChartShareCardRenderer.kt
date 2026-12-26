@@ -116,6 +116,8 @@ object ChartShareCardRenderer {
         val subtitleNote = when (input.metric) {
             TimeSeriesMetric.WEIGHT ->
                 "Περιλαμβάνονται μόνο πραγματικές ζυγίσεις (χωρίς μεταφορά βάρους)"
+            TimeSeriesMetric.HEIGHT ->
+                "Περιλαμβάνονται μόνο πραγματικές μετρήσεις ύψους (χωρίς μεταφορά ύψους)"
             TimeSeriesMetric.SUPPLEMENT_PER_FEEDING ->
                 "Υπολογίζεται μόνο για ημέρες με συμπλήρωμα > 0 ml"
             else -> when (val count = input.summaryStats.actualMeasurementsCount) {
@@ -132,6 +134,8 @@ object ChartShareCardRenderer {
             when (input.metric) {
                 TimeSeriesMetric.WEIGHT ->
                     "Δεν υπάρχουν καταγεγραμμένες ζυγίσεις για αυτό το διάστημα."
+                TimeSeriesMetric.HEIGHT ->
+                    "Δεν υπάρχουν καταγεγραμμένες μετρήσεις ύψους για αυτό το διάστημα."
                 TimeSeriesMetric.SUPPLEMENT_PER_FEEDING ->
                     "Δεν υπάρχουν ημέρες με μη μηδενικό συμπλήρωμα ανά θηλασμό σε αυτό το διάστημα."
                 else ->

@@ -176,6 +176,24 @@ internal fun SelectedDayDetailCard(
                     )
                 }
             }
+
+            AnimatedVisibility(
+                visible = metric == TimeSeriesMetric.HEIGHT && point.value != null,
+                enter = fadeIn(DayOneMotion.fastTween()) + expandVertically(DayOneMotion.fastTween()),
+                exit = fadeOut(DayOneMotion.exitTween()) + shrinkVertically(DayOneMotion.exitTween()),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.dayOneColors.heightContainer,
+                ) {
+                    Text(
+                        text = "Καταγεγραμμένη μέτρηση ύψους",
+                        style = MaterialTheme.typography.labelMedium.tabularNumbers(),
+                        color = MaterialTheme.dayOneColors.onHeightContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
         }
     }
 }
@@ -281,6 +299,7 @@ internal fun formatPointValue(metric: TimeSeriesMetric, value: Float?): String {
             if (count == 1) "1 θηλασμός" else "$count θηλασμοί"
         }
         TimeSeriesMetric.WEIGHT -> GreekFormatters.formatWeightGramsAndKg(value)
+        TimeSeriesMetric.HEIGHT -> GreekFormatters.formatHeight(value.roundToInt())
         TimeSeriesMetric.SUPPLEMENT_ML -> "${value.roundToInt()} ml"
         TimeSeriesMetric.SUPPLEMENT_PER_FEEDING -> GreekFormatters.formatSupplementPerFeeding(value)
         TimeSeriesMetric.STOOL_COUNT -> {
@@ -298,6 +317,7 @@ internal fun formatStatValue(metric: TimeSeriesMetric, value: Float?): String {
     if (value == null) return "—"
     return when (metric) {
         TimeSeriesMetric.WEIGHT -> GreekFormatters.formatWeightGramsCompact(value)
+        TimeSeriesMetric.HEIGHT -> GreekFormatters.formatHeight(value.roundToInt())
         TimeSeriesMetric.SUPPLEMENT_ML -> "${value.roundToInt()} ml"
         TimeSeriesMetric.SUPPLEMENT_PER_FEEDING -> GreekFormatters.formatSupplementPerFeedingCompact(value)
         else -> String.format(GREEK_LOCALE, "%.1f", value)

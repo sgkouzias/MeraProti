@@ -1,11 +1,14 @@
 package com.dayone.app.domain.sheets
 
 import com.dayone.app.domain.formatter.GREEK_LOCALE
+import com.dayone.app.domain.formatter.HeightFormatter
+import com.dayone.app.domain.formatter.HeightInputParseResult
 import com.dayone.app.domain.formatter.formatTimeMinutes
 import com.dayone.app.domain.model.DayRecord
 import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
 import com.dayone.app.domain.model.computeSupplementPerFeedingMl
+import com.dayone.app.domain.usecase.ResolveHeightCarryForwardUseCase
 import com.dayone.app.domain.usecase.ResolveWeightCarryForwardUseCase
 import com.dayone.app.domain.validation.DayOneValidator
 import com.dayone.app.domain.validation.ValidationError
@@ -23,11 +26,12 @@ import kotlin.math.roundToInt
 internal class GoogleSheetsValidationHelpers(
     private val resolveWeightCarryForward: ResolveWeightCarryForwardUseCase = ResolveWeightCarryForwardUseCase(),
     private val validator: DayOneValidator = DayOneValidator(),
+    private val resolveHeightCarryForward: ResolveHeightCarryForwardUseCase = ResolveHeightCarryForwardUseCase(),
 ) {
 
     /**
      * Converts sorted [records] into exportable daily-summary and feeding-slot cell matrices,
-     * applying weight carry-forward flags and per-feeding supplement KPIs.
+     * applying weight/height carry-forward flags and per-feeding supplement KPIs.
      */
     fun buildExportTables(records: List<DayRecord>): Pair<List<List<ExportCell>>, List<List<ExportCell>>> {
         val sortedRecords = records.sortedBy { it.date }
@@ -37,6 +41,11 @@ internal class GoogleSheetsValidationHelpers(
             dates = dates,
             recordsByDate = recordsByDate,
             priorActualWeight = null,
+        )
+        val resolvedHeights = resolveHeightCarryForward.resolveSeries(
+            dates = dates,
+            recordsByDate = recordsByDate,
+            priorActualHeight = null,
         )
 
         val dailyRows = ArrayList<List<ExportCell>>(sortedRecords.size)
@@ -55,6 +64,18 @@ internal class GoogleSheetsValidationHelpers(
             val actualWeightFlag = when {
                 resolvedWeight == null -> ExportCell.EmptyCell
                 resolvedWeight.isActual -> ExportCell.TextCell("Ναι")
+                else -> ExportCell.TextCell("Όχι")
+            }
+
+            val resolvedHeight = resolvedHeights[record.date]
+            val heightCell = if (resolvedHeight != null) {
+                ExportCell.NumberCell(HeightFormatter.formatExportCm(resolvedHeight.heightMm))
+            } else {
+                ExportCell.EmptyCell
+            }
+            val actualHeightFlag = when {
+                resolvedHeight == null -> ExportCell.EmptyCell
+                resolvedHeight.isActual -> ExportCell.TextCell("Ναι")
                 else -> ExportCell.TextCell("Όχι")
             }
 
@@ -77,6 +98,8 @@ internal class GoogleSheetsValidationHelpers(
                     weightCell,
                     actualWeightFlag,
                     kpiCell,
+                    heightCell,
+                    actualHeightFlag,
                 ),
             )
 
@@ -191,6 +214,8 @@ internal class GoogleSheetsValidationHelpers(
             val stoolStr = row.getOrElse(dailyIndices.stoolIdx) { "" }.trim()
             val weightStr = row.getOrElse(dailyIndices.weightIdx) { "" }.trim()
             val actualWeightStr = row.getOrElse(dailyIndices.actualWeightIdx) { "" }.trim()
+            val heightStr = dailyIndices.heightIdx?.let { row.getOrElse(it) { "" }.trim() }.orEmpty()
+            val actualHeightStr = dailyIndices.actualHeightIdx?.let { row.getOrElse(it) { "" }.trim() }.orEmpty()
 
             val date = parseFlexibleDate(dateStr)
                 ?: return SheetsParseResult.Error("Μη έγκυρη ημερομηνία «$dateStr» στον πίνακα «${GoogleSheetsSchema.SHEET_DAILY_SUMMARY}» (γραμμή $rowNum).")
@@ -261,6 +286,27 @@ internal class GoogleSheetsValidationHelpers(
                 return SheetsParseResult.Error("Δηλώθηκε Πραγματική_Ζύγιση = Ναι χωρίς τιμή βάρους για την ημέρα $date (γραμμή $rowNum).")
             }
 
+            val parsedHeightMm = when (val heightParsed = HeightFormatter.parseInputCm(heightStr)) {
+                HeightInputParseResult.Empty -> null
+                HeightInputParseResult.InvalidFormat,
+                HeightInputParseResult.NonPositive ->
+                    return SheetsParseResult.Error("Μη έγκυρο Ύψος_cm «$heightStr» (γραμμή $rowNum, πρέπει να είναι θετικός αριθμός).")
+                is HeightInputParseResult.Parsed -> heightParsed.heightMm
+            }
+            if (parsedHeightMm != null && parsedHeightMm !in DayOneValidator.MIN_HEIGHT_MM..DayOneValidator.MAX_HEIGHT_MM) {
+                return SheetsParseResult.Error(
+                    "Το Ύψος_cm «$heightStr» είναι εκτός επιτρεπτού εύρους ${DayOneValidator.MIN_HEIGHT_CM} – ${DayOneValidator.MAX_HEIGHT_CM} cm (γραμμή $rowNum).",
+                )
+            }
+            val isActualHeight = when {
+                actualHeightStr.isBlank() -> false
+                else -> parseGreekBoolean(actualHeightStr)
+                    ?: return SheetsParseResult.Error("Μη έγκυρη τιμή Πραγματική_Μέτρηση_Ύψους «$actualHeightStr» (γραμμή $rowNum, αναμένεται Ναι/Όχι).")
+            }
+            if (isActualHeight && parsedHeightMm == null) {
+                return SheetsParseResult.Error("Δηλώθηκε Πραγματική_Μέτρηση_Ύψους = Ναι χωρίς τιμή ύψους για την ημέρα $date (γραμμή $rowNum).")
+            }
+
             val slotsForDay = parsedSlotsByDate[date]
                 .orEmpty()
                 .sortedWith(compareBy<ParsedSlotRow> { it.sequenceNumber }.thenBy { it.slot.timeMinutesOfDay })
@@ -273,6 +319,8 @@ internal class GoogleSheetsValidationHelpers(
                 weightGrams = if (isActualWeight) parsedWeight else null,
                 isActualWeightMeasurement = isActualWeight && parsedWeight != null,
                 feedingSlots = slotsForDay,
+                heightMm = if (isActualHeight) parsedHeightMm else null,
+                isActualHeightMeasurement = isActualHeight && parsedHeightMm != null,
             )
             val recordValidation = validator.validateDayRecord(dayRecord)
             if (recordValidation is ValidationResult.Invalid) {
@@ -310,6 +358,7 @@ internal class GoogleSheetsValidationHelpers(
 
         val totalSlots = finalRecords.sumOf { it.feedingSlots.size }
         val actualWeights = finalRecords.count { it.isActualWeightMeasurement && it.weightGrams != null }
+        val actualHeights = finalRecords.count { it.isActualHeightMeasurement && it.heightMm != null }
 
         return SheetsParseResult.Success(
             ParsedSheetsImport(
@@ -319,6 +368,7 @@ internal class GoogleSheetsValidationHelpers(
                 actualWeightsCount = actualWeights,
                 minDate = finalRecords.firstOrNull()?.date,
                 maxDate = finalRecords.lastOrNull()?.date,
+                actualHeightsCount = actualHeights,
             ),
         )
     }
@@ -434,6 +484,10 @@ internal class GoogleSheetsValidationHelpers(
             "Η τιμή Κένωση υπερβαίνει το όριο των ${DayOneValidator.MAX_DIAPER_COUNT} ανά ημέρα ($context)."
         ValidationError.INVALID_WEIGHT_GRAMS ->
             "Το Βάρος_g είναι εκτός επιτρεπτού εύρους 250 – 25.000 g ($context)."
+        ValidationError.INVALID_HEIGHT_CM ->
+            "Το Ύψος_cm πρέπει να είναι θετικός αριθμός σε cm ($context)."
+        ValidationError.HEIGHT_OUT_OF_RANGE ->
+            "Το Ύψος_cm είναι εκτός επιτρεπτού εύρους ${DayOneValidator.MIN_HEIGHT_CM} – ${DayOneValidator.MAX_HEIGHT_CM} cm ($context)."
         ValidationError.NEGATIVE_SLOT_AMOUNT_ML ->
             "Τα ml συμπληρώματος δεν μπορούν να είναι αρνητικά ($context)."
         ValidationError.SLOT_AMOUNT_ML_TOO_HIGH ->
@@ -473,7 +527,20 @@ internal class GoogleSheetsValidationHelpers(
             "supplement_per_feeding_ml",
         )
 
-        /** Resolves required daily-summary header indices, tolerating optional KPI column variants. */
+        private val OPTIONAL_HEIGHT_HEADER_ALIASES = setOf(
+            GoogleSheetsSchema.HEIGHT_CM_HEADER.lowercase(GREEK_LOCALE),
+            "υψος_cm",
+            "ύψος (cm)",
+            "υψος (cm)",
+            "height_cm",
+        )
+        private val OPTIONAL_ACTUAL_HEIGHT_HEADER_ALIASES = setOf(
+            GoogleSheetsSchema.ACTUAL_HEIGHT_HEADER.lowercase(GREEK_LOCALE),
+            "πραγματικη_μετρηση_υψους",
+            "is_actual_height",
+        )
+
+        /** Resolves required daily-summary header indices, tolerating optional KPI and height column variants. */
         fun resolveDailyHeaderIndices(row: List<String>): DailyHeaderIndices? {
             val headerMap = linkedMapOf<String, Int>()
             row.forEachIndexed { idx, raw ->
@@ -497,6 +564,16 @@ internal class GoogleSheetsValidationHelpers(
                 normalized in OPTIONAL_KPI_HEADER_ALIASES
             }.takeIf { it >= 0 }
 
+            val heightIdx = row.indexOfFirst { cell ->
+                val normalized = cell.trim().lowercase(GREEK_LOCALE)
+                normalized in OPTIONAL_HEIGHT_HEADER_ALIASES
+            }.takeIf { it >= 0 }
+
+            val actualHeightIdx = row.indexOfFirst { cell ->
+                val normalized = cell.trim().lowercase(GREEK_LOCALE)
+                normalized in OPTIONAL_ACTUAL_HEIGHT_HEADER_ALIASES
+            }.takeIf { it >= 0 }
+
             return DailyHeaderIndices(
                 dateIdx = dateIdx,
                 breastMilkIdx = breastMilkIdx,
@@ -507,6 +584,8 @@ internal class GoogleSheetsValidationHelpers(
                 weightIdx = weightIdx,
                 actualWeightIdx = actualWeightIdx,
                 kpiIdx = kpiIdx,
+                heightIdx = heightIdx,
+                actualHeightIdx = actualHeightIdx,
             )
         }
 

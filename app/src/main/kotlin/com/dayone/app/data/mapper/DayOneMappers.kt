@@ -9,6 +9,7 @@ import com.dayone.app.domain.model.BabyProfile
 import com.dayone.app.domain.model.DayRecord
 import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
+import com.dayone.app.domain.model.HeightDisplay
 import com.dayone.app.domain.model.WeightDisplay
 import java.time.LocalDate
 
@@ -25,6 +26,8 @@ fun DayRecordWithSlots.toDomain(): DayRecord {
         weightGrams = dayRecord.weightGrams,
         isActualWeightMeasurement = dayRecord.isActualWeightMeasurement,
         feedingSlots = sortedSlots,
+        heightMm = dayRecord.heightMm,
+        isActualHeightMeasurement = dayRecord.isActualHeightMeasurement,
     )
 }
 
@@ -47,6 +50,8 @@ fun DayRecord.toEntity(): DayRecordEntity = DayRecordEntity(
     stoolCount = stoolCount,
     weightGrams = weightGrams,
     isActualWeightMeasurement = isActualWeightMeasurement && weightGrams != null,
+    heightMm = heightMm,
+    isActualHeightMeasurement = isActualHeightMeasurement && heightMm != null,
 )
 
 fun FeedingSlot.toEntity(): FeedingSlotEntity = FeedingSlotEntity(
@@ -64,6 +69,19 @@ fun DayRecordEntity.toActualWeightDisplay(): WeightDisplay? {
     return if (isActualWeightMeasurement && grams != null) {
         WeightDisplay(
             grams = grams,
+            isActual = true,
+            measuredOnDate = LocalDate.parse(date),
+        )
+    } else {
+        null
+    }
+}
+
+fun DayRecordEntity.toActualHeightDisplay(): HeightDisplay? {
+    val mm = heightMm
+    return if (isActualHeightMeasurement && mm != null) {
+        HeightDisplay(
+            heightMm = mm,
             isActual = true,
             measuredOnDate = LocalDate.parse(date),
         )
