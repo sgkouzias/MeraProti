@@ -724,6 +724,131 @@ class CalendarCellMixedFeedingsUiTest {
     }
 
     @Test
+    fun calendarScreen_landscapeDenseDayWithCmHeight_fontScale1_5_noClippingOrOverflowWithinCellBounds() {
+        val date = LocalDate.of(2026, 12, 18)
+        renderCalendarWithOverride(
+            uiState = worstCase12EachUiState(includeBirthDateInMonth = true, heightMm = 540),
+            widthDp = 640,
+            heightDp = 360,
+            fontScale = 1.5f,
+        )
+
+        val cellNode = composeRule.onNodeWithTag("calendar_cell_$date", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val cellBounds = virtualBoundsInDp(cellNode)
+
+        fun assertInsideCellBounds(label: String, bounds: DpRect) {
+            assertTrue(
+                "Expected '$label' left (${bounds.left}) >= cell left (${cellBounds.left})",
+                bounds.left >= cellBounds.left - 0.5.dp,
+            )
+            assertTrue(
+                "Expected '$label' right (${bounds.right}) <= cell right (${cellBounds.right})",
+                bounds.right <= cellBounds.right + 0.5.dp,
+            )
+            assertTrue(
+                "Expected '$label' top (${bounds.top}) >= cell top (${cellBounds.top})",
+                bounds.top >= cellBounds.top - 0.5.dp,
+            )
+            assertTrue(
+                "Expected '$label' bottom (${bounds.bottom}) <= cell bottom (${cellBounds.bottom})",
+                bounds.bottom <= cellBounds.bottom + 0.5.dp,
+            )
+        }
+
+        fun assertSingleLineNoOverflow(node: SemanticsNodeInteraction, expectedText: String): DpRect {
+            node.performScrollTo().assertIsDisplayed()
+            val layout = getTextLayoutResult(node, expectedText)
+            assertEquals(expectedText, layout.layoutInput.text.text)
+            assertEquals("Expected '$expectedText' strictly on 1 line", 1, layout.lineCount)
+            assertTrue("Expected '$expectedText' without width overflow", !layout.didOverflowWidth)
+            assertTrue("Expected '$expectedText' without height overflow", !layout.didOverflowHeight)
+            assertTrue("Expected '$expectedText' without visual overflow", !layout.hasVisualOverflow)
+            val bounds = virtualBoundsInDp(node)
+            assertInsideCellBounds(expectedText, bounds)
+            return bounds
+        }
+
+        val ageBounds = assertSingleLineNoOverflow(
+            composeRule.onNodeWithTag("calendar_cell_age_$date", useUnmergedTree = true),
+            "ημ. 9",
+        )
+        val feedingsBounds = assertSingleLineNoOverflow(
+            composeRule.onNodeWithText("36 θηλ.", useUnmergedTree = true),
+            "36 θηλ.",
+        )
+
+        val breakdownNode = composeRule.onNodeWithTag("calendar_cell_breakdown_$date", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val breakdownBounds = virtualBoundsInDp(breakdownNode)
+        assertInsideCellBounds("breakdown", breakdownBounds)
+
+        listOf("breast", "supplement", "mixed").forEach { type ->
+            val itemNode = composeRule.onNodeWithTag(
+                "calendar_cell_breakdown_item_${date}_$type",
+                useUnmergedTree = true,
+            ).performScrollTo().assertIsDisplayed()
+            assertInsideCellBounds("breakdown_item_$type", virtualBoundsInDp(itemNode))
+
+            val countNode = composeRule.onNode(
+                hasText("12") and hasParent(hasTestTag("calendar_cell_breakdown_item_${date}_$type")),
+                useUnmergedTree = true,
+            )
+            assertSingleLineNoOverflow(countNode, "12")
+        }
+
+        val supplementBounds = assertSingleLineNoOverflow(
+            composeRule.onNodeWithText("310ml", useUnmergedTree = true),
+            "310ml",
+        )
+        val kpiBounds = assertSingleLineNoOverflow(
+            composeRule.onNodeWithText("8,6ml/θηλ.", useUnmergedTree = true),
+            "8,6ml/θηλ.",
+        )
+        val weightBounds = assertSingleLineNoOverflow(
+            composeRule.onNodeWithText("3,54kg", useUnmergedTree = true),
+            "3,54kg",
+        )
+        val heightBounds = assertSingleLineNoOverflow(
+            composeRule.onNodeWithTag("calendar_cell_height_$date", useUnmergedTree = true),
+            "54 cm",
+        )
+
+        assertTrue(
+            "Expected '36 θηλ.' top (${feedingsBounds.top}) >= 'ημ. 9' bottom (${ageBounds.bottom})",
+            feedingsBounds.top >= ageBounds.bottom - 0.5.dp,
+        )
+        assertTrue(
+            "Expected breakdown top (${breakdownBounds.top}) >= '36 θηλ.' bottom (${feedingsBounds.bottom})",
+            breakdownBounds.top >= feedingsBounds.bottom - 0.5.dp,
+        )
+        assertTrue(
+            "Expected '310ml' top (${supplementBounds.top}) >= breakdown bottom (${breakdownBounds.bottom})",
+            supplementBounds.top >= breakdownBounds.bottom - 0.5.dp,
+        )
+        assertTrue(
+            "Expected '8,6ml/θηλ.' top (${kpiBounds.top}) >= '310ml' bottom (${supplementBounds.bottom})",
+            kpiBounds.top >= supplementBounds.bottom - 0.5.dp,
+        )
+        assertTrue(
+            "Expected '3,54kg' top (${weightBounds.top}) >= '8,6ml/θηλ.' bottom (${kpiBounds.bottom})",
+            weightBounds.top >= kpiBounds.bottom - 0.5.dp,
+        )
+        assertTrue(
+            "Expected '54 cm' top (${heightBounds.top}) >= '3,54kg' bottom (${weightBounds.bottom})",
+            heightBounds.top >= weightBounds.bottom - 0.5.dp,
+        )
+
+        val bottomTail = cellBounds.bottom - heightBounds.bottom
+        assertTrue(
+            "Expected compact bottom tail ($bottomTail) <= 18.dp",
+            bottomTail <= 18.dp,
+        )
+    }
+
+    @Test
     fun calendarScreen_expandedTabletPortrait_scalesIconsNumbersAndLegendWithHighFontScale() {
         renderCalendarWithOverride(
             uiState = worstCase12EachUiState(includeBirthDateInMonth = true),
