@@ -2,6 +2,7 @@ package com.dayone.app.ui.calendar
 
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -9,6 +10,7 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.dayone.app.ui.theme.TABULAR_NUMBERS_FEATURE
 import kotlin.math.roundToInt
@@ -41,6 +43,8 @@ internal object CalendarAdaptiveBounds {
     val EXPANDED_MIN_SHORT_SIDE: Dp = 600.dp
     const val MIN_FONT_SCALE = 1.0f
     const val MAX_FONT_SCALE = 1.5f
+    const val MAX_COMPACT_CELL_FONT_SCALE = 1.30f
+    const val MAX_EXPANDED_CELL_FONT_SCALE = 1.40f
 }
 
 /**
@@ -148,7 +152,8 @@ internal data class CalendarAdaptiveMetrics(
     val screenHorizontalPadding: Dp,
     val screenSectionSpacing: Dp,
     // Grid & weekday header
-    val baseCellHeight: Dp,
+    val minCellHeight: Dp,
+    val maxCellFontScale: Float,
     val weekdayHeaderFontSize: TextUnit,
     val weekdayHeaderVerticalPadding: Dp,
     // Day cell chrome & spacing
@@ -241,26 +246,83 @@ internal data class CalendarAdaptiveMetrics(
     /** Regular style for empty, unselected day numbers. */
     val dayNumberMediumStyle: TextStyle = dayNumberBaseStyle.copy(fontWeight = FontWeight.Medium)
 
+    /** Pre-built compact style for the subtle cell day-of-life label (`ημ. 1`). */
+    val ageDayTextStyle: TextStyle = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontSize = ageDayMaxFont,
+        fontWeight = FontWeight.Medium,
+        lineHeight = 1.06.em,
+        letterSpacing = (-0.1).sp,
+        fontFeatureSettings = TABULAR_NUMBERS_FEATURE,
+        lineHeightStyle = CompactLineHeightStyle,
+        platformStyle = PlatformTextStyle(includeFontPadding = false),
+    )
+
+    /** Pre-built compact style for the primary feedings count line (e.g. `"8 θηλ."`). */
+    val feedingsPrimaryTextStyle: TextStyle = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontSize = feedingsPrimaryMaxFont,
+        fontWeight = FontWeight.Medium,
+        lineHeight = 1.08.em,
+        fontFeatureSettings = TABULAR_NUMBERS_FEATURE,
+        lineHeightStyle = CompactLineHeightStyle,
+        platformStyle = PlatformTextStyle(includeFontPadding = false),
+    )
+
+    /** Pre-built compact style for feeding breakdown numbers next to icons. */
+    val feedingsBreakdownTextStyle: TextStyle = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontSize = breakdownNumberMaxFont,
+        fontWeight = FontWeight.Medium,
+        lineHeight = 1.06.em,
+        letterSpacing = (-0.2).sp,
+        fontFeatureSettings = TABULAR_NUMBERS_FEATURE,
+        lineHeightStyle = CompactLineHeightStyle,
+        platformStyle = PlatformTextStyle(includeFontPadding = false),
+    )
+
+    /** Pre-built compact style for supplement ml, weight, and height cell lines. */
+    val metricLineTextStyle: TextStyle = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontSize = metricMaxFont,
+        lineHeight = 1.06.em,
+        fontFeatureSettings = TABULAR_NUMBERS_FEATURE,
+        lineHeightStyle = CompactLineHeightStyle,
+        platformStyle = PlatformTextStyle(includeFontPadding = false),
+    )
+
+    /** Pre-built compact style for the compact `ml/θηλ.` KPI line. */
+    val kpiLineTextStyle: TextStyle = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontSize = kpiMaxFont,
+        lineHeight = 1.06.em,
+        letterSpacing = (-0.2).sp,
+        fontFeatureSettings = TABULAR_NUMBERS_FEATURE,
+        lineHeightStyle = CompactLineHeightStyle,
+        platformStyle = PlatformTextStyle(includeFontPadding = false),
+    )
+
     /**
-     * Computes the effective row height for a given system [fontScale], clamped to
-     * [CalendarAdaptiveBounds.MIN_FONT_SCALE]..[CalendarAdaptiveBounds.MAX_FONT_SCALE].
+     * Clamps system [fontScale] within [CalendarAdaptiveBounds.MIN_FONT_SCALE]..[maxCellFontScale]
+     * for the dense 7-column calendar grid.
      */
-    fun effectiveCellHeight(fontScale: Float): Dp {
-        val clamped = fontScale.coerceIn(
-            CalendarAdaptiveBounds.MIN_FONT_SCALE,
-            CalendarAdaptiveBounds.MAX_FONT_SCALE,
-        )
-        return (baseCellHeight.value * clamped).dp
+    fun effectiveCellFontScale(fontScale: Float): Float =
+        fontScale.coerceIn(CalendarAdaptiveBounds.MIN_FONT_SCALE, maxCellFontScale)
+
+    /**
+     * Computes the minimum row height for a given system [fontScale], scaling moderately with the
+     * clamped cell font scale while letting content drive taller rows via `IntrinsicSize.Min`.
+     */
+    fun effectiveMinCellHeight(fontScale: Float): Dp {
+        val clamped = effectiveCellFontScale(fontScale)
+        return (minCellHeight.value * (1f + (clamped - 1f) * 0.45f)).dp
     }
 
     /**
      * Computes the day-number circle diameter so high [fontScale] values never clip day digits.
      */
     fun effectiveDayCircleSize(fontScale: Float): Dp {
-        val clamped = fontScale.coerceIn(
-            CalendarAdaptiveBounds.MIN_FONT_SCALE,
-            CalendarAdaptiveBounds.MAX_FONT_SCALE,
-        )
+        val clamped = effectiveCellFontScale(fontScale)
         return maxOf(dayCircleSize, (dayNumberFontSize.value * clamped * 1.32f + 2f).dp)
     }
 
@@ -292,6 +354,15 @@ internal fun resolveCalendarAdaptiveMetrics(
             (CalendarAdaptiveBounds.MAX_SCALE - CalendarAdaptiveBounds.MIN_SCALE)
         ).coerceIn(0f, 1f)
 
+    val maxCellFontScale = when (bucket) {
+        CalendarLayoutBucket.COMPACT_PORTRAIT,
+        CalendarLayoutBucket.COMPACT_MEDIUM_LANDSCAPE,
+        -> CalendarAdaptiveBounds.MAX_COMPACT_CELL_FONT_SCALE
+        CalendarLayoutBucket.EXPANDED_TABLET_PORTRAIT,
+        CalendarLayoutBucket.EXPANDED_TABLET_LANDSCAPE,
+        -> CalendarAdaptiveBounds.MAX_EXPANDED_CELL_FONT_SCALE
+    }
+
     return CalendarAdaptiveMetrics(
         bucket = bucket,
         scaleFactor = scaleFactor,
@@ -299,7 +370,8 @@ internal fun resolveCalendarAdaptiveMetrics(
         screenHorizontalPadding = lerpHalfDp(10.dp, 20.dp, t),
         screenSectionSpacing = lerpHalfDp(14.dp, 20.dp, t),
         // Grid & weekday header
-        baseCellHeight = lerpHalfDp(136.dp, 176.dp, t),
+        minCellHeight = lerpHalfDp(48.dp, 58.dp, t),
+        maxCellFontScale = maxCellFontScale,
         weekdayHeaderFontSize = lerpHalfSp(12.sp, 15.sp, t),
         weekdayHeaderVerticalPadding = lerpHalfDp(9.dp, 12.dp, t),
         // Day cell chrome & spacing
@@ -312,23 +384,23 @@ internal fun resolveCalendarAdaptiveMetrics(
         selectionCheckIconSize = lerpHalfDp(11.dp, 15.dp, t),
         cornerBadgeInset = lerpHalfDp(2.5.dp, 5.dp, t),
         cellHorizontalPadding = lerpHalfDp(1.5.dp, 5.dp, t),
-        cellVerticalPadding = lerpHalfDp(3.dp, 6.dp, t),
-        cellSectionSpacing = lerpHalfDp(1.dp, 3.dp, t),
-        cellMetricSpacing = lerpHalfDp(1.dp, 2.5.dp, t),
+        cellVerticalPadding = lerpHalfDp(2.5.dp, 4.5.dp, t),
+        cellSectionSpacing = lerpHalfDp(0.5.dp, 1.5.dp, t),
+        cellMetricSpacing = lerpHalfDp(0.5.dp, 1.5.dp, t),
         // Feedings primary, breakdown, metric & KPI lines
-        feedingsPrimaryMinFont = lerpHalfSp(6.5.sp, 8.5.sp, t),
+        feedingsPrimaryMinFont = lerpHalfSp(6.sp, 8.sp, t),
         feedingsPrimaryMaxFont = lerpHalfSp(11.sp, 15.5.sp, t),
         breakdownIconSize = lerpHalfDp(10.dp, 16.dp, t),
-        breakdownNumberMinFont = lerpHalfSp(6.5.sp, 8.5.sp, t),
+        breakdownNumberMinFont = lerpHalfSp(6.sp, 8.sp, t),
         breakdownNumberMaxFont = lerpHalfSp(8.5.sp, 13.sp, t),
         breakdownItemSpacing = lerpHalfDp(1.5.dp, 6.dp, t),
-        breakdownRowSpacing = lerpHalfDp(1.dp, 2.5.dp, t),
+        breakdownRowSpacing = lerpHalfDp(0.5.dp, 1.5.dp, t),
         breakdownIconNumberGap = lerpHalfDp(0.5.dp, 2.5.dp, t),
-        metricMinFont = lerpHalfSp(7.sp, 9.sp, t),
+        metricMinFont = lerpHalfSp(6.sp, 8.5.sp, t),
         metricMaxFont = lerpHalfSp(10.sp, 14.sp, t),
-        kpiMinFont = lerpHalfSp(5.5.sp, 7.5.sp, t),
+        kpiMinFont = lerpHalfSp(5.sp, 7.sp, t),
         kpiMaxFont = lerpHalfSp(9.sp, 12.5.sp, t),
-        ageDayMinFont = lerpHalfSp(5.5.sp, 7.5.sp, t),
+        ageDayMinFont = lerpHalfSp(5.sp, 7.sp, t),
         ageDayMaxFont = lerpHalfSp(8.sp, 10.5.sp, t),
         // Legend
         legendFeedingIconSize = lerpHalfDp(12.dp, 18.dp, t),

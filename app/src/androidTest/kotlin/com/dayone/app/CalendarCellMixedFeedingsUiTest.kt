@@ -35,9 +35,11 @@ import com.dayone.app.domain.model.DayRecord
 import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
 import com.dayone.app.domain.usecase.ResolveWeightCarryForwardUseCase
+import com.dayone.app.ui.calendar.CalendarAdaptiveBounds
 import com.dayone.app.ui.calendar.CalendarScreen
 import com.dayone.app.ui.calendar.CalendarUiState
 import com.dayone.app.ui.calendar.buildCalendarUiState
+import com.dayone.app.ui.calendar.resolveCalendarAdaptiveMetrics
 import com.dayone.app.ui.theme.DayOneDarkExtendedColors
 import com.dayone.app.ui.theme.DayOneLightExtendedColors
 import com.dayone.app.ui.theme.DayOneTheme
@@ -403,14 +405,23 @@ class CalendarCellMixedFeedingsUiTest {
 
     private fun verifyNarrowWorstCase12EachLayout() {
         val date = LocalDate.of(2026, 12, 18)
-        assertSingleLineNoHeightOverflow("36 θηλ.")
-
         val cellNode = composeRule.onNodeWithContentDescription(
             "Θηλασμοί: 36 (12 μητρικά, 12 συμπλήρωμα, 12 μικτοί)",
             substring = true,
-        ).assertIsDisplayed()
+        ).performScrollTo().assertIsDisplayed()
         val cellBounds = cellNode.getUnclippedBoundsInRoot()
 
+        val ageNode = composeRule.onNodeWithTag("calendar_cell_age_$date", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val ageLayout = getTextLayoutResult(ageNode, "ημ. 9")
+        assertEquals("ημ. 9", ageLayout.layoutInput.text.text)
+        assertEquals("Expected 'ημ. 9' strictly on 1 line", 1, ageLayout.lineCount)
+        assertTrue("Expected 'ημ. 9' without width overflow", !ageLayout.didOverflowWidth)
+        assertTrue("Expected 'ημ. 9' without height overflow", !ageLayout.didOverflowHeight)
+
+        val feedingsLayout = assertSingleLineNoHeightOverflow("36 θηλ.")
+        assertTrue("Expected '36 θηλ.' without width overflow", !feedingsLayout.didOverflowWidth)
         val feedingsBounds = composeRule.onNodeWithText("36 θηλ.", useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
 
@@ -450,13 +461,17 @@ class CalendarCellMixedFeedingsUiTest {
 
         val breakdownBounds = composeRule.onNodeWithTag("calendar_cell_breakdown_$date", useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
+        val supplementLayout = assertSingleLineNoHeightOverflow("310ml")
+        assertTrue("Expected '310ml' without width overflow", !supplementLayout.didOverflowWidth)
         val supplementBounds = composeRule.onNodeWithText("310ml", useUnmergedTree = true)
-            .performScrollTo()
-            .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
+        val kpiLayout = assertSingleLineNoHeightOverflow("8,6ml/θηλ.")
+        assertTrue("Expected '8,6ml/θηλ.' without width overflow", !kpiLayout.didOverflowWidth)
+        val kpiBounds = composeRule.onNodeWithText("8,6ml/θηλ.", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val weightLayout = assertSingleLineNoHeightOverflow("3,54kg")
+        assertTrue("Expected '3,54kg' without width overflow", !weightLayout.didOverflowWidth)
         val weightBounds = composeRule.onNodeWithText("3,54kg", useUnmergedTree = true)
-            .performScrollTo()
-            .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
         val heightNode = composeRule.onNodeWithTag("calendar_cell_height_$date", useUnmergedTree = true)
             .performScrollTo()
@@ -473,6 +488,14 @@ class CalendarCellMixedFeedingsUiTest {
             breakdownBounds.bottom <= supplementBounds.top + 0.5.dp,
         )
         assertTrue(
+            "Expected '8,6ml/θηλ.' (top=${kpiBounds.top}) below '310ml' (bottom=${supplementBounds.bottom})",
+            kpiBounds.top >= supplementBounds.bottom - 0.5.dp,
+        )
+        assertTrue(
+            "Expected '3,54kg' (top=${weightBounds.top}) below '8,6ml/θηλ.' (bottom=${kpiBounds.bottom})",
+            weightBounds.top >= kpiBounds.bottom - 0.5.dp,
+        )
+        assertTrue(
             "Expected '310ml' (bottom=${supplementBounds.bottom}) inside cell (bottom=${cellBounds.bottom})",
             supplementBounds.bottom <= cellBounds.bottom + 0.5.dp,
         )
@@ -487,6 +510,11 @@ class CalendarCellMixedFeedingsUiTest {
         assertTrue(
             "Expected '1,05 m' (bottom=${heightBounds.bottom}) inside cell (bottom=${cellBounds.bottom})",
             heightBounds.bottom <= cellBounds.bottom + 0.5.dp,
+        )
+        val bottomTail = cellBounds.bottom - heightBounds.bottom
+        assertTrue(
+            "Expected compact bottom tail <= 16.dp, got $bottomTail",
+            bottomTail <= 16.dp,
         )
 
         // Verify all 4 legend items wrap cleanly within 320.dp root width
@@ -556,6 +584,113 @@ class CalendarCellMixedFeedingsUiTest {
     }
 
     @Test
+    fun calendarScreen_narrowWidthAndWorstCase12Each_noClipping_fontScale1_5() {
+        renderCalendar(uiState = worstCase12EachUiState(includeBirthDateInMonth = true), widthDp = 320, fontScale = 1.5f)
+        verifyNarrowWorstCase12EachLayout()
+    }
+
+    @Test
+    fun calendarScreen_denseVsEmptyWeekAndSelectedEmptyDay_remainCompactWithoutEmptyTail() {
+        val month = YearMonth.of(2026, 12)
+        val birthDate = LocalDate.of(2026, 12, 10)
+        val denseDate = LocalDate.of(2026, 12, 18)
+        val emptyDate = LocalDate.of(2026, 12, 2)
+        val emptySelectedDate = LocalDate.of(2026, 12, 3)
+
+        val baseState = worstCase12EachUiState(includeBirthDateInMonth = true, heightMm = 1050)
+        val denseRecord = baseState.cells.single { it.date == denseDate }
+        val slots = buildList {
+            repeat(12) { idx ->
+                add(FeedingSlot(id = idx + 1L, dayDate = denseDate, timeMinutesOfDay = idx * 30, feedingType = FeedingType.BREAST))
+            }
+            repeat(12) { idx ->
+                add(
+                    FeedingSlot(
+                        id = idx + 13L,
+                        dayDate = denseDate,
+                        timeMinutesOfDay = 360 + idx * 30,
+                        feedingType = FeedingType.SUPPLEMENT,
+                        amountMl = if (idx == 0) 310 else 0,
+                    ),
+                )
+            }
+            repeat(12) { idx ->
+                add(FeedingSlot(id = idx + 25L, dayDate = denseDate, timeMinutesOfDay = 720 + idx * 30, feedingType = FeedingType.MIXED))
+            }
+        }
+        val uiState = buildCalendarUiState(
+            month = month,
+            today = denseDate,
+            records = listOf(
+                DayRecord(
+                    date = denseDate,
+                    weightGrams = 3540f,
+                    isActualWeightMeasurement = true,
+                    heightMm = 1050,
+                    isActualHeightMeasurement = true,
+                    feedingSlots = slots,
+                ),
+            ),
+            priorWeight = null,
+            babyProfile = BabyProfile(
+                name = "Νίκος",
+                gender = BabyGender.BOY,
+                birthDate = birthDate,
+                isOnboardingCompleted = true,
+            ),
+            resolveWeightCarryForward = resolveWeight,
+            isSelectionMode = true,
+            selectedDates = setOf(emptySelectedDate, denseDate),
+        )
+        assertTrue(denseRecord.summary != null)
+
+        renderCalendarWithOverride(
+            uiState = uiState,
+            widthDp = 360,
+            heightDp = 780,
+            fontScale = 1.0f,
+        )
+
+        val denseBounds = virtualBoundsInDp(
+            composeRule.onNodeWithTag("calendar_cell_$denseDate", useUnmergedTree = true)
+                .performScrollTo()
+                .assertIsDisplayed(),
+        )
+        val heightBounds = virtualBoundsInDp(
+            composeRule.onNodeWithTag("calendar_cell_height_$denseDate", useUnmergedTree = true)
+                .performScrollTo()
+                .assertIsDisplayed(),
+        )
+        val emptyBounds = virtualBoundsInDp(
+            composeRule.onNodeWithTag("calendar_cell_$emptyDate", useUnmergedTree = true)
+                .performScrollTo()
+                .assertIsDisplayed(),
+        )
+        val emptySelectedBounds = virtualBoundsInDp(
+            composeRule.onNodeWithTag("calendar_cell_$emptySelectedDate", useUnmergedTree = true)
+                .performScrollTo()
+                .assertIsDisplayed(),
+        )
+
+        val denseHeight = denseBounds.bottom - denseBounds.top
+        val emptyHeight = emptyBounds.bottom - emptyBounds.top
+        val emptySelectedHeight = emptySelectedBounds.bottom - emptySelectedBounds.top
+        val bottomTail = denseBounds.bottom - heightBounds.bottom
+
+        assertTrue("Expected dense cell height ($denseHeight) < 124.dp", denseHeight < 124.dp)
+        assertTrue("Expected compact bottom tail ($bottomTail) <= 14.dp", bottomTail <= 14.dp)
+        assertTrue("Expected empty cell height ($emptyHeight) in 48..64.dp", emptyHeight in 48.dp..64.dp)
+        assertTrue(
+            "Expected selected empty cell height ($emptySelectedHeight) in 48..64.dp",
+            emptySelectedHeight in 48.dp..64.dp,
+        )
+        assertTrue(
+            "Expected dense week ($denseHeight) to be taller than empty week ($emptyHeight) by >= 25.dp",
+            (denseHeight - emptyHeight) >= 25.dp,
+        )
+    }
+
+    @Test
     fun calendarScreen_compactMediumLandscape_scalesIconsNumbersAndLegendWithoutOverflow() {
         renderCalendarWithOverride(
             uiState = worstCase12EachUiState(includeBirthDateInMonth = true),
@@ -563,7 +698,29 @@ class CalendarCellMixedFeedingsUiTest {
             heightDp = 380,
             fontScale = 1.0f,
         )
-        verifyAdaptiveScaledLayout(widthDp = 780, fontScale = 1.0f)
+        verifyAdaptiveScaledLayout(widthDp = 780, heightDp = 380, fontScale = 1.0f)
+    }
+
+    @Test
+    fun calendarScreen_compactMediumLandscape_fontScale1_35_noOverflowAndCompactHeight() {
+        renderCalendarWithOverride(
+            uiState = worstCase12EachUiState(includeBirthDateInMonth = true),
+            widthDp = 780,
+            heightDp = 380,
+            fontScale = 1.35f,
+        )
+        verifyAdaptiveScaledLayout(widthDp = 780, heightDp = 380, fontScale = 1.35f)
+    }
+
+    @Test
+    fun calendarScreen_compactMediumLandscape_fontScale1_5_noOverflowAndCompactHeight() {
+        renderCalendarWithOverride(
+            uiState = worstCase12EachUiState(includeBirthDateInMonth = true),
+            widthDp = 780,
+            heightDp = 380,
+            fontScale = 1.5f,
+        )
+        verifyAdaptiveScaledLayout(widthDp = 780, heightDp = 380, fontScale = 1.5f)
     }
 
     @Test
@@ -574,7 +731,7 @@ class CalendarCellMixedFeedingsUiTest {
             heightDp = 1024,
             fontScale = 1.35f,
         )
-        verifyAdaptiveScaledLayout(widthDp = 768, fontScale = 1.35f)
+        verifyAdaptiveScaledLayout(widthDp = 768, heightDp = 1024, fontScale = 1.35f)
     }
 
     @Test
@@ -585,11 +742,12 @@ class CalendarCellMixedFeedingsUiTest {
             heightDp = 700,
             fontScale = 1.35f,
         )
-        verifyAdaptiveScaledLayout(widthDp = 1024, fontScale = 1.35f)
+        verifyAdaptiveScaledLayout(widthDp = 1024, heightDp = 700, fontScale = 1.35f)
     }
 
     private fun verifyAdaptiveScaledLayout(
         widthDp: Int,
+        heightDp: Int,
         fontScale: Float,
     ) {
         val date = LocalDate.of(2026, 12, 18)
@@ -599,16 +757,30 @@ class CalendarCellMixedFeedingsUiTest {
         ).performScrollTo().assertIsDisplayed()
         val cellBounds = virtualBoundsInDp(cellNode)
         val cellHeight = cellBounds.bottom - cellBounds.top
-        val minExpectedCellHeight = (136f * fontScale).dp
-        val maxExpectedCellHeight = (176f * fontScale).dp
+        val metrics = resolveCalendarAdaptiveMetrics(widthDp.dp, heightDp.dp)
+        val scaleFraction = (
+            (metrics.scaleFactor - CalendarAdaptiveBounds.MIN_SCALE) /
+                (CalendarAdaptiveBounds.MAX_SCALE - CalendarAdaptiveBounds.MIN_SCALE)
+            ).coerceIn(0f, 1f)
+        val oldBaseCellHeight = 136f + (176f - 136f) * scaleFraction
+        val oldBloatedHeight = (oldBaseCellHeight * fontScale.coerceIn(1f, 1.5f)).dp
         assertTrue(
-            "Expected scaled cell height ($cellHeight) > compact baseline ($minExpectedCellHeight)",
-            cellHeight > minExpectedCellHeight,
+            "Expected compact cell height ($cellHeight) >= 56.dp",
+            cellHeight >= 56.dp,
         )
         assertTrue(
-            "Expected scaled cell height ($cellHeight) <= max bound ($maxExpectedCellHeight)",
-            cellHeight <= maxExpectedCellHeight + 1.dp,
+            "Expected compact cell height ($cellHeight) strictly below old v1.1.8 baseline ($oldBloatedHeight)",
+            cellHeight < oldBloatedHeight,
         )
+
+        val ageNode = composeRule.onNodeWithTag("calendar_cell_age_$date", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val ageLayout = getTextLayoutResult(ageNode, "ημ. 9")
+        assertEquals("ημ. 9", ageLayout.layoutInput.text.text)
+        assertEquals("Expected 'ημ. 9' strictly on 1 line", 1, ageLayout.lineCount)
+        assertTrue("Expected 'ημ. 9' without width overflow", !ageLayout.didOverflowWidth)
+        assertTrue("Expected 'ημ. 9' without height overflow", !ageLayout.didOverflowHeight)
 
         val feedingsLayout = assertSingleLineNoHeightOverflow("36 θηλ.")
         assertTrue(
@@ -658,6 +830,8 @@ class CalendarCellMixedFeedingsUiTest {
 
         val supplementLayout = assertSingleLineNoHeightOverflow("310ml")
         assertTrue("Expected '310ml' without width overflow", !supplementLayout.didOverflowWidth)
+        val kpiLayout = assertSingleLineNoHeightOverflow("8,6ml/θηλ.")
+        assertTrue("Expected '8,6ml/θηλ.' without width overflow", !kpiLayout.didOverflowWidth)
         val weightLayout = assertSingleLineNoHeightOverflow("3,54kg")
         assertTrue("Expected '3,54kg' without width overflow", !weightLayout.didOverflowWidth)
         val heightNode = composeRule.onNodeWithTag("calendar_cell_height_$date", useUnmergedTree = true)
@@ -669,16 +843,32 @@ class CalendarCellMixedFeedingsUiTest {
         assertTrue("Expected '1,05 m' without width overflow", !heightLayout.didOverflowWidth)
         assertTrue("Expected '1,05 m' without height overflow", !heightLayout.didOverflowHeight)
 
+        val ageBounds = virtualBoundsInDp(ageNode)
         val supplementBounds = virtualBoundsInDp(
             composeRule.onNodeWithText("310ml", useUnmergedTree = true),
+        )
+        val kpiBounds = virtualBoundsInDp(
+            composeRule.onNodeWithText("8,6ml/θηλ.", useUnmergedTree = true),
         )
         val weightBounds = virtualBoundsInDp(
             composeRule.onNodeWithText("3,54kg", useUnmergedTree = true),
         )
         val heightBounds = virtualBoundsInDp(heightNode)
         assertTrue(
+            "Expected 'ημ. 9' top (${ageBounds.top}) inside cell (top=${cellBounds.top})",
+            ageBounds.top >= cellBounds.top - 0.5.dp,
+        )
+        assertTrue(
             "Expected '310ml' bottom (${supplementBounds.bottom}) <= cell bottom (${cellBounds.bottom})",
             supplementBounds.bottom <= cellBounds.bottom + 0.5.dp,
+        )
+        assertTrue(
+            "Expected '8,6ml/θηλ.' top (${kpiBounds.top}) >= '310ml' bottom (${supplementBounds.bottom})",
+            kpiBounds.top >= supplementBounds.bottom - 0.5.dp,
+        )
+        assertTrue(
+            "Expected '3,54kg' top (${weightBounds.top}) >= '8,6ml/θηλ.' bottom (${kpiBounds.bottom})",
+            weightBounds.top >= kpiBounds.bottom - 0.5.dp,
         )
         assertTrue(
             "Expected '3,54kg' bottom (${weightBounds.bottom}) <= cell bottom (${cellBounds.bottom})",
@@ -691,6 +881,11 @@ class CalendarCellMixedFeedingsUiTest {
         assertTrue(
             "Expected '1,05 m' bottom (${heightBounds.bottom}) <= cell bottom (${cellBounds.bottom})",
             heightBounds.bottom <= cellBounds.bottom + 0.5.dp,
+        )
+        val bottomTail = cellBounds.bottom - heightBounds.bottom
+        assertTrue(
+            "Expected compact bottom tail ($bottomTail) <= 18.dp",
+            bottomTail <= 18.dp,
         )
 
         composeRule.onNodeWithTag("calendar_legend", useUnmergedTree = true)

@@ -73,7 +73,8 @@ class CalendarAdaptiveMetricsTest {
             assertEquals(1.0f, metrics.scaleFactor, 0.0001f)
             assertEquals(10.dp, metrics.screenHorizontalPadding)
             assertEquals(14.dp, metrics.screenSectionSpacing)
-            assertEquals(136.dp, metrics.baseCellHeight)
+            assertEquals(48.dp, metrics.minCellHeight)
+            assertEquals(CalendarAdaptiveBounds.MAX_COMPACT_CELL_FONT_SCALE, metrics.maxCellFontScale, 0.0001f)
             assertEquals(22.dp, metrics.dayCircleSize)
             assertEquals(12.sp, metrics.dayNumberFontSize)
             assertEquals(14.sp, metrics.dayNumberLineHeight)
@@ -83,21 +84,23 @@ class CalendarAdaptiveMetricsTest {
             assertEquals(11.dp, metrics.selectionCheckIconSize)
             assertEquals(2.5.dp, metrics.cornerBadgeInset)
             assertEquals(1.5.dp, metrics.cellHorizontalPadding)
-            assertEquals(3.dp, metrics.cellVerticalPadding)
-            assertEquals(1.dp, metrics.cellSectionSpacing)
-            assertEquals(1.dp, metrics.cellMetricSpacing)
-            assertEquals(6.5.sp, metrics.feedingsPrimaryMinFont)
+            assertEquals(2.5.dp, metrics.cellVerticalPadding)
+            assertEquals(0.5.dp, metrics.cellSectionSpacing)
+            assertEquals(0.5.dp, metrics.cellMetricSpacing)
+            assertEquals(6.sp, metrics.feedingsPrimaryMinFont)
             assertEquals(11.sp, metrics.feedingsPrimaryMaxFont)
             assertEquals(10.dp, metrics.breakdownIconSize)
-            assertEquals(6.5.sp, metrics.breakdownNumberMinFont)
+            assertEquals(6.sp, metrics.breakdownNumberMinFont)
             assertEquals(8.5.sp, metrics.breakdownNumberMaxFont)
             assertEquals(1.5.dp, metrics.breakdownItemSpacing)
-            assertEquals(1.dp, metrics.breakdownRowSpacing)
+            assertEquals(0.5.dp, metrics.breakdownRowSpacing)
             assertEquals(0.5.dp, metrics.breakdownIconNumberGap)
-            assertEquals(7.sp, metrics.metricMinFont)
+            assertEquals(6.sp, metrics.metricMinFont)
             assertEquals(10.sp, metrics.metricMaxFont)
-            assertEquals(5.5.sp, metrics.kpiMinFont)
+            assertEquals(5.sp, metrics.kpiMinFont)
             assertEquals(9.sp, metrics.kpiMaxFont)
+            assertEquals(5.sp, metrics.ageDayMinFont)
+            assertEquals(8.sp, metrics.ageDayMaxFont)
             assertEquals(12.dp, metrics.legendFeedingIconSize)
             assertEquals(13.dp, metrics.legendDayOneIconSize)
             assertEquals(11.sp, metrics.legendFontSize)
@@ -124,7 +127,7 @@ class CalendarAdaptiveMetricsTest {
 
         val ordered = listOf(compact, landscape, tabletPortrait, tabletLandscape)
         ordered.zipWithNext().forEach { (smaller, larger) ->
-            assertTrue(larger.baseCellHeight > smaller.baseCellHeight)
+            assertTrue(larger.minCellHeight > smaller.minCellHeight)
             assertTrue(larger.dayCircleSize > smaller.dayCircleSize)
             assertTrue(larger.dayNumberFontSize.value > smaller.dayNumberFontSize.value)
             assertTrue(larger.breakdownIconSize > smaller.breakdownIconSize)
@@ -158,7 +161,8 @@ class CalendarAdaptiveMetricsTest {
 
         // Exact max endpoints at huge viewport
         assertEquals(20.dp, huge.screenHorizontalPadding)
-        assertEquals(176.dp, huge.baseCellHeight)
+        assertEquals(58.dp, huge.minCellHeight)
+        assertEquals(CalendarAdaptiveBounds.MAX_EXPANDED_CELL_FONT_SCALE, huge.maxCellFontScale, 0.0001f)
         assertEquals(30.dp, huge.dayCircleSize)
         assertEquals(16.sp, huge.dayNumberFontSize)
         assertEquals(16.dp, huge.breakdownIconSize)
@@ -172,25 +176,70 @@ class CalendarAdaptiveMetricsTest {
             assertTrue(m.breakdownNumberMinFont.value <= m.breakdownNumberMaxFont.value)
             assertTrue(m.metricMinFont.value <= m.metricMaxFont.value)
             assertTrue(m.kpiMinFont.value <= m.kpiMaxFont.value)
+            assertTrue(m.ageDayMinFont.value <= m.ageDayMaxFont.value)
         }
     }
 
     @Test
-    fun `effectiveCellHeight and effectiveDayCircleSize clamp fontScale safely`() {
+    fun `effectiveCellFontScale effectiveMinCellHeight and effectiveDayCircleSize clamp fontScale safely`() {
         val compact = resolveCalendarAdaptiveMetrics(360.dp, 780.dp)
-        assertEquals(136f, compact.effectiveCellHeight(0.85f).value, 0.01f)
-        assertEquals(136f, compact.effectiveCellHeight(1.0f).value, 0.01f)
-        assertEquals(183.6f, compact.effectiveCellHeight(1.35f).value, 0.05f)
-        assertEquals(204f, compact.effectiveCellHeight(1.5f).value, 0.01f)
-        assertEquals(204f, compact.effectiveCellHeight(2.0f).value, 0.01f)
+        val phoneLandscape = resolveCalendarAdaptiveMetrics(780.dp, 380.dp)
+        val tabletPortrait = resolveCalendarAdaptiveMetrics(768.dp, 1024.dp)
+        val tabletLandscape = resolveCalendarAdaptiveMetrics(1024.dp, 700.dp)
+
+        assertEquals(1.0f, compact.effectiveCellFontScale(0.85f), 0.0001f)
+        assertEquals(1.0f, compact.effectiveCellFontScale(1.0f), 0.0001f)
+        assertEquals(1.30f, compact.effectiveCellFontScale(1.30f), 0.0001f)
+        assertEquals(1.30f, compact.effectiveCellFontScale(1.35f), 0.0001f)
+        assertEquals(1.30f, compact.effectiveCellFontScale(1.5f), 0.0001f)
+        assertEquals(1.30f, compact.effectiveCellFontScale(2.0f), 0.0001f)
+
+        assertEquals(1.30f, phoneLandscape.effectiveCellFontScale(1.5f), 0.0001f)
+        assertEquals(1.35f, tabletPortrait.effectiveCellFontScale(1.35f), 0.0001f)
+        assertEquals(1.40f, tabletPortrait.effectiveCellFontScale(1.5f), 0.0001f)
+        assertEquals(1.40f, tabletLandscape.effectiveCellFontScale(2.0f), 0.0001f)
+
+        assertEquals(48f, compact.effectiveMinCellHeight(0.85f).value, 0.01f)
+        assertEquals(48f, compact.effectiveMinCellHeight(1.0f).value, 0.01f)
+        assertEquals(54.48f, compact.effectiveMinCellHeight(1.30f).value, 0.05f)
+        assertEquals(54.48f, compact.effectiveMinCellHeight(1.35f).value, 0.05f)
+        assertEquals(54.48f, compact.effectiveMinCellHeight(1.5f).value, 0.05f)
+        assertEquals(54.48f, compact.effectiveMinCellHeight(2.0f).value, 0.05f)
+
+        val huge = resolveCalendarAdaptiveMetrics(2560.dp, 1600.dp)
+        assertEquals(58f, huge.effectiveMinCellHeight(1.0f).value, 0.01f)
+        assertEquals(68.44f, huge.effectiveMinCellHeight(1.40f).value, 0.05f)
+        assertEquals(68.44f, huge.effectiveMinCellHeight(2.0f).value, 0.05f)
 
         assertEquals(22f, compact.effectiveDayCircleSize(0.85f).value, 0.01f)
         assertEquals(22f, compact.effectiveDayCircleSize(1.0f).value, 0.01f)
         assertTrue(compact.effectiveDayCircleSize(1.35f) > compact.dayCircleSize)
         assertEquals(
-            compact.effectiveDayCircleSize(1.5f).value,
+            compact.effectiveDayCircleSize(1.30f).value,
             compact.effectiveDayCircleSize(2.0f).value,
             0.01f,
         )
+    }
+
+    @Test
+    fun `pre-built compact cell text styles expose explicit max font sizes and tight line heights`() {
+        listOf(
+            resolveCalendarAdaptiveMetrics(360.dp, 780.dp),
+            resolveCalendarAdaptiveMetrics(780.dp, 380.dp),
+            resolveCalendarAdaptiveMetrics(768.dp, 1024.dp),
+            resolveCalendarAdaptiveMetrics(1024.dp, 700.dp),
+        ).forEach { m ->
+            assertEquals(m.ageDayMaxFont, m.ageDayTextStyle.fontSize)
+            assertEquals(m.feedingsPrimaryMaxFont, m.feedingsPrimaryTextStyle.fontSize)
+            assertEquals(m.breakdownNumberMaxFont, m.feedingsBreakdownTextStyle.fontSize)
+            assertEquals(m.metricMaxFont, m.metricLineTextStyle.fontSize)
+            assertEquals(m.kpiMaxFont, m.kpiLineTextStyle.fontSize)
+
+            assertTrue(m.ageDayTextStyle.lineHeight.isEm && m.ageDayTextStyle.lineHeight.value <= 1.1f)
+            assertTrue(m.feedingsPrimaryTextStyle.lineHeight.isEm && m.feedingsPrimaryTextStyle.lineHeight.value <= 1.1f)
+            assertTrue(m.feedingsBreakdownTextStyle.lineHeight.isEm && m.feedingsBreakdownTextStyle.lineHeight.value <= 1.1f)
+            assertTrue(m.metricLineTextStyle.lineHeight.isEm && m.metricLineTextStyle.lineHeight.value <= 1.1f)
+            assertTrue(m.kpiLineTextStyle.lineHeight.isEm && m.kpiLineTextStyle.lineHeight.value <= 1.1f)
+        }
     }
 }

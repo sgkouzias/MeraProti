@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -42,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +66,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -208,8 +211,12 @@ internal fun ClassicMonthlyCalendarCard(
 
             // Classic paper-style 7-column day grid with unified tap / long-press / drag selection
             val weeks = remember(uiState.cells) { uiState.cells.chunked(7) }
-            val fontScale = LocalDensity.current.fontScale
-            val cellHeight = metrics.effectiveCellHeight(fontScale)
+            val baseDensity = LocalDensity.current
+            val effectiveCellFontScale = metrics.effectiveCellFontScale(baseDensity.fontScale)
+            val cellGridDensity = remember(baseDensity.density, effectiveCellFontScale) {
+                Density(density = baseDensity.density, fontScale = effectiveCellFontScale)
+            }
+            val minRowHeight = metrics.effectiveMinCellHeight(baseDensity.fontScale)
             val pressedDateProvider = remember(uiState.displayedMonth) { { pressedDate } }
             val onTodayHighlightConsumed = remember { { highlightTodayOnReturn = false } }
             Column(
@@ -345,40 +352,43 @@ internal fun ClassicMonthlyCalendarCard(
                         }
                     },
             ) {
-                weeks.forEachIndexed { weekIndex, weekCells ->
-                    key(weekIndex) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(cellHeight),
-                        ) {
-                            weekCells.forEachIndexed { dayIndex, cell ->
-                                val cellDate = cell.date
-                                key(cellDate ?: "pad_${weekIndex}_${dayIndex}") {
-                                    val cellModifier = remember(cellDate, cellCoords) {
-                                        if (cellDate != null) {
-                                            Modifier.onGloballyPositioned { coords ->
-                                                cellCoords[cellDate] = coords
+                CompositionLocalProvider(LocalDensity provides cellGridDensity) {
+                    weeks.forEachIndexed { weekIndex, weekCells ->
+                        key(weekIndex) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Min),
+                            ) {
+                                weekCells.forEachIndexed { dayIndex, cell ->
+                                    val cellDate = cell.date
+                                    key(cellDate ?: "pad_${weekIndex}_${dayIndex}") {
+                                        val cellModifier = remember(cellDate, cellCoords) {
+                                            if (cellDate != null) {
+                                                Modifier.onGloballyPositioned { coords ->
+                                                    cellCoords[cellDate] = coords
+                                                }
+                                            } else {
+                                                Modifier
                                             }
-                                        } else {
-                                            Modifier
                                         }
+                                        CalendarDayGridCell(
+                                            cell = cell,
+                                            isDarkTheme = isDarkTheme,
+                                            isSelectionMode = uiState.isSelectionMode,
+                                            pressedDateProvider = pressedDateProvider,
+                                            showRightBorder = dayIndex < 6,
+                                            showBottomBorder = weekIndex < weeks.lastIndex,
+                                            metrics = metrics,
+                                            highlightTodayPulse = cell.isToday && highlightTodayOnReturn,
+                                            onTodayHighlightConsumed = onTodayHighlightConsumed,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
+                                                .heightIn(min = minRowHeight)
+                                                .then(cellModifier),
+                                        )
                                     }
-                                    CalendarDayGridCell(
-                                        cell = cell,
-                                        isDarkTheme = isDarkTheme,
-                                        isSelectionMode = uiState.isSelectionMode,
-                                        pressedDateProvider = pressedDateProvider,
-                                        showRightBorder = dayIndex < 6,
-                                        showBottomBorder = weekIndex < weeks.lastIndex,
-                                        metrics = metrics,
-                                        highlightTodayPulse = cell.isToday && highlightTodayOnReturn,
-                                        onTodayHighlightConsumed = onTodayHighlightConsumed,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .fillMaxHeight()
-                                            .then(cellModifier),
-                                    )
                                 }
                             }
                         }
