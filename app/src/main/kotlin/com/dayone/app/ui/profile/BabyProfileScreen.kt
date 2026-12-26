@@ -37,6 +37,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -90,8 +91,9 @@ fun BabyProfileScreen(
 ) {
     var showDatePicker by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
+    val isMandatoryGate = uiState.isOnboarding || uiState.requiresBirthDateCompletion
 
-    BackHandler(enabled = !uiState.isOnboarding) {
+    BackHandler(enabled = !isMandatoryGate) {
         onBack()
     }
 
@@ -110,13 +112,33 @@ fun BabyProfileScreen(
     }
 
     if (showDatePicker) {
-        val initialMillis = remember(uiState.birthDate) {
-            (uiState.birthDate ?: LocalDate.now())
+        val maxSelectableDate = uiState.maxSelectableDate
+        val initialDate = (uiState.birthDate ?: maxSelectableDate).let { candidate ->
+            if (candidate.isAfter(maxSelectableDate)) maxSelectableDate else candidate
+        }
+        val initialMillis = remember(initialDate) {
+            initialDate
                 .atStartOfDay(ZoneOffset.UTC)
                 .toInstant()
                 .toEpochMilli()
         }
-        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+        val selectableDates = remember(maxSelectableDate) {
+            object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long): Boolean {
+                    val date = Instant.ofEpochMilli(utcTimeMillis)
+                        .atZone(ZoneOffset.UTC)
+                        .toLocalDate()
+                    return !date.isAfter(maxSelectableDate)
+                }
+
+                override fun isSelectableYear(year: Int): Boolean =
+                    year <= maxSelectableDate.year
+            }
+        }
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = initialMillis,
+            selectableDates = selectableDates,
+        )
 
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
@@ -167,11 +189,13 @@ fun BabyProfileScreen(
                         containerColor = MaterialTheme.colorScheme.background,
                     ),
                     navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Πίσω",
-                            )
+                        if (!isMandatoryGate) {
+                            IconButton(onClick = onBack) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = "Πίσω",
+                                )
+                            }
                         }
                     },
                     title = {
@@ -217,6 +241,8 @@ fun BabyProfileScreen(
             ) {
                 if (uiState.isOnboarding) {
                     OnboardingHeader()
+                } else if (uiState.requiresBirthDateCompletion) {
+                    MissingBirthDateGateBanner()
                 }
 
                 BabyPhotoPickerSection(
@@ -292,12 +318,13 @@ fun BabyProfileScreen(
                     }
                 }
 
-                // Birth date (DayOne)
+                // Birth date (DayOne) — mandatory
                 BirthDateSection(
                     birthDate = uiState.birthDate,
                     isDarkTheme = isDarkTheme,
+                    isError = uiState.birthDate == null && uiState.validationError != null,
                     onOpenPicker = { showDatePicker = true },
-                    onSelectToday = { onBirthDateSelect(LocalDate.now()) },
+                    onSelectToday = { onBirthDateSelect(uiState.maxSelectableDate) },
                     onClearDate = onClearBirthDate,
                 )
 
@@ -364,20 +391,7 @@ fun BabyProfileScreen(
                         .height(54.dp),
                 )
 
-                if (uiState.isOnboarding) {
-                    TextButton(
-                        onClick = onSkipOnboarding,
-                        enabled = !uiState.isSaving,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = "Παράλειψη προς το παρόν",
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                } else {
+                if (!uiState.isOnboarding) {
                     HorizontalDivider(
                         modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
                         thickness = 0.75.dp,

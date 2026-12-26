@@ -3,6 +3,7 @@ package com.dayone.app.ui.dayentry
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.dayone.app.domain.formatter.BabyAgeFormatter
 import com.dayone.app.domain.formatter.DayShareSummaryInput
 import com.dayone.app.domain.formatter.SummaryShareFormatter
 import com.dayone.app.domain.formatter.WeightDeltaFormatter
@@ -28,6 +29,7 @@ import com.dayone.app.domain.usecase.SaveDayRecordUseCase
 import com.dayone.app.domain.usecase.SaveRecordResult
 import com.dayone.app.domain.usecase.SlotResult
 import com.dayone.app.domain.validation.DayOneValidator
+import com.dayone.app.domain.validation.ValidationError
 import com.dayone.app.ui.util.GreekFormatters
 import com.dayone.app.ui.util.singleViewModelFactory
 import kotlinx.coroutines.CoroutineDispatcher
@@ -42,6 +44,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalTime
 import kotlin.math.abs
@@ -57,6 +60,8 @@ data class DayEntryUiState(
     val date: LocalDate,
     val babyName: String? = null,
     val babyGender: BabyGender? = null,
+    val babyBirthDate: LocalDate? = null,
+    val today: LocalDate = LocalDate.now(),
     val isBirthDate: Boolean = false,
     val feedingSlots: List<FeedingSlot> = emptyList(),
     val urineCount: Int = 0,
@@ -102,6 +107,15 @@ data class DayEntryUiState(
     val weightDeltaLabel: String?
         get() = weightDelta?.let(WeightDeltaFormatter::formatCompact)
 
+    val isBeforeBirthDate: Boolean
+        get() = babyBirthDate != null && date.isBefore(babyBirthDate)
+
+    val dayAgeLabel: String?
+        get() = BabyAgeFormatter.formatSummaryAge(babyBirthDate, date)
+
+    val isFutureDate: Boolean
+        get() = date.isAfter(today)
+
     val dayShareSummaryInput: DayShareSummaryInput
         get() = DayShareSummaryInput(
             babyName = babyName,
@@ -117,6 +131,8 @@ data class DayEntryUiState(
             weightDisplay = effectiveWeight,
             weightDelta = weightDelta,
             notes = collectSummaryNotesFromSlots(feedingSlots),
+            ageLabel = dayAgeLabel,
+            isBeforeBirthDate = isBeforeBirthDate,
         )
 
     val shareSummaryText: String
@@ -152,6 +168,7 @@ class DayEntryViewModel(
     private val detectHistoricalRecords: DetectHistoricalRecordsUseCase = DetectHistoricalRecordsUseCase(),
     private val computeWeightDelta: ComputeWeightDeltaUseCase = ComputeWeightDeltaUseCase(),
     private val computationDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    private val clock: Clock = Clock.systemDefaultZone(),
 ) : ViewModel() {
 
     private data class SelectedDayRequest(
@@ -160,7 +177,12 @@ class DayEntryViewModel(
     )
 
     private val selectedDayRequest = MutableStateFlow(SelectedDayRequest(initialDate))
-    private val _uiState = MutableStateFlow(DayEntryUiState(date = initialDate))
+    private val _uiState = MutableStateFlow(
+        DayEntryUiState(
+            date = initialDate,
+            today = LocalDate.now(clock),
+        ),
+    )
     val uiState: StateFlow<DayEntryUiState> = _uiState.asStateFlow()
 
     private var activeSessionId: Long? = null
@@ -172,9 +194,11 @@ class DayEntryViewModel(
 
     private data class DayEntryResolvedSnapshot(
         val date: LocalDate,
+        val today: LocalDate,
         val record: DayRecord?,
         val babyName: String?,
         val babyGender: BabyGender?,
+        val babyBirthDate: LocalDate?,
         val isBirthDate: Boolean,
         val isActualWeight: Boolean,
         val resolvedWeight: WeightDisplay?,
@@ -207,9 +231,11 @@ class DayEntryViewModel(
                 )
                 DayEntryResolvedSnapshot(
                     date = date,
+                    today = LocalDate.now(clock),
                     record = record,
                     babyName = babyProfile?.name,
                     babyGender = babyProfile?.gender,
+                    babyBirthDate = babyProfile?.birthDate,
                     isBirthDate = babyProfile?.birthDate == date,
                     isActualWeight = isActual,
                     resolvedWeight = resolvedWeight,
@@ -233,8 +259,10 @@ class DayEntryViewModel(
 
                         val next = prev.copy(
                             date = date,
+                            today = resolved.today,
                             babyName = resolved.babyName,
                             babyGender = resolved.babyGender,
+                            babyBirthDate = resolved.babyBirthDate,
                             isBirthDate = resolved.isBirthDate,
                             feedingSlots = record?.feedingSlots ?: emptyList(),
                             urineCount = record?.urineCount ?: 0,
@@ -263,6 +291,19 @@ class DayEntryViewModel(
     }
 
     fun onSelectDate(newDate: LocalDate) {
+        val today = LocalDate.now(clock)
+        if (newDate.isAfter(today)) {
+            _uiState.update {
+                it.copy(
+                    today = today,
+                    validationMessage = GreekFormatters.validationErrorMessage(
+                        ValidationError.FUTURE_DATE_NOT_ALLOWED,
+                    ),
+                    saveFeedbackMessage = null,
+                )
+            }
+            return
+        }
         hasUnsavedWeightEdit = false
         val sameDate = _uiState.value.date == newDate
         val persistedForSameDate = if (sameDate) latestPersistedRecord else null
@@ -273,6 +314,7 @@ class DayEntryViewModel(
             if (!sameDate) {
                 prev.copy(
                     date = newDate,
+                    today = today,
                     isBirthDate = false,
                     feedingSlots = emptyList(),
                     urineCount = 0,
@@ -293,6 +335,7 @@ class DayEntryViewModel(
                     persistedForSameDate.weightGrams != null
                 prev.copy(
                     date = newDate,
+                    today = today,
                     weightGramsText = persistedForSameDate?.weightGrams
                         ?.takeIf { isActual }
                         ?.roundToInt()
@@ -477,7 +520,7 @@ class DayEntryViewModel(
 
     fun onOpenAddSlotDialog() {
         val state = _uiState.value
-        val now = LocalTime.now()
+        val now = LocalTime.now(clock)
         _uiState.update {
             it.copy(
                 isSlotDialogOpen = true,
@@ -670,6 +713,7 @@ class DayEntryViewModel(
             detectHistoricalRecords: DetectHistoricalRecordsUseCase = DetectHistoricalRecordsUseCase(),
             computeWeightDelta: ComputeWeightDeltaUseCase = ComputeWeightDeltaUseCase(),
             computationDispatcher: CoroutineDispatcher = Dispatchers.Default,
+            clock: Clock = Clock.systemDefaultZone(),
         ): ViewModelProvider.Factory = singleViewModelFactory {
             DayEntryViewModel(
                 initialDate = initialDate,
@@ -680,6 +724,7 @@ class DayEntryViewModel(
                 detectHistoricalRecords = detectHistoricalRecords,
                 computeWeightDelta = computeWeightDelta,
                 computationDispatcher = computationDispatcher,
+                clock = clock,
             )
         }
     }

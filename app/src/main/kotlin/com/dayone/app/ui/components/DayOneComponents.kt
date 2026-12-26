@@ -160,6 +160,7 @@ fun CompactIconButton(
     width: Dp,
     height: Dp,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     Box(
@@ -167,6 +168,7 @@ fun CompactIconButton(
             .size(width = width, height = height)
             .clip(CircleShape)
             .clickable(
+                enabled = enabled,
                 role = Role.Button,
                 onClick = onClick,
             ),

@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.dayone.app.domain.formatter.BabyAgeFormatter
 import com.dayone.app.domain.formatter.GREEK_LOCALE
 import com.dayone.app.domain.model.TimeSeriesMetric
 import com.dayone.app.domain.model.TimeSeriesPoint
@@ -58,12 +59,16 @@ internal fun SelectedDayDetailCard(
     metric: TimeSeriesMetric,
     point: TimeSeriesPoint,
     onOpenDayEntry: (LocalDate) -> Unit,
+    babyBirthDate: LocalDate? = null,
+    today: LocalDate = LocalDate.now(),
 ) {
     val metricColor by animateColorAsState(
         targetValue = MaterialTheme.dayOneColors.forMetric(metric),
         animationSpec = DayOneMotion.mediumTween(),
         label = "detail_metric_color",
     )
+    val pointAgeLabel = BabyAgeFormatter.formatSummaryAge(babyBirthDate, point.date)
+    val isFuturePoint = point.date.isAfter(today)
 
     DayOneSectionCard(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
@@ -103,7 +108,11 @@ internal fun SelectedDayDetailCard(
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         AutoSizeSingleLineText(
-                            text = GreekFormatters.formatFullDate(displayDate),
+                            text = if (pointAgeLabel != null) {
+                                "${GreekFormatters.formatFullDate(displayDate)} • $pointAgeLabel"
+                            } else {
+                                GreekFormatters.formatFullDate(displayDate)
+                            },
                             style = MaterialTheme.typography.titleMedium.tabularNumbers().copy(
                                 fontSize = 15.sp,
                                 lineHeight = 1.38.em,
@@ -127,24 +136,26 @@ internal fun SelectedDayDetailCard(
                     }
                 }
 
-                OutlinedButton(
-                    onClick = { onOpenDayEntry(point.date) },
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Edit,
-                        contentDescription = null,
-                        modifier = Modifier.size(15.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "Επεξεργασία",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
+                if (!isFuturePoint) {
+                    OutlinedButton(
+                        onClick = { onOpenDayEntry(point.date) },
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Επεξεργασία",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
                 }
             }
 

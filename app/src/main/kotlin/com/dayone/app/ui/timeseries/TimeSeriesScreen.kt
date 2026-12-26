@@ -62,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.dayone.app.domain.formatter.BabyAgeFormatter
 import com.dayone.app.domain.model.TimeSeriesMetric
 import com.dayone.app.domain.model.TimeSeriesRange
 import com.dayone.app.ui.components.AutoSizeSingleLineText
@@ -125,8 +126,14 @@ fun TimeSeriesScreen(
                             maxLines = 1,
                             softWrap = false,
                         )
+                        val periodAgeRange = BabyAgeFormatter.formatPeriodAgeRange(
+                            birthDate = uiState.babyBirthDate,
+                            startDate = uiState.startDate,
+                            endDate = uiState.endDate,
+                        )
+                        val dateRangeSubtitle = "${GreekFormatters.formatDayMonth(uiState.startDate)} – ${GreekFormatters.formatShortDate(uiState.endDate)}"
                         Text(
-                            text = "${GreekFormatters.formatDayMonth(uiState.startDate)} – ${GreekFormatters.formatShortDate(uiState.endDate)}",
+                            text = if (periodAgeRange != null) "$dateRangeSubtitle • $periodAgeRange" else dateRangeSubtitle,
                             style = MaterialTheme.typography.labelSmall.tabularNumbers().copy(
                                 fontWeight = FontWeight.Normal,
                             ),
@@ -153,6 +160,7 @@ fun TimeSeriesScreen(
                                 endDate = uiState.endDate,
                                 points = uiState.points,
                                 summaryStats = uiState.summaryStats,
+                                babyBirthDate = uiState.babyBirthDate,
                             )
                         },
                     ) {
@@ -371,6 +379,8 @@ fun TimeSeriesScreen(
                         metric = uiState.selectedMetric,
                         point = selectedPoint,
                         onOpenDayEntry = onOpenDayEntry,
+                        babyBirthDate = uiState.babyBirthDate,
+                        today = uiState.today,
                     )
                 }
             }

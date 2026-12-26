@@ -130,7 +130,10 @@ fun DayEntryScreen(
         topBar = {
             DayEntryTopBar(
                 date = uiState.date,
+                today = uiState.today,
                 isBirthDate = uiState.isBirthDate,
+                dayAgeLabel = uiState.dayAgeLabel,
+                isBeforeBirthDate = uiState.isBeforeBirthDate,
                 hasUnsavedChanges = uiState.hasUnsavedChanges,
                 windowInsets = dayOneTopAppBarWindowInsets(),
                 onBack = { requestNavigation(onBack) },
@@ -273,7 +276,10 @@ fun DayEntryScreen(
 @Composable
 private fun DayEntryTopBar(
     date: LocalDate,
+    today: LocalDate,
     isBirthDate: Boolean,
+    dayAgeLabel: String?,
+    isBeforeBirthDate: Boolean,
     hasUnsavedChanges: Boolean,
     windowInsets: WindowInsets,
     onBack: () -> Unit,
@@ -282,7 +288,7 @@ private fun DayEntryTopBar(
     onSaveRecord: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
-    val today = remember { LocalDate.now() }
+    val canGoNextDay = date.isBefore(today)
     val formattedDate = remember(date) { GreekFormatters.formatFullDate(date) }
     TopAppBar(
         windowInsets = windowInsets,
@@ -370,8 +376,16 @@ private fun DayEntryTopBar(
                             )
                         }
                     } else {
+                        val subtitleText = when {
+                            dayAgeLabel != null && date == today -> "Σήμερα • $dayAgeLabel"
+                            dayAgeLabel != null -> "Ηλικία: $dayAgeLabel"
+                            isBeforeBirthDate && date == today -> "Σημερινή καταγραφή • —"
+                            isBeforeBirthDate -> "Ηλικία: —"
+                            date == today -> "Σημερινή καταγραφή"
+                            else -> "Ημερήσια φόρμα"
+                        }
                         AutoSizeSingleLineText(
-                            text = if (date == today) "Σημερινή καταγραφή" else "Ημερήσια φόρμα",
+                            text = subtitleText,
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.Normal,
                                 fontSize = 11.5.sp,
@@ -388,15 +402,23 @@ private fun DayEntryTopBar(
                 }
                 CompactIconButton(
                     onClick = {
-                        haptic.performSelectionTick()
-                        onSelectDate(date.plusDays(1))
+                        if (canGoNextDay) {
+                            haptic.performSelectionTick()
+                            onSelectDate(date.plusDays(1))
+                        }
                     },
+                    enabled = canGoNextDay,
                     width = 28.dp,
                     height = 44.dp,
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                         contentDescription = "Επόμενη ημέρα",
+                        tint = if (canGoNextDay) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
+                        },
                         modifier = Modifier.size(21.dp),
                     )
                 }

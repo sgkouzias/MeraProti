@@ -172,14 +172,20 @@ class DerivedBreastMilkTest {
     fun `DayEntryViewModel and CalendarViewModel update derived hasBreastMilk without unsaved changes`() =
         runTest(testDispatcher) {
             val today = LocalDate.now()
+            val endOfTodayClock = java.time.Clock.fixed(
+                today.atTime(23, 59).atZone(java.time.ZoneId.systemDefault()).toInstant(),
+                java.time.ZoneId.systemDefault(),
+            )
+            val validator = com.dayone.app.domain.validation.DayOneValidator(endOfTodayClock)
             val repo = FakeDayOneRepository()
             val resolveWeight = ResolveWeightCarryForwardUseCase()
             val dayEntryVm = DayEntryViewModel(
                 initialDate = today,
                 repository = repo,
-                manageFeedingSlot = ManageFeedingSlotUseCase(repo),
-                saveDayRecord = SaveDayRecordUseCase(repo),
+                manageFeedingSlot = ManageFeedingSlotUseCase(repo, validator),
+                saveDayRecord = SaveDayRecordUseCase(repo, validator),
                 resolveWeightCarryForward = resolveWeight,
+                clock = endOfTodayClock,
             )
             val calendarVm = CalendarViewModel(
                 repository = repo,

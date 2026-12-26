@@ -28,6 +28,7 @@ import com.dayone.app.domain.usecase.SaveDayRecordUseCase
 import com.dayone.app.domain.usecase.SyncGoogleSheetsUseCase
 import com.dayone.app.domain.validation.DayOneValidator
 import kotlinx.coroutines.sync.Mutex
+import java.time.Clock
 
 /**
  * Manual dependency container wiring database DAOs, repositories, use cases, and file stores for the
@@ -36,6 +37,8 @@ import kotlinx.coroutines.sync.Mutex
 class AppContainer(context: Context) {
 
     private val appContext = context.applicationContext
+
+    val clock: Clock = Clock.systemDefaultZone()
 
     private val database: DayOneDatabase by lazy {
         DayOneDatabase.getInstance(appContext)
@@ -49,6 +52,7 @@ class AppContainer(context: Context) {
         DayOneRepositoryImpl(
             dao = database.dayOneDao(),
             onDataChanged = { backupSettingsStore.recordDataChanged() },
+            clock = clock,
         )
     }
 
@@ -56,7 +60,7 @@ class AppContainer(context: Context) {
         AndroidBabyPhotoStore(appContext)
     }
 
-    val validator: DayOneValidator = DayOneValidator()
+    val validator: DayOneValidator = DayOneValidator(clock)
 
     val resolveWeightCarryForwardUseCase: ResolveWeightCarryForwardUseCase =
         ResolveWeightCarryForwardUseCase()

@@ -10,17 +10,48 @@ import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.WeightDisplay
 import com.dayone.app.domain.repository.DayOneRepository
 import com.dayone.app.domain.sheets.ImportStrategy
+import com.dayone.app.domain.validation.DayOneValidator
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.time.Clock
 import java.time.LocalDate
 
 /**
- * Room-backed implementation of [DayOneRepository] mapping database entities to domain models.
+ * Room-backed implementation of [DayOneRepository] mapping database entities to domain models
+ * and enforcing local `ZoneId` future-timestamp guards on writes.
  */
 class DayOneRepositoryImpl(
     private val dao: DayOneDao,
     private val onDataChanged: suspend () -> Unit = {},
+    private val clock: Clock = Clock.systemDefaultZone(),
 ) : DayOneRepository {
+
+    private val validator = DayOneValidator(clock)
+
+    private fun requireNotFutureBirthDate(birthDate: LocalDate?) {
+        if (birthDate != null && validator.isFutureDate(birthDate)) {
+            throw IllegalArgumentException("Birth date cannot be in the future: $birthDate")
+        }
+    }
+
+    private fun requireNotFutureRecord(record: DayRecord) {
+        val now = validator.currentLocalDateTime()
+        if (record.date.isAfter(now.toLocalDate())) {
+            throw IllegalArgumentException("Cannot save record for a future date: ${record.date}")
+        }
+        for (slot in record.feedingSlots) {
+            if (validator.isFutureTimestamp(slot.dayDate, slot.timeMinutesOfDay, now)) {
+                throw IllegalArgumentException("Cannot save feeding slot in the future: ${slot.dayDate} ${slot.timeMinutesOfDay}")
+            }
+        }
+    }
+
+    private fun requireNotFutureSlot(slot: FeedingSlot) {
+        val now = validator.currentLocalDateTime()
+        if (validator.isFutureTimestamp(slot.dayDate, slot.timeMinutesOfDay, now)) {
+            throw IllegalArgumentException("Cannot save feeding slot in the future: ${slot.dayDate} ${slot.timeMinutesOfDay}")
+        }
+    }
 
     override fun observeBabyProfile(): Flow<BabyProfile?> =
         dao.observeBabyProfile().map { it?.toDomain() }
@@ -29,6 +60,7 @@ class DayOneRepositoryImpl(
         dao.getBabyProfile()?.toDomain()
 
     override suspend fun saveBabyProfile(profile: BabyProfile) {
+        requireNotFutureBirthDate(profile.birthDate)
         dao.upsertBabyProfile(profile.toEntity())
         onDataChanged()
     }
@@ -57,6 +89,7 @@ class DayOneRepositoryImpl(
     }
 
     override suspend fun importDayRecords(records: List<DayRecord>, strategy: ImportStrategy) {
+        records.forEach(::requireNotFutureRecord)
         val mapped = mapRecordsForImport(records)
         when (strategy) {
             ImportStrategy.MERGE_UPSERT -> dao.importDayRecordsMerge(mapped)
@@ -102,16 +135,20 @@ class DayOneRepositoryImpl(
         dao.getSlotCountForDay(date.toString())
 
     override suspend fun saveDayRecord(record: DayRecord) {
+        requireNotFutureRecord(record)
         dao.upsertDayRecordAndSyncSupplement(record.toEntity())
         onDataChanged()
     }
 
-    override suspend fun addFeedingSlot(slot: FeedingSlot): Long =
-        dao.ensureDayAndInsertSlot(slot.toEntity()).also {
+    override suspend fun addFeedingSlot(slot: FeedingSlot): Long {
+        requireNotFutureSlot(slot)
+        return dao.ensureDayAndInsertSlot(slot.toEntity()).also {
             onDataChanged()
         }
+    }
 
     override suspend fun updateFeedingSlot(slot: FeedingSlot) {
+        requireNotFutureSlot(slot)
         dao.updateSlotAndSyncTotal(slot.toEntity())
         onDataChanged()
     }

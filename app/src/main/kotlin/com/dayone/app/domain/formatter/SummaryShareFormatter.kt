@@ -30,6 +30,8 @@ data class DayShareSummaryInput(
     val weightDisplay: WeightDisplay?,
     val weightDelta: WeightDeltaSummary?,
     val notes: List<SummaryNoteEntry> = emptyList(),
+    val ageLabel: String? = null,
+    val isBeforeBirthDate: Boolean = false,
 ) {
     fun applyPrivacy(options: SummarySharePrivacyOptions): DayShareSummaryInput =
         if (options.includeBabyName && options.includeNotes) {
@@ -58,6 +60,8 @@ data class PeriodShareSummaryInput(
     val latestWeight: WeightDisplay?,
     val latestWeightDelta: WeightDeltaSummary?,
     val notes: List<SummaryNoteEntry> = emptyList(),
+    val ageLabel: String? = null,
+    val isCurrentMonthAge: Boolean = false,
 ) {
     fun applyPrivacy(options: SummarySharePrivacyOptions): PeriodShareSummaryInput =
         if (options.includeBabyName && options.includeNotes) {
@@ -128,6 +132,11 @@ object SummaryShareFormatter {
         lines += "Ημερομηνία: ${DATE_NUMERIC_FORMATTER.format(effective.date)}"
         lines += SUMMARY_DIVIDER
 
+        when {
+            effective.ageLabel != null -> lines += "• Ηλικία: ${effective.ageLabel}"
+            effective.isBeforeBirthDate -> lines += "• Ηλικία: —"
+        }
+
         lines += "• ${formatFeedingsSummaryLine(effective.feedingCount, effective.feedingBreakdown)}"
 
         val kpi = computeSupplementPerFeedingMl(effective.totalSupplementMl, effective.feedingCount)
@@ -170,6 +179,9 @@ object SummaryShareFormatter {
         lines += ""
 
         val metricLines = mutableListOf<String>()
+        if (effective.ageLabel != null) {
+            metricLines += "• Ηλικία: ${effective.ageLabel}"
+        }
         if (effective.feedingCount > 0) {
             metricLines += "• ${formatFeedingsSummaryLine(effective.feedingCount, effective.feedingBreakdown)}"
         }
@@ -251,6 +263,11 @@ object SummaryShareFormatter {
         }
         lines += SUMMARY_DIVIDER
 
+        if (effective.ageLabel != null) {
+            val agePrefix = if (effective.isCurrentMonthAge) "Ηλικία σήμερα" else "Ηλικία"
+            lines += "• $agePrefix: ${effective.ageLabel}"
+        }
+
         lines += "• ${formatFeedingsSummaryLine(effective.totalFeedings, effective.feedingBreakdown)}"
 
         val kpi = computeSupplementPerFeedingMl(effective.totalSupplementMl, effective.totalFeedings)
@@ -311,8 +328,16 @@ object SummaryShareFormatter {
         )
 
         if (metricLines.isEmpty()) {
+            if (effective.ageLabel != null) {
+                val agePrefix = if (effective.isCurrentMonthAge) "Ηλικία σήμερα" else "Ηλικία"
+                lines += "• $agePrefix: ${effective.ageLabel}"
+            }
             lines += "• Χωρίς καταγραφές για τον μήνα"
         } else {
+            if (effective.ageLabel != null) {
+                val agePrefix = if (effective.isCurrentMonthAge) "Ηλικία σήμερα" else "Ηλικία"
+                lines += "• $agePrefix: ${effective.ageLabel}"
+            }
             lines += metricLines
         }
 
@@ -404,6 +429,10 @@ object SummaryShareFormatter {
         lines += "Ημερομηνίες: $datesLabel$daysSuffix"
         lines += SUMMARY_DIVIDER
 
+        if (summary.ageRangeLabel != null) {
+            lines += "• Ηλικία: ${summary.ageRangeLabel}"
+        }
+
         lines += "• ${formatFeedingsSummaryLine(summary.totalFeedings, summary.feedingBreakdown)}"
         lines += formatSupplementLine(summary.totalSupplementMl, summary.supplementPerFeedingMl)
         lines += "• Πάνες: Ούρηση ${summary.totalUrineCount} • Κένωση ${summary.totalStoolCount}"
@@ -474,8 +503,14 @@ object SummaryShareFormatter {
         )
 
         if (metricLines.isEmpty()) {
+            if (summary.ageRangeLabel != null) {
+                lines += "• Ηλικία: ${summary.ageRangeLabel}"
+            }
             lines += "• Χωρίς καταγραφές για τις επιλεγμένες ημέρες"
         } else {
+            if (summary.ageRangeLabel != null) {
+                lines += "• Ηλικία: ${summary.ageRangeLabel}"
+            }
             lines += metricLines
         }
 

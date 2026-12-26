@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.withClip
 import androidx.core.graphics.withTranslation
+import com.dayone.app.domain.formatter.BabyAgeFormatter
 import com.dayone.app.domain.model.TimeSeriesMetric
 import com.dayone.app.domain.model.TimeSeriesPoint
 import com.dayone.app.domain.model.TimeSeriesRange
@@ -51,6 +52,7 @@ data class ChartShareInput(
     val endDate: LocalDate,
     val points: List<TimeSeriesPoint>,
     val summaryStats: MetricSummaryStats,
+    val babyBirthDate: LocalDate? = null,
 )
 
 /** Pure-Kotlin presentation model rendered by [ChartShareCardRenderer] into an offline PNG card. */
@@ -91,7 +93,7 @@ object ChartShareCardRenderer {
 
     /** Maps a [ChartShareInput] into display-ready Greek strings for the exported PNG chart card. */
     fun buildChartShareCardModel(input: ChartShareInput): ChartShareCardModel {
-        val dateRangeLabel = when {
+        val baseDateRangeLabel = when {
             input.range == TimeSeriesRange.SELECTED_MONTH ->
                 "${GreekFormatters.formatMonthYear(input.referenceMonth)} " +
                     "(${GreekFormatters.formatDayMonth(input.startDate)} – ${GreekFormatters.formatShortDate(input.endDate)})"
@@ -99,6 +101,16 @@ object ChartShareCardRenderer {
                 "${GreekFormatters.formatShortDate(input.startDate)} – ${GreekFormatters.formatShortDate(input.endDate)}"
             else ->
                 "${GreekFormatters.formatDayMonth(input.startDate)} – ${GreekFormatters.formatShortDate(input.endDate)}"
+        }
+        val periodAgeRange = BabyAgeFormatter.formatPeriodAgeRange(
+            birthDate = input.babyBirthDate,
+            startDate = input.startDate,
+            endDate = input.endDate,
+        )
+        val dateRangeLabel = if (periodAgeRange != null) {
+            "$baseDateRangeLabel • $periodAgeRange"
+        } else {
+            baseDateRangeLabel
         }
 
         val subtitleNote = when (input.metric) {

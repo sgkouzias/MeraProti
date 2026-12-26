@@ -236,9 +236,14 @@ class DailySupplementAutoSumTest {
     fun `DayEntryViewModel allows more than 10 slots and updates Calendar and TimeSeries`() =
         runTest(testDispatcher) {
             val today = LocalDate.now()
+            val endOfTodayClock = java.time.Clock.fixed(
+                today.atTime(23, 59).atZone(java.time.ZoneId.systemDefault()).toInstant(),
+                java.time.ZoneId.systemDefault(),
+            )
             val repo = FakeDayOneRepository()
-            val manageSlot = ManageFeedingSlotUseCase(repo)
-            val saveDayRecord = SaveDayRecordUseCase(repo)
+            val validator = com.dayone.app.domain.validation.DayOneValidator(endOfTodayClock)
+            val manageSlot = ManageFeedingSlotUseCase(repo, validator)
+            val saveDayRecord = SaveDayRecordUseCase(repo, validator)
             val resolveWeight = ResolveWeightCarryForwardUseCase()
             val buildTimeSeries = BuildTimeSeriesUseCase(resolveWeight)
 
@@ -248,6 +253,7 @@ class DailySupplementAutoSumTest {
                 manageFeedingSlot = manageSlot,
                 saveDayRecord = saveDayRecord,
                 resolveWeightCarryForward = resolveWeight,
+                clock = endOfTodayClock,
             )
             val calendarVm = CalendarViewModel(
                 repository = repo,

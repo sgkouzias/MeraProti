@@ -688,4 +688,87 @@ class CalendarCellMixedFeedingsUiTest {
             )
         }
     }
+
+    @Test
+    fun calendarScreen_monthlySummaryShowsTodayAgeFirstOnlyInCurrentMonth_andCellAgeSkipsPreBirth() {
+        val dob = LocalDate.of(2026, 12, 10)
+        val today = LocalDate.of(2026, 12, 18)
+        val profile = BabyProfile(
+            name = "Νίκος",
+            gender = BabyGender.BOY,
+            birthDate = dob,
+            isOnboardingCompleted = true,
+        )
+
+        val currentMonthState = buildCalendarUiState(
+            month = YearMonth.of(2026, 12),
+            today = today,
+            records = emptyList(),
+            priorWeight = null,
+            babyProfile = profile,
+            resolveWeightCarryForward = resolveWeight,
+        )
+        renderCalendar(uiState = currentMonthState)
+
+        // Pre-birth cell must NOT render an age label; DOB renders ημ. 1; DOB+8 renders ημ. 9
+        composeRule.onNodeWithTag("calendar_cell_age_${dob.minusDays(1)}", useUnmergedTree = true)
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag("calendar_cell_age_$dob", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("calendar_cell_age_$today", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        // Monthly summary in current month: Ηλικία σήμερα is first on the left, Ημέρες removed
+        val ageNode = composeRule.onNodeWithTag("monthly_summary_age_today", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val feedingsNode = composeRule.onNodeWithTag("monthly_summary_feedings", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val supplementNode = composeRule.onNodeWithTag("monthly_summary_supplement", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Ημέρες", useUnmergedTree = true).assertDoesNotExist()
+
+        val ageBounds = ageNode.getUnclippedBoundsInRoot()
+        val feedingsBounds = feedingsNode.getUnclippedBoundsInRoot()
+        val supplementBounds = supplementNode.getUnclippedBoundsInRoot()
+        assertTrue(ageBounds.left < feedingsBounds.left)
+        assertTrue(feedingsBounds.left < supplementBounds.left)
+    }
+
+    @Test
+    fun calendarScreen_monthlySummaryHidesAgeCardAndDashInPreviousMonth() {
+        val dob = LocalDate.of(2026, 11, 10)
+        val today = LocalDate.of(2026, 12, 18)
+        val profile = BabyProfile(
+            name = "Νίκος",
+            gender = BabyGender.BOY,
+            birthDate = dob,
+            isOnboardingCompleted = true,
+        )
+
+        val previousMonthState = buildCalendarUiState(
+            month = YearMonth.of(2026, 11),
+            today = today,
+            records = emptyList(),
+            priorWeight = null,
+            babyProfile = profile,
+            resolveWeightCarryForward = resolveWeight,
+        )
+        renderCalendar(uiState = previousMonthState)
+
+        composeRule.onNodeWithTag("monthly_summary_age_today", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Ηλικία σήμερα", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithText("—", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Ημέρες", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("monthly_summary_feedings", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("monthly_summary_supplement", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
 }

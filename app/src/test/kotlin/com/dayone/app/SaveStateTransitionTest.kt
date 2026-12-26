@@ -244,15 +244,17 @@ class SaveStateTransitionTest {
 
             assertTrue(vm.uiState.value.hasUnsavedChanges)
 
-            // Name without gender triggers validation error and stays unsaved
+            // Name without DOB triggers validation error and stays unsaved
             vm.onNameChange("Νίκος")
+            vm.onGenderSelect(BabyGender.BOY)
             var savedCalled = false
             vm.onSave { savedCalled = true }
             assertFalse(savedCalled)
             assertTrue(vm.uiState.value.hasUnsavedChanges)
+            assertNotNull(vm.uiState.value.validationError)
 
-            // Choosing gender and saving transitions to saved state
-            vm.onGenderSelect(BabyGender.BOY)
+            // Choosing DOB and saving transitions to saved state
+            vm.onBirthDateSelect(LocalDate.of(2026, 12, 1))
             vm.onSave { savedCalled = true }
             assertTrue(savedCalled)
             assertFalse(vm.uiState.value.hasUnsavedChanges)

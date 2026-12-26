@@ -10,6 +10,7 @@ import com.dayone.app.domain.model.BabyProfile
 import com.dayone.app.domain.repository.DayOneRepository
 import com.dayone.app.domain.storage.BabyPhotoStore
 import com.dayone.app.domain.validation.DayOneValidator
+import com.dayone.app.domain.validation.ValidationError
 import com.dayone.app.domain.validation.ValidationResult
 import com.dayone.app.ui.util.GreekFormatters
 import com.dayone.app.ui.util.singleViewModelFactory
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.Clock
 import java.time.LocalDate
 
 /** Immutable UI state for [BabyProfileScreen], including draft validation and unsaved tracking. */
@@ -28,6 +30,8 @@ data class BabyProfileUiState(
     val photoPath: String? = null,
     val recordAlertsEnabled: Boolean = true,
     val isOnboarding: Boolean = false,
+    val requiresBirthDateCompletion: Boolean = isOnboarding,
+    val maxSelectableDate: LocalDate = LocalDate.now(),
     val isLoading: Boolean = true,
     val isSaving: Boolean = false,
     val isProcessingPhoto: Boolean = false,
@@ -39,16 +43,25 @@ data class BabyProfileUiState(
 }
 
 /**
- * Manages baby profile onboarding and editing, temporary photo imports, and `hasUnsavedChanges`.
+ * Manages baby profile onboarding and editing, temporary photo imports, mandatory birth date
+ * completion (including upgrade gate), and `hasUnsavedChanges`.
  */
 class BabyProfileViewModel(
     isOnboarding: Boolean,
     private val repository: DayOneRepository,
     private val photoStore: BabyPhotoStore,
+    private val requiresBirthDateCompletion: Boolean = isOnboarding,
+    private val clock: Clock = Clock.systemDefaultZone(),
 ) : ViewModel() {
 
+    private val validator = DayOneValidator(clock)
+
     private val _uiState = MutableStateFlow(
-        BabyProfileUiState(isOnboarding = isOnboarding),
+        BabyProfileUiState(
+            isOnboarding = isOnboarding,
+            requiresBirthDateCompletion = requiresBirthDateCompletion,
+            maxSelectableDate = LocalDate.now(clock),
+        ),
     )
     val uiState: StateFlow<BabyProfileUiState> = _uiState.asStateFlow()
 
@@ -62,7 +75,7 @@ class BabyProfileViewModel(
 
     private var persistedPhotoPath: String? = null
     private var persistedSnapshot: ProfileSnapshot? = null
-    private var hasCompletedOnboardingSave: Boolean = !isOnboarding
+    private var hasCompletedOnboardingSave: Boolean = !isOnboarding && !requiresBirthDateCompletion
     private val temporaryImportedPaths = mutableSetOf<String>()
 
     init {
@@ -95,6 +108,7 @@ class BabyProfileViewModel(
 
     private fun computeHasUnsavedChanges(state: BabyProfileUiState): Boolean {
         if (!hasCompletedOnboardingSave) return true
+        if (state.requiresBirthDateCompletion && state.birthDate == null) return true
         val snapshot = persistedSnapshot ?: return true
         return normalizeWhitespace(state.nameInput).orEmpty() != snapshot.normalizedName ||
             state.selectedGender != snapshot.gender ||
@@ -119,11 +133,36 @@ class BabyProfileViewModel(
     }
 
     fun onBirthDateSelect(date: LocalDate) {
-        updateProfileDraft { it.copy(birthDate = date, validationError = null) }
+        val today = LocalDate.now(clock)
+        if (validator.isFutureDate(date, today)) {
+            _uiState.update {
+                it.copy(
+                    maxSelectableDate = today,
+                    validationError = GreekFormatters.validationErrorMessage(
+                        ValidationError.FUTURE_BIRTH_DATE_NOT_ALLOWED,
+                    ),
+                )
+            }
+            return
+        }
+        updateProfileDraft {
+            it.copy(
+                birthDate = date,
+                maxSelectableDate = today,
+                validationError = null,
+            )
+        }
     }
 
     fun onClearBirthDate() {
-        updateProfileDraft { it.copy(birthDate = null, validationError = null) }
+        updateProfileDraft {
+            it.copy(
+                birthDate = null,
+                validationError = GreekFormatters.validationErrorMessage(
+                    ValidationError.BIRTH_DATE_REQUIRED,
+                ),
+            )
+        }
     }
 
     fun onPhotoPicked(uriString: String) {
@@ -228,7 +267,19 @@ class BabyProfileViewModel(
         val current = _uiState.value
         if (current.isSaving || current.isProcessingPhoto) return
 
-        val nameValidation = DayOneValidator().validateBabyName(current.nameInput)
+        val today = LocalDate.now(clock)
+        val birthDateValidation = validator.validateBirthDate(current.birthDate, today)
+        if (birthDateValidation is ValidationResult.Invalid) {
+            _uiState.update {
+                it.copy(
+                    maxSelectableDate = today,
+                    validationError = GreekFormatters.validationErrorMessage(birthDateValidation.reason),
+                )
+            }
+            return
+        }
+
+        val nameValidation = validator.validateBabyName(current.nameInput)
         if (nameValidation is ValidationResult.Invalid) {
             _uiState.update {
                 it.copy(
@@ -272,7 +323,12 @@ class BabyProfileViewModel(
             )
             hasCompletedOnboardingSave = true
             temporaryImportedPaths.clear()
-            updateProfileDraft { it.copy(isSaving = false) }
+            updateProfileDraft {
+                it.copy(
+                    isSaving = false,
+                    requiresBirthDateCompletion = false,
+                )
+            }
             onSaved()
         }
     }
@@ -281,14 +337,33 @@ class BabyProfileViewModel(
         val current = _uiState.value
         if (current.isSaving || current.isProcessingPhoto) return
 
+        val birthDateValidation = validator.validateBirthDate(current.birthDate, LocalDate.now(clock))
+        if (birthDateValidation is ValidationResult.Invalid) {
+            _uiState.update {
+                it.copy(
+                    validationError = GreekFormatters.validationErrorMessage(birthDateValidation.reason),
+                )
+            }
+            return
+        }
+
         _uiState.update { it.copy(isSaving = true, validationError = null) }
         viewModelScope.launch {
             deleteTemporaryPhotos()
 
             val existing = repository.getBabyProfile()
-            val profileToSave = (existing ?: BabyProfile()).copy(isOnboardingCompleted = true)
+            val profileToSave = (existing ?: BabyProfile()).copy(
+                birthDate = current.birthDate,
+                isOnboardingCompleted = true,
+            )
             repository.saveBabyProfile(profileToSave)
-            _uiState.update { it.copy(isSaving = false) }
+            hasCompletedOnboardingSave = true
+            _uiState.update {
+                it.copy(
+                    isSaving = false,
+                    requiresBirthDateCompletion = false,
+                )
+            }
             onSkipped()
         }
     }
@@ -298,11 +373,15 @@ class BabyProfileViewModel(
             isOnboarding: Boolean,
             repository: DayOneRepository,
             photoStore: BabyPhotoStore,
+            requiresBirthDateCompletion: Boolean = isOnboarding,
+            clock: Clock = Clock.systemDefaultZone(),
         ): ViewModelProvider.Factory = singleViewModelFactory {
             BabyProfileViewModel(
                 isOnboarding = isOnboarding,
                 repository = repository,
                 photoStore = photoStore,
+                requiresBirthDateCompletion = requiresBirthDateCompletion,
+                clock = clock,
             )
         }
     }

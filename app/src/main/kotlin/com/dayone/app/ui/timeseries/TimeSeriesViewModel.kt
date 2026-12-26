@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import java.time.Clock
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -34,6 +35,8 @@ data class TimeSeriesUiState(
     val referenceMonth: YearMonth = YearMonth.now(),
     val startDate: LocalDate = LocalDate.now().minusDays(13),
     val endDate: LocalDate = LocalDate.now(),
+    val babyBirthDate: LocalDate? = null,
+    val today: LocalDate = LocalDate.now(),
     val points: List<TimeSeriesPoint> = emptyList(),
     val selectedPointIndex: Int? = null,
     val summaryStats: MetricSummaryStats = MetricSummaryStats(),
@@ -50,6 +53,7 @@ class TimeSeriesViewModel(
     initialReferenceMonth: YearMonth,
     private val repository: DayOneRepository,
     private val buildTimeSeries: BuildTimeSeriesUseCase,
+    private val clock: Clock = Clock.systemDefaultZone(),
 ) : ViewModel() {
 
     private val selectedMetric = MutableStateFlow(TimeSeriesMetric.FEEDINGS)
@@ -67,11 +71,13 @@ class TimeSeriesViewModel(
 
     val uiState: StateFlow<TimeSeriesUiState> = queryParams
         .flatMapLatest { (metric, range, month) ->
-            val (startDate, endDate) = resolveDateWindow(range, month, LocalDate.now())
+            val today = LocalDate.now(clock)
+            val (startDate, endDate) = resolveDateWindow(range, month, today)
             combine(
                 repository.observeRecordsInRange(startDate, endDate),
+                repository.observeBabyProfile(),
                 selectedPointIndex,
-            ) { records, explicitIndex ->
+            ) { records, profile, explicitIndex ->
                 val points = buildTimeSeries(
                     metric = metric,
                     startDate = startDate,
@@ -97,6 +103,8 @@ class TimeSeriesViewModel(
                     referenceMonth = month,
                     startDate = startDate,
                     endDate = endDate,
+                    babyBirthDate = profile?.birthDate,
+                    today = today,
                     points = points,
                     selectedPointIndex = resolvedIndex,
                     summaryStats = computeStats(metric, points),
@@ -106,7 +114,10 @@ class TimeSeriesViewModel(
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = TimeSeriesUiState(referenceMonth = initialReferenceMonth),
+            initialValue = TimeSeriesUiState(
+                referenceMonth = initialReferenceMonth,
+                today = LocalDate.now(clock),
+            ),
         )
 
     fun onSelectMetric(metric: TimeSeriesMetric) {
@@ -195,11 +206,13 @@ class TimeSeriesViewModel(
             initialReferenceMonth: YearMonth,
             repository: DayOneRepository,
             buildTimeSeries: BuildTimeSeriesUseCase,
+            clock: Clock = Clock.systemDefaultZone(),
         ): ViewModelProvider.Factory = singleViewModelFactory {
             TimeSeriesViewModel(
                 initialReferenceMonth = initialReferenceMonth,
                 repository = repository,
                 buildTimeSeries = buildTimeSeries,
+                clock = clock,
             )
         }
     }

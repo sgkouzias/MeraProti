@@ -450,6 +450,14 @@ internal class GoogleSheetsValidationHelpers(
             "Το όνομα νεογνού υπερβαίνει τους ${DayOneValidator.MAX_BABY_NAME_LENGTH} χαρακτήρες ($context)."
         ValidationError.INVALID_BABY_NAME ->
             "Το όνομα νεογνού περιέχει μη έγκυρους χαρακτήρες ελέγχου ($context)."
+        ValidationError.BIRTH_DATE_REQUIRED ->
+            "Η ημερομηνία γέννησης είναι υποχρεωτική ($context)."
+        ValidationError.FUTURE_BIRTH_DATE_NOT_ALLOWED ->
+            "Η ημερομηνία γέννησης δεν μπορεί να είναι μελλοντική ($context)."
+        ValidationError.FUTURE_DATE_NOT_ALLOWED ->
+            "Δεν επιτρέπεται καταχώρηση σε μελλοντική ημερομηνία ($context)."
+        ValidationError.FUTURE_TIME_NOT_ALLOWED ->
+            "Δεν επιτρέπεται καταχώρηση σε μελλοντική ώρα ($context)."
     }
 
     companion object {

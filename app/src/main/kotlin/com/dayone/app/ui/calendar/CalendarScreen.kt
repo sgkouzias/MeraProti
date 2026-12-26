@@ -46,6 +46,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -55,6 +57,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,12 +90,14 @@ import com.dayone.app.ui.theme.performConfirm
 import com.dayone.app.ui.theme.performToggle
 import com.dayone.app.ui.theme.styleLeadingMetric
 import com.dayone.app.ui.theme.tabularNumbers
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
 
 private data class SelectionBarSnapshot(
     val selectedCount: Int,
     val datesLabel: String,
+    val ageRangeLabel: String? = null,
 )
 
 /**
@@ -122,6 +127,8 @@ fun CalendarScreen(
     var showSelectedSummaryDialog by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
     val layoutDirection = LocalLayoutDirection.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
 
     LaunchedEffect(uiState.selectedDatesCount) {
         if (uiState.selectedDatesCount == 0) {
@@ -137,6 +144,7 @@ fun CalendarScreen(
         SelectionBarSnapshot(
             selectedCount = uiState.selectedDatesCount,
             datesLabel = uiState.selectedDatesLabel,
+            ageRangeLabel = uiState.selectedDatesSummary?.ageRangeLabel,
         )
     } else {
         null
@@ -147,6 +155,7 @@ fun CalendarScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = ScaffoldDefaults.contentWindowInsets.union(horizontalCutoutInsets),
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             CalendarTopBar(
                 babyPhotoPath = uiState.babyProfile?.photoPath,
@@ -212,6 +221,12 @@ fun CalendarScreen(
                     onToggleDateSelection = onToggleDateSelection,
                     onSetDateSelected = onSetDateSelected,
                     onClearSelection = onClearSelection,
+                    onFutureDateTap = {
+                        coroutineScope.launch {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            snackbarHostState.showSnackbar("Δεν επιτρέπεται καταχώρηση σε μελλοντική ημερομηνία.")
+                        }
+                    },
                     metrics = adaptiveMetrics,
                 )
 
@@ -412,6 +427,7 @@ private fun CalendarSelectionBottomBar(
                 SelectedDatesActionBar(
                     selectedCount = snapshot.selectedCount,
                     datesLabel = snapshot.datesLabel,
+                    ageRangeLabel = snapshot.ageRangeLabel,
                     onOpenSummary = onOpenSummary,
                     onClearSelection = onClearSelection,
                 )
@@ -424,6 +440,7 @@ private fun CalendarSelectionBottomBar(
 private fun SelectedDatesActionBar(
     selectedCount: Int,
     datesLabel: String,
+    ageRangeLabel: String?,
     onOpenSummary: () -> Unit,
     onClearSelection: () -> Unit,
 ) {
@@ -466,9 +483,15 @@ private fun SelectedDatesActionBar(
                 minFontSize = 12.sp,
                 maxFontSize = 16.sp,
             )
-            if (datesLabel.isNotBlank()) {
+            val subtitleText = when {
+                datesLabel.isNotBlank() && ageRangeLabel != null -> "$datesLabel • $ageRangeLabel"
+                datesLabel.isNotBlank() -> datesLabel
+                ageRangeLabel != null -> "Ηλικία: $ageRangeLabel"
+                else -> ""
+            }
+            if (subtitleText.isNotBlank()) {
                 AutoSizeSingleLineText(
-                    text = datesLabel,
+                    text = subtitleText,
                     style = MaterialTheme.typography.labelSmall.tabularNumbers().copy(
                         fontWeight = FontWeight.Normal,
                     ),

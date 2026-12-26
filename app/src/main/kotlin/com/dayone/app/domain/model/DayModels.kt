@@ -310,6 +310,7 @@ data class SelectedDatesSummary(
     val latestWeight: WeightDisplay?,
     val latestWeightDelta: WeightDeltaSummary?,
     val notes: List<SummaryNoteEntry> = emptyList(),
+    val ageRangeLabel: String? = null,
 ) {
     val selectedDaysCount: Int
         get() = selectedDates.size

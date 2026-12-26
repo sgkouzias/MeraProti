@@ -70,6 +70,7 @@ data class DaySummaryCardModel(
     val brandTitle: String = "Μέρα Πρώτη",
     val numericDateLabel: String,
     val fullDateLabel: String,
+    val ageLabel: String? = null,
     val headerTitle: String,
     val feedingsValue: String,
     val feedingsSubtitle: String?,
@@ -175,9 +176,16 @@ object DaySummaryCardRenderer {
             .map { entry -> "• ${formatTimeMinutes(entry.timeMinutesOfDay)} — ${entry.note}" }
         val overflowNotesCount = (sortedNotes.size - visibleNotes.size).coerceAtLeast(0)
 
+        val ageLabel = when {
+            effective.ageLabel != null -> "Ηλικία: ${effective.ageLabel}"
+            effective.isBeforeBirthDate -> "Ηλικία: —"
+            else -> null
+        }
+
         return DaySummaryCardModel(
             numericDateLabel = DATE_NUMERIC_FORMATTER.format(effective.date),
             fullDateLabel = GreekFormatters.formatFullDate(effective.date),
+            ageLabel = ageLabel,
             headerTitle = headerTitle,
             feedingsValue = effective.feedingCount.toString(),
             feedingsSubtitle = feedingsSubtitle,
@@ -218,10 +226,15 @@ object DaySummaryCardRenderer {
             "Μήνας"
         }
         val (visibleNotes, overflowCount) = formatCardNotes(effective.notes, includeDate = true)
+        val ageLabel = effective.ageLabel?.let {
+            val prefix = if (effective.isCurrentMonthAge) "Ηλικία σήμερα" else "Ηλικία"
+            "$prefix: $it"
+        }
         return buildAggregateCardModel(
             headerTitle = headerTitle,
             pillLabel = pillLabel,
             subtitleLabel = effective.periodLabel,
+            ageLabel = ageLabel,
             totalFeedings = effective.totalFeedings,
             feedingBreakdown = effective.feedingBreakdown,
             totalSupplementMl = effective.totalSupplementMl,
@@ -258,10 +271,12 @@ object DaySummaryCardRenderer {
         }
         val subtitleLabel = if (datesLabel.isNotBlank()) "$datesLabel$subtitleSuffix" else "Επιλεγμένες ημέρες"
         val (visibleNotes, overflowCount) = formatCardNotes(summary.notes, includeDate = true)
+        val ageLabel = summary.ageRangeLabel?.let { "Ηλικία: $it" }
         return buildAggregateCardModel(
             headerTitle = headerTitle,
             pillLabel = pillLabel,
             subtitleLabel = subtitleLabel,
+            ageLabel = ageLabel,
             totalFeedings = summary.totalFeedings,
             feedingBreakdown = summary.feedingBreakdown,
             totalSupplementMl = summary.totalSupplementMl,
@@ -279,6 +294,7 @@ object DaySummaryCardRenderer {
         headerTitle: String,
         pillLabel: String,
         subtitleLabel: String,
+        ageLabel: String? = null,
         totalFeedings: Int,
         feedingBreakdown: FeedingBreakdown = FeedingBreakdown.EMPTY,
         totalSupplementMl: Int,
@@ -313,6 +329,7 @@ object DaySummaryCardRenderer {
         return DaySummaryCardModel(
             numericDateLabel = pillLabel,
             fullDateLabel = subtitleLabel,
+            ageLabel = ageLabel,
             headerTitle = headerTitle,
             feedingsValue = totalFeedings.toString(),
             feedingsSubtitle = feedingsSubtitle,
@@ -402,6 +419,7 @@ object DaySummaryCardRenderer {
 
         val titlePaint = textPaint(44f, CreamInk.toArgb(), boldTypeface)
         val subtitlePaint = textPaint(28f, CreamMutedInk.toArgb(), regularTypeface)
+        val agePaint = textPaint(26f, SunAmber.toArgb(), mediumTypeface)
 
         val feedingsLabelPaint = textPaint(24f, CategoryFeedingsLight.toArgb(), mediumTypeface)
         val feedingsValuePaint = textPaint(48f, CategoryFeedingsOnContainerLight.toArgb(), boldTypeface)
@@ -431,6 +449,9 @@ object DaySummaryCardRenderer {
         // Pre-measure wrapped text blocks so bitmap height matches content exactly.
         val titleLayout = buildStaticLayout(model.headerTitle, titlePaint, contentWidth, 1.15f)
         val subtitleLayout = buildStaticLayout(model.fullDateLabel, subtitlePaint, contentWidth, 1.2f)
+        val ageLayout = model.ageLabel?.let {
+            buildStaticLayout(it, agePaint, contentWidth, 1.2f)
+        }
 
         val weightInnerWidth = (contentWidth - 2f * TILE_PADDING_H).roundToInt().coerceAtLeast(160)
         val weightValueLayout = buildStaticLayout(model.weightValue, weightValuePaint, weightInnerWidth, 1.18f)
@@ -487,7 +508,8 @@ object DaySummaryCardRenderer {
 
         var measuredCardHeight = CARD_PADDING +
             headerRowHeight + dividerGapTop + dividerGapBottom +
-            titleLayout.height + 10f + subtitleLayout.height + 34f +
+            titleLayout.height + 10f + subtitleLayout.height +
+            (ageLayout?.let { 8f + it.height } ?: 0f) + 34f +
             row1Height + TILE_GAP +
             row2Height + TILE_GAP +
             weightCardHeight +
@@ -615,7 +637,13 @@ object DaySummaryCardRenderer {
             drawStaticLayout(canvas, titleLayout, contentLeft, y)
             y += titleLayout.height + 10f
             drawStaticLayout(canvas, subtitleLayout, contentLeft, y)
-            y += subtitleLayout.height + 34f
+            y += subtitleLayout.height
+            ageLayout?.let {
+                y += 8f
+                drawStaticLayout(canvas, it, contentLeft, y)
+                y += it.height
+            }
+            y += 34f
 
             // Row 1: Θηλασμοί & Συμπλήρωμα
             val feedingsRect = RectF(contentLeft, y, contentLeft + halfTileWidth, y + row1Height)

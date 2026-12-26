@@ -105,6 +105,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Verify release tag matches app versionName
         if: startsWith(github.ref, 'refs/tags/')
@@ -287,18 +289,62 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          TAG_VERSION="${TAG_NAME#v}"
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+          rm -f "$NOTES_FILE"
+
+          CHANGELOG_LINES="$(python3 - "$TAG_VERSION" <<'PY'
+          import re, sys
+          version = sys.argv[1]
+          with open("CHANGELOG.md", "r", encoding="utf-8") as f:
+              content = f.read()
+          pattern = re.compile(
+              r"^## \[" + re.escape(version) + r"\][^\n]*\n(.*?)(?=^## \[|\Z)",
+              re.MULTILINE | re.DOTALL,
+          )
+          m = pattern.search(content)
+          if m:
+              bullets = [line.strip() for line in m.group(1).splitlines() if line.strip().startswith("- ")]
+              print("\n".join(bullets[:4]))
+          PY
+          )"
+
+          PREV_TAG="$(git tag --list 'v*' --sort=-v:refname | grep -Fxv "$TAG_NAME" | head -n 1 || true)"
+
+          if [ -n "$CHANGELOG_LINES" ]; then
+            {
+              printf '%s\n' "$CHANGELOG_LINES"
+              if [ -n "$PREV_TAG" ]; then
+                printf '\n**Full Changelog**: https://github.com/%s/compare/%s...%s\n' "$REPO" "$PREV_TAG" "$TAG_NAME"
+              fi
+            } > "$NOTES_FILE"
+            cat "$NOTES_FILE"
+          fi
+
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            if [ -s "$NOTES_FILE" ]; then
+              gh release edit "$TAG_NAME" --notes-file "$NOTES_FILE"
+            fi
             gh release upload "$TAG_NAME" \
               app/build/outputs/apk/release/app-release.apk \
               app/build/outputs/apk/release/SHA256SUMS.txt
           else
-            gh release create "$TAG_NAME" \
-              app/build/outputs/apk/release/app-release.apk \
-              app/build/outputs/apk/release/SHA256SUMS.txt \
-              --title "Μέρα Πρώτη $TAG_NAME" \
-              --generate-notes
+            if [ -s "$NOTES_FILE" ]; then
+              gh release create "$TAG_NAME" \
+                app/build/outputs/apk/release/app-release.apk \
+                app/build/outputs/apk/release/SHA256SUMS.txt \
+                --title "Μέρα Πρώτη $TAG_NAME" \
+                --notes-file "$NOTES_FILE"
+            else
+              gh release create "$TAG_NAME" \
+                app/build/outputs/apk/release/app-release.apk \
+                app/build/outputs/apk/release/SHA256SUMS.txt \
+                --title "Μέρα Πρώτη $TAG_NAME" \
+                --generate-notes
+            fi
           fi
 
       - name: Clean up temporary keystore

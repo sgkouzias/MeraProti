@@ -2,6 +2,9 @@ package com.dayone.app.domain.validation
 
 import com.dayone.app.domain.model.DayRecord
 import com.dayone.app.domain.model.FeedingSlot
+import java.time.Clock
+import java.time.LocalDate
+import java.time.LocalDateTime
 
 enum class ValidationError {
     NEGATIVE_URINE_COUNT,
@@ -17,6 +20,10 @@ enum class ValidationError {
     TOO_MANY_SLOTS_PER_DAY,
     BABY_NAME_TOO_LONG,
     INVALID_BABY_NAME,
+    BIRTH_DATE_REQUIRED,
+    FUTURE_BIRTH_DATE_NOT_ALLOWED,
+    FUTURE_DATE_NOT_ALLOWED,
+    FUTURE_TIME_NOT_ALLOWED,
 }
 
 sealed interface ValidationResult {
@@ -25,9 +32,40 @@ sealed interface ValidationResult {
 }
 
 /**
- * Validates user-entered baby profile names, feeding slots, and daily care records before persistence.
+ * Validates user-entered baby profile names, birth dates, feeding slots, and daily care records
+ * before persistence, including local `ZoneId` future-timestamp guards.
  */
-class DayOneValidator {
+class DayOneValidator(
+    private val clock: Clock = Clock.systemDefaultZone(),
+) {
+
+    fun currentLocalDateTime(): LocalDateTime = LocalDateTime.now(clock)
+
+    fun isFutureDate(date: LocalDate, nowDate: LocalDate = LocalDate.now(clock)): Boolean =
+        date.isAfter(nowDate)
+
+    fun isFutureTimestamp(
+        dayDate: LocalDate,
+        timeMinutesOfDay: Int,
+        now: LocalDateTime = currentLocalDateTime(),
+    ): Boolean {
+        val today = now.toLocalDate()
+        return when {
+            dayDate.isAfter(today) -> true
+            dayDate == today -> timeMinutesOfDay > now.hour * 60 + now.minute
+            else -> false
+        }
+    }
+
+    /** Validates that birth date is present and not after today in the local `ZoneId`. */
+    fun validateBirthDate(
+        birthDate: LocalDate?,
+        nowDate: LocalDate = LocalDate.now(clock),
+    ): ValidationResult = when {
+        birthDate == null -> ValidationResult.Invalid(ValidationError.BIRTH_DATE_REQUIRED)
+        birthDate.isAfter(nowDate) -> ValidationResult.Invalid(ValidationError.FUTURE_BIRTH_DATE_NOT_ALLOWED)
+        else -> ValidationResult.Valid
+    }
 
     /** Validates baby name length (`<= 80` trimmed chars) and rejects ISO control characters. */
     fun validateBabyName(rawName: String): ValidationResult {
@@ -40,10 +78,20 @@ class DayOneValidator {
         return ValidationResult.Valid
     }
 
-    /** Validates time-of-day bounds (`0..1439`), supplement amount (`0..500 ml`), and note length (`<= 500` chars) on [slot]. */
-    fun validateSlotFields(slot: FeedingSlot): ValidationResult {
+    /** Validates time-of-day bounds (`0..1439`), non-future timestamp, supplement amount (`0..500 ml`), and note length (`<= 500` chars) on [slot]. */
+    fun validateSlotFields(
+        slot: FeedingSlot,
+        now: LocalDateTime = currentLocalDateTime(),
+    ): ValidationResult {
         if (slot.timeMinutesOfDay !in MIN_TIME_MINUTES..MAX_TIME_MINUTES) {
             return ValidationResult.Invalid(ValidationError.INVALID_TIME_MINUTES)
+        }
+        val today = now.toLocalDate()
+        if (slot.dayDate.isAfter(today)) {
+            return ValidationResult.Invalid(ValidationError.FUTURE_DATE_NOT_ALLOWED)
+        }
+        if (slot.dayDate == today && slot.timeMinutesOfDay > now.hour * 60 + now.minute) {
+            return ValidationResult.Invalid(ValidationError.FUTURE_TIME_NOT_ALLOWED)
         }
         val amount = slot.amountMl
         if (amount != null) {
@@ -71,8 +119,14 @@ class DayOneValidator {
         return ValidationResult.Valid
     }
 
-    /** Validates diaper counts, optional weight (`250..25000 g`), slot count (`<= 48`), slots, and daily supplement total on [record]. */
-    fun validateDayRecord(record: DayRecord): ValidationResult {
+    /** Validates non-future date, diaper counts, optional weight (`250..25000 g`), slot count (`<= 48`), slots, and daily supplement total on [record]. */
+    fun validateDayRecord(
+        record: DayRecord,
+        now: LocalDateTime = currentLocalDateTime(),
+    ): ValidationResult {
+        if (record.date.isAfter(now.toLocalDate())) {
+            return ValidationResult.Invalid(ValidationError.FUTURE_DATE_NOT_ALLOWED)
+        }
         if (record.urineCount < MIN_DIAPER_COUNT) {
             return ValidationResult.Invalid(ValidationError.NEGATIVE_URINE_COUNT)
         }
@@ -96,7 +150,7 @@ class DayOneValidator {
             return ValidationResult.Invalid(ValidationError.TOO_MANY_SLOTS_PER_DAY)
         }
         for (slot in record.feedingSlots) {
-            val slotValidation = validateSlotFields(slot)
+            val slotValidation = validateSlotFields(slot, now)
             if (slotValidation is ValidationResult.Invalid) {
                 return slotValidation
             }

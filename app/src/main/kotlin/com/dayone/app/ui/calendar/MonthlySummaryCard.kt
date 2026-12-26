@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -39,8 +40,9 @@ import com.dayone.app.ui.theme.styleLeadingMetric
 import com.dayone.app.ui.theme.tabularNumbers
 
 /**
- * Displays monthly feedings, supplement, logged-day, and latest-weight cards plus a share trigger
- * opening [SummaryShareDialog] with the 3-line monthly header (`boldLineCount = 2`).
+ * Displays monthly KPI cards (with «Ηλικία σήμερα» placed first on the left strictly in the
+ * current month, replacing «Ημέρες»), latest weight, and a share trigger opening
+ * [SummaryShareDialog] with the monthly header (`boldLineCount = 2`).
  */
 @Composable
 internal fun MonthlySummaryCard(
@@ -86,27 +88,37 @@ internal fun MonthlySummaryCard(
                 }
             }
 
+            val todayAgeLabel = uiState.todayAgeLabel
+            val showTodayAgeChip = uiState.isCurrentMonth && todayAgeLabel != null
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (showTodayAgeChip) {
+                    SummaryStatChip(
+                        label = "Ηλικία σήμερα",
+                        value = todayAgeLabel,
+                        valueColor = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .weight(1.06f)
+                            .testTag("monthly_summary_age_today"),
+                    )
+                }
                 SummaryStatChip(
                     label = "Θηλασμοί",
                     value = uiState.monthTotalFeedings.toString(),
                     valueColor = MaterialTheme.dayOneColors.feedings,
-                    modifier = Modifier.weight(0.92f),
+                    modifier = Modifier
+                        .weight(if (showTodayAgeChip) 0.86f else 1f)
+                        .testTag("monthly_summary_feedings"),
                 )
                 SummaryStatChip(
                     label = "Συμπλήρωμα",
                     value = "${uiState.monthTotalSupplementMl} ml",
                     valueColor = MaterialTheme.dayOneColors.supplement,
-                    modifier = Modifier.weight(1.16f),
-                )
-                SummaryStatChip(
-                    label = "Ημέρες",
-                    value = uiState.loggedDaysCount.toString(),
-                    valueColor = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.weight(0.92f),
+                    modifier = Modifier
+                        .weight(if (showTodayAgeChip) 1.08f else 1f)
+                        .testTag("monthly_summary_supplement"),
                 )
             }
 
@@ -237,7 +249,7 @@ private fun SummaryStatChip(
                 style = MaterialTheme.typography.titleMedium.tabularNumbers(),
                 color = valueColor,
                 textAlign = TextAlign.Center,
-                minFontSize = 12.sp,
+                minFontSize = 10.sp,
                 maxFontSize = 16.sp,
                 stepSize = 0.5.sp,
                 modifier = Modifier.fillMaxWidth(),

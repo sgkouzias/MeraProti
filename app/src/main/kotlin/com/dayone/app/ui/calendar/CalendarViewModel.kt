@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.dayone.app.domain.backup.BackupReminderPolicy
 import com.dayone.app.domain.backup.BackupSettingsStore
 import com.dayone.app.domain.backup.DEFAULT_SNOOZE_MILLIS
+import com.dayone.app.domain.formatter.BabyAgeFormatter
 import com.dayone.app.domain.formatter.BabyTitleFormatter
 import com.dayone.app.domain.formatter.PeriodShareSummaryInput
 import com.dayone.app.domain.formatter.SelectedDatesShareSummaryInput
@@ -63,6 +64,7 @@ data class CalendarDayCell(
     val isDayOne: Boolean = false,
     val isWeekend: Boolean = false,
     val isSelected: Boolean = false,
+    val isFuture: Boolean = false,
     val summary: ResolvedDaySummary? = null,
     val displayContent: CalendarCellDisplayContent = CalendarCellDisplayContent(),
 )
@@ -110,6 +112,30 @@ data class CalendarUiState(
     val hasDayOneInMonth: Boolean
         get() = cells.any { it.isDayOne }
 
+    /**
+     * Baby age as of today, strictly shown ONLY in the current month (local `ZoneId`).
+     * Returns `null` for previous/future months or when `today < DOB`.
+     */
+    val todayAgeLabel: String?
+        get() = if (isCurrentMonth) {
+            BabyAgeFormatter.formatSummaryAge(babyProfile?.birthDate, today)
+        } else {
+            null
+        }
+
+    /** Age summary used inside monthly share text/PNG exports. */
+    val monthAgeSummaryLabel: String?
+        get() = when {
+            isCurrentMonth -> todayAgeLabel
+            displayedMonth.isBefore(YearMonth.from(today)) ->
+                BabyAgeFormatter.formatPeriodAgeRange(
+                    birthDate = babyProfile?.birthDate,
+                    startDate = displayedMonth.atDay(1),
+                    endDate = displayedMonth.atEndOfMonth(),
+                )
+            else -> null
+        }
+
     val selectedDatesCount: Int
         get() = selectedDates.size
 
@@ -136,6 +162,8 @@ data class CalendarUiState(
             babyName = babyProfile?.name,
             babyGender = babyProfile?.gender,
             periodLabel = monthYearLabel,
+            ageLabel = monthAgeSummaryLabel,
+            isCurrentMonthAge = isCurrentMonth && todayAgeLabel != null,
             loggedDaysCount = loggedDaysCount,
             totalFeedings = monthTotalFeedings,
             totalMixedFeedings = monthTotalMixedFeedings,
@@ -258,13 +286,14 @@ class CalendarViewModel(
                 combine(
                     repository.observeRecordsInRange(minDate, maxDate).distinctUntilChanged(),
                     repository.observeLatestActualWeightBefore(minDate).distinctUntilChanged(),
-                    birthActualWeightFlow,
-                ) { spanRecords, priorBeforeSpan, birthWeight ->
+                    profileWithBirthWeightFlow,
+                ) { spanRecords, priorBeforeSpan, (babyProfile, birthWeight) ->
                     buildSelectedDatesSummary(
                         selectedDates = dates,
                         records = spanRecords,
                         priorActualWeightBeforeRange = priorBeforeSpan,
                         birthActualWeight = birthWeight,
+                        birthDate = babyProfile?.birthDate,
                     )
                 }
             }
@@ -363,11 +392,13 @@ class CalendarViewModel(
     }
 
     fun onStartSelectionWithDate(date: LocalDate) {
+        if (date.isAfter(todayProvider())) return
         isSelectionMode.value = true
         selectedDates.update { it + date }
     }
 
     fun onToggleDateSelection(date: LocalDate) {
+        if (date.isAfter(todayProvider())) return
         val updated = selectedDates.updateAndGet { current ->
             if (date in current) current - date else current + date
         }
@@ -375,6 +406,7 @@ class CalendarViewModel(
     }
 
     fun onSetDateSelected(date: LocalDate, selected: Boolean) {
+        if (selected && date.isAfter(todayProvider())) return
         if (selected) {
             isSelectionMode.value = true
             selectedDates.update { it + date }
@@ -479,13 +511,17 @@ internal fun buildCalendarUiState(
             val isToday = date == today
             val isDayOne = birthDate != null && date == birthDate
             val isSelected = date in selectedDates
+            val isFuture = date.isAfter(today)
             val isWeekend = date.dayOfWeek == DayOfWeek.SATURDAY || date.dayOfWeek == DayOfWeek.SUNDAY
+            val expectedAgeDayLabel = BabyAgeFormatter.formatCalendarCellDayAge(birthDate, date)
             if (
                 prevCell != null &&
                 prevCell.date == date &&
                 prevCell.isToday == isToday &&
                 prevCell.isDayOne == isDayOne &&
                 prevCell.isSelected == isSelected &&
+                prevCell.isFuture == isFuture &&
+                prevCell.displayContent.ageDayLabel == expectedAgeDayLabel &&
                 prevCell.summary == summary
             ) {
                 prevCell
@@ -493,6 +529,8 @@ internal fun buildCalendarUiState(
                 prevCell != null &&
                 prevCell.date == date &&
                 prevCell.isDayOne == isDayOne &&
+                prevCell.isFuture == isFuture &&
+                prevCell.displayContent.ageDayLabel == expectedAgeDayLabel &&
                 prevCell.summary == summary
             ) {
                 prevCell.copy(
@@ -507,10 +545,12 @@ internal fun buildCalendarUiState(
                     isDayOne = isDayOne,
                     isWeekend = isWeekend,
                     isSelected = isSelected,
+                    isFuture = isFuture,
                     summary = summary,
                     displayContent = buildCalendarCellDisplayContent(
                         isDayOne = isDayOne,
                         summary = summary,
+                        birthDate = birthDate,
                     ),
                 )
             }

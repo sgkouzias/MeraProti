@@ -46,6 +46,7 @@ class BabyProfilePhotoTest {
 
         vm.onNameChange("Μαρία")
         vm.onGenderSelect(BabyGender.GIRL)
+        vm.onBirthDateSelect(LocalDate.of(2026, 12, 1))
         vm.onPhotoPicked("content://gallery/first")
         vm.onPhotoPicked("content://gallery/second")
 
@@ -192,6 +193,7 @@ class BabyProfilePhotoTest {
         val vm = BabyProfileViewModel(isOnboarding = true, repository = repo, photoStore = store)
 
         vm.onGenderSelect(BabyGender.GIRL)
+        vm.onBirthDateSelect(LocalDate.of(2026, 12, 1))
         vm.onNameChange("Μ".repeat(81))
         var saved = false
         vm.onSave { saved = true }

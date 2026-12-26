@@ -109,7 +109,7 @@ class EdgeToEdgeInsetsUiTest {
         composeRule.onNodeWithContentDescription("Αποθήκευση & Συνέχεια")
             .performScrollTo()
             .assertIsDisplayed()
-        composeRule.onNodeWithText("Παράλειψη προς το παρόν")
+        composeRule.onNodeWithText("Ημερομηνία γέννησης (Μέρα Πρώτη)")
             .performScrollTo()
             .assertIsDisplayed()
     }

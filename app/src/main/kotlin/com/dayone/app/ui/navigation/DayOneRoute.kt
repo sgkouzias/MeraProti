@@ -13,6 +13,7 @@ sealed interface DayOneRoute {
     /** Baby profile setup or edit route; [sessionId] scopes temporary photo state per visit. */
     data class BabyProfile(
         val isOnboarding: Boolean = false,
+        val requiresBirthDateCompletion: Boolean = isOnboarding,
         val sessionId: Long = System.nanoTime(),
     ) : DayOneRoute
 

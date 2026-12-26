@@ -69,13 +69,16 @@ import com.dayone.app.ui.components.DayOneConfirmIconButton
 import com.dayone.app.ui.theme.performSelectionTick
 import com.dayone.app.ui.theme.tabularNumbers
 import com.dayone.app.ui.util.GreekFormatters
+import java.time.Clock
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.util.Locale
 
 /**
  * Modal dialog for creating or editing a [FeedingSlot], featuring exact hour/minute steppers,
- * a clock picker, feeding type chips, optional `ml`, a multiline wrapping note field, and
- * `Close`/`Check` action buttons reflecting [hasFeedingSlotUnsavedChanges].
+ * a clock picker, feeding type chips, optional `ml`, a multiline wrapping note field,
+ * future-timestamp guards (local `ZoneId`), and `Close`/`Check` action buttons reflecting
+ * [hasFeedingSlotUnsavedChanges].
  */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -83,6 +86,7 @@ internal fun FeedingSlotDialog(
     initialSlot: FeedingSlot,
     onDismiss: () -> Unit,
     onConfirm: (timeMinutes: Int, type: FeedingType, amountMlRaw: String, note: String) -> Unit,
+    clock: Clock = Clock.systemDefaultZone(),
 ) {
     val initialHour = (initialSlot.timeMinutesOfDay / 60).coerceIn(0, 23)
     val initialMinute = (initialSlot.timeMinutesOfDay % 60).coerceIn(0, 59)
@@ -122,6 +126,13 @@ internal fun FeedingSlotDialog(
     val parsedHour = hourText.toIntOrNull()?.takeIf { it in 0..23 }
     val parsedMinute = minuteText.toIntOrNull()?.takeIf { it in 0..59 }
     val isTimeValid = parsedHour != null && parsedMinute != null
+    val nowDateTime = LocalDateTime.now(clock)
+    val today = nowDateTime.toLocalDate()
+    val nowMinutes = nowDateTime.hour * 60 + nowDateTime.minute
+    val selectedMinutes = (parsedHour ?: hour) * 60 + (parsedMinute ?: minute)
+    val isFutureDate = initialSlot.dayDate.isAfter(today)
+    val isFutureTime = !isFutureDate && initialSlot.dayDate == today && selectedMinutes > nowMinutes
+    val isTimestampAllowed = !isFutureDate && !isFutureTime
     val isNoteTooLong = note.trim().length > DayOneValidator.MAX_SLOT_NOTE_LENGTH
     val hasUnsavedChanges = hasFeedingSlotUnsavedChanges(
         initialSlot = initialSlot,
@@ -187,7 +198,7 @@ internal fun FeedingSlotDialog(
                     }
                     OutlinedButton(
                         onClick = {
-                            val now = LocalTime.now()
+                            val now = LocalTime.now(clock)
                             setExactTime(now.hour, now.minute)
                         },
                         shape = RoundedCornerShape(12.dp),
@@ -213,32 +224,44 @@ internal fun FeedingSlotDialog(
                 ) {
                     val currentHour = parsedHour ?: hour
                     val currentMinute = parsedMinute ?: minute
+                    val isTodaySlot = initialSlot.dayDate == today
                     TimeUnitStepper(
                         label = "Ώρα",
                         state = hourState,
-                        isError = parsedHour == null,
+                        isError = parsedHour == null || isFutureTime,
                         onMinus = { setExactTime((currentHour + 23) % 24, currentMinute) },
-                        onPlus = { setExactTime((currentHour + 1) % 24, currentMinute) },
+                        onPlus = {
+                            val nextHour = (currentHour + 1) % 24
+                            if (!isTodaySlot || nextHour * 60 + currentMinute <= nowMinutes) {
+                                setExactTime(nextHour, currentMinute)
+                            }
+                        },
                         modifier = Modifier.weight(1f),
                     )
                     TimeUnitStepper(
                         label = "Λεπτά",
                         state = minuteState,
-                        isError = parsedMinute == null,
+                        isError = parsedMinute == null || isFutureTime,
                         onMinus = { setExactTime(currentHour, (currentMinute + 59) % 60) },
-                        onPlus = { setExactTime(currentHour, (currentMinute + 1) % 60) },
+                        onPlus = {
+                            val nextMinute = (currentMinute + 1) % 60
+                            if (!isTodaySlot || currentHour * 60 + nextMinute <= nowMinutes) {
+                                setExactTime(currentHour, nextMinute)
+                            }
+                        },
                         modifier = Modifier.weight(1f),
                     )
                 }
 
                 Text(
-                    text = if (isTimeValid) {
-                        "Πληκτρολογήστε, πατήστε ±1 ή αγγίξτε την ώρα για ρολόι"
-                    } else {
-                        "Εισάγετε έγκυρη ώρα (00–23) και λεπτά (00–59)"
+                    text = when {
+                        !isTimeValid -> "Εισάγετε έγκυρη ώρα (00–23) και λεπτά (00–59)"
+                        isFutureDate -> "Δεν επιτρέπεται καταχώρηση σε μελλοντική ημερομηνία."
+                        isFutureTime -> "Δεν επιτρέπεται καταχώρηση σε μελλοντική ώρα."
+                        else -> "Πληκτρολογήστε, πατήστε ±1 ή αγγίξτε την ώρα για ρολόι"
                     },
                     style = MaterialTheme.typography.labelSmall.tabularNumbers(),
-                    color = if (isTimeValid) {
+                    color = if (isTimeValid && isTimestampAllowed) {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     } else {
                         MaterialTheme.colorScheme.error
@@ -316,7 +339,7 @@ internal fun FeedingSlotDialog(
         },
         confirmButton = {
             DayOneConfirmIconButton(
-                enabled = isTimeValid && !isNoteTooLong,
+                enabled = isTimeValid && isTimestampAllowed && !isNoteTooLong,
                 hasUnsavedChanges = hasUnsavedChanges,
                 contentDescription = "Αποθήκευση",
                 iconSize = 22.dp,
@@ -325,7 +348,15 @@ internal fun FeedingSlotDialog(
                 onClick = {
                     val finalHour = parsedHour ?: hour
                     val finalMinute = parsedMinute ?: minute
-                    onConfirm(finalHour * 60 + finalMinute, selectedType, amountMlRaw, note)
+                    val finalMinutes = finalHour * 60 + finalMinute
+                    val freshNow = LocalDateTime.now(clock)
+                    val freshToday = freshNow.toLocalDate()
+                    val freshNowMinutes = freshNow.hour * 60 + freshNow.minute
+                    val stillAllowed = !initialSlot.dayDate.isAfter(freshToday) &&
+                        (initialSlot.dayDate != freshToday || finalMinutes <= freshNowMinutes)
+                    if (stillAllowed) {
+                        onConfirm(finalMinutes, selectedType, amountMlRaw, note)
+                    }
                 },
             )
         },
@@ -346,16 +377,31 @@ internal fun FeedingSlotDialog(
             initialMinute = parsedMinute ?: minute,
             is24Hour = true,
         )
+        val pickedMinutes = timePickerState.hour * 60 + timePickerState.minute
+        val clockNow = LocalDateTime.now(clock)
+        val isPickedFuture = initialSlot.dayDate.isAfter(clockNow.toLocalDate()) ||
+            (initialSlot.dayDate == clockNow.toLocalDate() &&
+                pickedMinutes > clockNow.hour * 60 + clockNow.minute)
         AlertDialog(
             onDismissRequest = { showClockPicker = false },
             shape = RoundedCornerShape(24.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text("Επιλογή ακριβούς ώρας") },
             text = {
-                TimePicker(state = timePickerState)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TimePicker(state = timePickerState)
+                    if (isPickedFuture) {
+                        Text(
+                            text = "Δεν επιτρέπεται επιλογή μελλοντικής ώρας.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
             },
             confirmButton = {
                 Button(
+                    enabled = !isPickedFuture,
                     onClick = {
                         setExactTime(timePickerState.hour, timePickerState.minute)
                         showClockPicker = false

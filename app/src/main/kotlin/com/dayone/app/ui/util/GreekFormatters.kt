@@ -148,5 +148,13 @@ object GreekFormatters {
             "Το όνομα δεν μπορεί να υπερβαίνει τους ${DayOneValidator.MAX_BABY_NAME_LENGTH} χαρακτήρες."
         ValidationError.INVALID_BABY_NAME ->
             "Το όνομα περιέχει μη έγκυρους χαρακτήρες ελέγχου."
+        ValidationError.BIRTH_DATE_REQUIRED ->
+            "Η ημερομηνία γέννησης είναι υποχρεωτική."
+        ValidationError.FUTURE_BIRTH_DATE_NOT_ALLOWED ->
+            "Η ημερομηνία γέννησης δεν μπορεί να είναι μελλοντική."
+        ValidationError.FUTURE_DATE_NOT_ALLOWED ->
+            "Δεν επιτρέπεται καταχώρηση σε μελλοντική ημερομηνία."
+        ValidationError.FUTURE_TIME_NOT_ALLOWED ->
+            "Δεν επιτρέπεται καταχώρηση σε μελλοντική ώρα."
     }
 }

@@ -23,7 +23,6 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CalendarToday
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.FolderZip
@@ -32,7 +31,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -46,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -101,11 +100,40 @@ internal fun OnboardingHeader() {
             textAlign = TextAlign.Center,
         )
         Text(
-            text = "Συμπληρώστε τα βασικά στοιχεία του μωρού σας. Μπορείτε να τα αλλάξετε οποιαδήποτε στιγμή.",
+            text = "Συμπληρώστε την υποχρεωτική ημερομηνία γέννησης του μωρού σας. Όνομα, φύλο και φωτογραφία είναι προαιρετικά.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
+    }
+}
+
+@Composable
+internal fun MissingBirthDateGateBanner() {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("missing_dob_gate_banner"),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = "Απαιτείται ημερομηνία γέννησης",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            Text(
+                text = "Συμπληρώστε την ημερομηνία γέννησης του μωρού σας για να υπολογίζεται σωστά η ηλικία του στο ημερολόγιο και στις συνόψεις. Όλο το ιστορικό καταγραφών σας διατηρείται ανέπαφο.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        }
     }
 }
 
@@ -387,15 +415,45 @@ internal fun GenderOptionCard(
 internal fun BirthDateSection(
     birthDate: LocalDate?,
     isDarkTheme: Boolean,
+    isError: Boolean = false,
     onOpenPicker: () -> Unit,
     onSelectToday: () -> Unit,
     onClearDate: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = "Ημερομηνία γέννησης (Μέρα Πρώτη)",
-            style = MaterialTheme.typography.titleMedium,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = "Ημερομηνία γέννησης (Μέρα Πρώτη)",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f),
+            )
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = if (isError) {
+                    MaterialTheme.colorScheme.errorContainer
+                } else {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                },
+            ) {
+                Text(
+                    text = "Υποχρεωτικό",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isError) {
+                        MaterialTheme.colorScheme.onErrorContainer
+                    } else {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    },
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
+        }
         Card(
             onClick = onOpenPicker,
             shape = RoundedCornerShape(18.dp),
@@ -407,11 +465,11 @@ internal fun BirthDateSection(
                 },
             ),
             border = BorderStroke(
-                width = 0.75.dp,
-                color = if (birthDate != null) {
-                    SunAmber.copy(alpha = 0.55f)
-                } else {
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                width = if (isError) 1.5.dp else 0.75.dp,
+                color = when {
+                    isError -> MaterialTheme.colorScheme.error
+                    birthDate != null -> SunAmber.copy(alpha = 0.55f)
+                    else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
                 },
             ),
             modifier = Modifier.fillMaxWidth(),
@@ -461,19 +519,14 @@ internal fun BirthDateSection(
                             text = if (birthDate != null) {
                                 "Θα επισημαίνεται ως Μέρα 1η στο ημερολόγιο"
                             } else {
-                                "Προαιρετικό — πατήστε για επιλογή"
+                                "Υποχρεωτικό — πατήστε για επιλογή"
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                if (birthDate != null) {
-                    IconButton(onClick = onClearDate) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Καθαρισμός ημερομηνίας",
+                            color = if (isError) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                         )
                     }
                 }

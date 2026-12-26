@@ -1,5 +1,6 @@
 package com.dayone.app.domain.usecase
 
+import com.dayone.app.domain.formatter.BabyAgeFormatter
 import com.dayone.app.domain.model.DayRecord
 import com.dayone.app.domain.model.FeedingBreakdown
 import com.dayone.app.domain.model.SelectedDatesSummary
@@ -20,6 +21,7 @@ class BuildSelectedDatesSummaryUseCase(
         records: List<DayRecord>,
         priorActualWeightBeforeRange: WeightDisplay?,
         birthActualWeight: WeightDisplay? = null,
+        birthDate: LocalDate? = null,
     ): SelectedDatesSummary? {
         if (selectedDates.isEmpty()) return null
 
@@ -83,6 +85,7 @@ class BuildSelectedDatesSummaryUseCase(
             latestWeight = latestWeight,
             latestWeightDelta = latestWeightDelta,
             notes = notes,
+            ageRangeLabel = BabyAgeFormatter.formatPeriodAgeRange(birthDate, sortedDates),
         )
     }
 }

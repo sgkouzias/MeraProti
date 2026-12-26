@@ -107,16 +107,36 @@ private fun DayOneNavHost(
     onToggleTheme: () -> Unit,
 ) {
     val initialRoute = remember {
-        if (babyProfile?.isOnboardingCompleted == true) {
-            DayOneRoute.Welcome
-        } else {
-            DayOneRoute.BabyProfile(isOnboarding = true)
+        when {
+            babyProfile?.isOnboardingCompleted == true && babyProfile.birthDate != null ->
+                DayOneRoute.Welcome
+            babyProfile?.isOnboardingCompleted == true && babyProfile.birthDate == null ->
+                DayOneRoute.BabyProfile(isOnboarding = false, requiresBirthDateCompletion = true)
+            else ->
+                DayOneRoute.BabyProfile(isOnboarding = true, requiresBirthDateCompletion = true)
         }
     }
     val backStack = remember { mutableStateListOf<DayOneRoute>(initialRoute) }
     val currentRoute = backStack.lastOrNull() ?: initialRoute
     val calendarSubtitle = remember(babyProfile) {
         BabyTitleFormatter.formatCalendarTitle(babyProfile)
+    }
+
+    LaunchedEffect(babyProfile, currentRoute) {
+        if (
+            babyProfile?.isOnboardingCompleted == true &&
+            babyProfile.birthDate == null &&
+            currentRoute !is DayOneRoute.BabyProfile &&
+            currentRoute !is DayOneRoute.GoogleSheetsSync
+        ) {
+            backStack.clear()
+            backStack.add(
+                DayOneRoute.BabyProfile(
+                    isOnboarding = false,
+                    requiresBirthDateCompletion = true,
+                ),
+            )
+        }
     }
 
     fun popBackStack() {
@@ -173,6 +193,7 @@ private fun DayOneNavHost(
                     resolveWeightCarryForward = container.resolveWeightCarryForwardUseCase,
                     computeWeightDelta = container.computeWeightDeltaUseCase,
                     buildSelectedDatesSummary = container.buildSelectedDatesSummaryUseCase,
+                    todayProvider = { LocalDate.now(container.clock) },
                     backupSettingsStore = container.backupSettingsStore,
                 ),
             )
@@ -251,7 +272,7 @@ private fun DayOneNavHost(
                             calendarSubtitle = calendarSubtitle,
                             onOpenCalendar = { openCalendarAsRoot() },
                             onOpenTodayEntry = {
-                                openCalendarAsRoot(DayOneRoute.DayEntry(LocalDate.now()))
+                                openCalendarAsRoot(DayOneRoute.DayEntry(LocalDate.now(container.clock)))
                             },
                             onOpenBabyProfile = {
                                 backStack.add(DayOneRoute.BabyProfile(isOnboarding = false))
@@ -266,6 +287,8 @@ private fun DayOneNavHost(
                                 isOnboarding = route.isOnboarding,
                                 repository = container.repository,
                                 photoStore = container.babyPhotoStore,
+                                requiresBirthDateCompletion = route.requiresBirthDateCompletion,
+                                clock = container.clock,
                             ),
                         )
                         val uiState by vm.uiState.collectAsStateWithLifecycle()
@@ -290,7 +313,7 @@ private fun DayOneNavHost(
                             onToggleRecordAlerts = vm::onToggleRecordAlerts,
                             onSave = {
                                 vm.onSave {
-                                    if (route.isOnboarding) {
+                                    if (route.isOnboarding || route.requiresBirthDateCompletion) {
                                         openCalendarAsRoot()
                                     } else {
                                         popRoute(route)
@@ -390,6 +413,7 @@ private fun DayOneNavHost(
                                 resolveWeightCarryForward = container.resolveWeightCarryForwardUseCase,
                                 detectHistoricalRecords = container.detectHistoricalRecordsUseCase,
                                 computeWeightDelta = container.computeWeightDeltaUseCase,
+                                clock = container.clock,
                             ),
                         )
                         LaunchedEffect(route.sessionId, route.date) {
@@ -425,6 +449,7 @@ private fun DayOneNavHost(
                                 initialReferenceMonth = route.referenceMonth,
                                 repository = container.repository,
                                 buildTimeSeries = container.buildTimeSeriesUseCase,
+                                clock = container.clock,
                             ),
                         )
                         val uiState by vm.uiState.collectAsStateWithLifecycle()

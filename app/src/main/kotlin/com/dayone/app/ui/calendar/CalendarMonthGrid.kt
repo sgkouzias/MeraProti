@@ -101,15 +101,18 @@ internal fun ClassicMonthlyCalendarCard(
     onToggleDateSelection: (LocalDate) -> Unit,
     onSetDateSelected: (LocalDate, Boolean) -> Unit,
     onClearSelection: () -> Unit,
+    onFutureDateTap: () -> Unit = {},
     metrics: CalendarAdaptiveMetrics = CalendarAdaptiveMetrics.CompactPortraitDefault,
 ) {
     val haptic = LocalHapticFeedback.current
     val currentIsSelectionMode by rememberUpdatedState(uiState.isSelectionMode)
     val currentSelectedDates by rememberUpdatedState(uiState.selectedDates)
+    val currentToday by rememberUpdatedState(uiState.today)
     val currentOnDayClick by rememberUpdatedState(onDayClick)
     val currentOnStartSelectionWithDate by rememberUpdatedState(onStartSelectionWithDate)
     val currentOnToggleDateSelection by rememberUpdatedState(onToggleDateSelection)
     val currentOnSetDateSelected by rememberUpdatedState(onSetDateSelected)
+    val currentOnFutureDateTap by rememberUpdatedState(onFutureDateTap)
 
     var gridCoords by remember(uiState.displayedMonth) { mutableStateOf<LayoutCoordinates?>(null) }
     val cellCoords = remember(uiState.displayedMonth) { mutableMapOf<LocalDate, LayoutCoordinates>() }
@@ -219,6 +222,26 @@ internal fun ClassicMonthlyCalendarCard(
                             val startDate = hitTestDate(down.position) ?: return@awaitEachGesture
                             val touchSlop = viewConfiguration.touchSlop
 
+                            if (startDate.isAfter(currentToday)) {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) {
+                                        if (!change.isConsumed &&
+                                            (change.position - down.position).getDistance() <= touchSlop
+                                        ) {
+                                            change.consume()
+                                            currentOnFutureDateTap()
+                                        }
+                                        break
+                                    }
+                                    if ((change.position - down.position).getDistance() > touchSlop) {
+                                        break
+                                    }
+                                }
+                                return@awaitEachGesture
+                            }
+
                             try {
                                 pressedDate = startDate
                                 if (!currentIsSelectionMode) {
@@ -266,7 +289,10 @@ internal fun ClassicMonthlyCalendarCard(
                                         }
                                         change.consume()
                                         val hoveredDate = hitTestDate(change.position)
-                                        if (hoveredDate != null && hoveredDate != lastHoveredDate) {
+                                        if (hoveredDate != null &&
+                                            hoveredDate != lastHoveredDate &&
+                                            !hoveredDate.isAfter(currentToday)
+                                        ) {
                                             lastHoveredDate = hoveredDate
                                             pressedDate = hoveredDate
                                             currentOnSetDateSelected(hoveredDate, true)
@@ -301,7 +327,10 @@ internal fun ClassicMonthlyCalendarCard(
                                         if (isDragging) {
                                             change.consume()
                                             val hoveredDate = hitTestDate(change.position)
-                                            if (hoveredDate != null && hoveredDate != lastHoveredDate) {
+                                            if (hoveredDate != null &&
+                                                hoveredDate != lastHoveredDate &&
+                                                !hoveredDate.isAfter(currentToday)
+                                            ) {
                                                 lastHoveredDate = hoveredDate
                                                 pressedDate = hoveredDate
                                                 currentOnSetDateSelected(hoveredDate, targetSelected)

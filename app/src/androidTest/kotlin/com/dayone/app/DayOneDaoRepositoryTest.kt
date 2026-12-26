@@ -148,4 +148,51 @@ class DayOneDaoRepositoryTest {
         assertTrue(repository.getAllDayRecords().isEmpty())
         assertNull(repository.getBabyProfile())
     }
+
+    @Test
+    fun repository_rejectsFutureWrites_andCompletingMissingDobPreservesHistory() = runTest {
+        val zone = java.time.ZoneId.of("Europe/Athens")
+        val fixedClock = java.time.Clock.fixed(java.time.Instant.parse("2026-12-26T09:30:00Z"), zone)
+        val today = LocalDate.of(2026, 12, 26)
+        val guardedRepo = DayOneRepositoryImpl(database.dayOneDao(), clock = fixedClock)
+
+        var futureBirthFailed = false
+        try {
+            guardedRepo.saveBabyProfile(BabyProfile(birthDate = today.plusDays(1), isOnboardingCompleted = true))
+        } catch (_: IllegalArgumentException) {
+            futureBirthFailed = true
+        }
+        assertTrue(futureBirthFailed)
+
+        var futureRecordFailed = false
+        try {
+            guardedRepo.saveDayRecord(DayRecord(date = today.plusDays(1), urineCount = 1))
+        } catch (_: IllegalArgumentException) {
+            futureRecordFailed = true
+        }
+        assertTrue(futureRecordFailed)
+
+        var futureSlotFailed = false
+        try {
+            guardedRepo.addFeedingSlot(
+                FeedingSlot(dayDate = today, timeMinutesOfDay = 11 * 60 + 31, feedingType = FeedingType.BREAST),
+            )
+        } catch (_: IllegalArgumentException) {
+            futureSlotFailed = true
+        }
+        assertTrue(futureSlotFailed)
+
+        // Upgrade scenario: existing profile without DOB + historical records
+        val historicalDate = LocalDate.of(2026, 12, 15)
+        guardedRepo.saveBabyProfile(BabyProfile(name = "Μαρία", gender = BabyGender.GIRL, birthDate = null, isOnboardingCompleted = true))
+        guardedRepo.addFeedingSlot(FeedingSlot(dayDate = historicalDate, timeMinutesOfDay = 9 * 60, feedingType = FeedingType.BREAST))
+
+        // Completing DOB must preserve all historical records intact
+        guardedRepo.saveBabyProfile(
+            BabyProfile(name = "Μαρία", gender = BabyGender.GIRL, birthDate = LocalDate.of(2026, 12, 1), isOnboardingCompleted = true),
+        )
+        assertEquals(LocalDate.of(2026, 12, 1), guardedRepo.getBabyProfile()?.birthDate)
+        assertEquals(1, guardedRepo.getAllDayRecords().size)
+        assertEquals(1, guardedRepo.getSlotCountForDay(historicalDate))
+    }
 }

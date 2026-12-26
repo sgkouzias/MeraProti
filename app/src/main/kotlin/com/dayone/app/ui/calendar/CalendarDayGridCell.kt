@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.dayone.app.R
+import com.dayone.app.domain.formatter.BabyAgeFormatter
 import com.dayone.app.domain.formatter.FeedingBreakdownFormatter
 import com.dayone.app.domain.formatter.SupplementKpiFormatter
 import com.dayone.app.domain.model.FeedingBreakdown
@@ -114,6 +115,16 @@ private val MetricLineBaseStyle = TextStyle(
     lineHeightStyle = GreekLineHeightStyle,
 )
 
+private val AgeDayTextStyle = TextStyle(
+    fontFamily = FontFamily.SansSerif,
+    fontWeight = FontWeight.Medium,
+    lineHeight = 1.15.em,
+    letterSpacing = (-0.1).sp,
+    fontFeatureSettings = TABULAR_NUMBERS_FEATURE,
+    lineHeightStyle = CompactLineHeightStyle,
+    platformStyle = PlatformTextStyle(includeFontPadding = false),
+)
+
 private val MetricLineCompactStyle = MetricLineBaseStyle.copy(letterSpacing = (-0.2).sp)
 
 /**
@@ -122,6 +133,7 @@ private val MetricLineCompactStyle = MetricLineBaseStyle.copy(letterSpacing = (-
 @Immutable
 data class CalendarCellDisplayContent(
     val showDayOneBadge: Boolean = false,
+    val ageDayLabel: String? = null,
     val feedingsLabel: String? = null,
     val feedingsBreakdownItems: List<FeedingBreakdownItem> = emptyList(),
     val supplementLabel: String? = null,
@@ -148,11 +160,15 @@ internal fun buildCalendarCellContentDescription(
     date: LocalDate,
     isDayOne: Boolean,
     summary: ResolvedDaySummary,
+    ageDayLabel: String? = null,
 ): String {
     val parts = buildList {
         add(GreekFormatters.formatFullDate(date))
         if (isDayOne) {
             add("Ημέρα γέννησης")
+        }
+        if (ageDayLabel != null) {
+            add("Ηλικία: $ageDayLabel")
         }
         if (summary.feedingCount > 0) {
             add(
@@ -178,15 +194,28 @@ internal fun buildCalendarCellContentDescription(
 }
 
 internal fun buildCalendarCellDisplayContent(cell: CalendarDayCell): CalendarCellDisplayContent =
-    buildCalendarCellDisplayContent(isDayOne = cell.isDayOne, summary = cell.summary)
+    buildCalendarCellDisplayContent(
+        isDayOne = cell.isDayOne,
+        summary = cell.summary,
+        birthDate = null,
+    ).let { built ->
+        if (cell.displayContent.ageDayLabel != null && built.ageDayLabel == null) {
+            built.copy(ageDayLabel = cell.displayContent.ageDayLabel)
+        } else {
+            built
+        }
+    }
 
 internal fun buildCalendarCellDisplayContent(
     isDayOne: Boolean,
     summary: ResolvedDaySummary?,
+    birthDate: LocalDate? = null,
 ): CalendarCellDisplayContent {
     if (summary == null) return CalendarCellDisplayContent()
+    val ageDayLabel = BabyAgeFormatter.formatCalendarCellDayAge(birthDate, summary.date)
     return CalendarCellDisplayContent(
         showDayOneBadge = isDayOne,
+        ageDayLabel = ageDayLabel,
         feedingsLabel = FeedingBreakdownFormatter.formatMonthCellPrimary(summary.feedingCount),
         feedingsBreakdownItems = FeedingBreakdownFormatter.buildMonthCellBreakdownItems(
             total = summary.feedingCount,
@@ -203,6 +232,7 @@ internal fun buildCalendarCellDisplayContent(
             date = summary.date,
             isDayOne = isDayOne,
             summary = summary,
+            ageDayLabel = ageDayLabel,
         ),
     )
 }
@@ -341,6 +371,7 @@ internal fun CalendarDayGridCell(
     val unselectedDayNumberColor = when {
         cell.isToday -> NavyDeep
         cell.isDayOne -> if (isDarkTheme) SunBright else SunOnContainer
+        cell.isFuture -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
         cell.isWeekend -> MaterialTheme.dayOneColors.feedings
         else -> MaterialTheme.colorScheme.onSurface
     }
@@ -553,6 +584,27 @@ internal fun CalendarDayGridCell(
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                     softWrap = false,
+                )
+            }
+
+            displayContent.ageDayLabel?.let { ageDayLabel ->
+                Text(
+                    text = ageDayLabel,
+                    style = AgeDayTextStyle,
+                    color = when {
+                        cell.isSelected -> MaterialTheme.colorScheme.primary
+                        cell.isDayOne -> if (isDarkTheme) SunBright else SunAmber
+                        cell.isFuture -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+                    },
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    autoSize = metrics.ageDayAutoSize,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("calendar_cell_age_$date"),
                 )
             }
 

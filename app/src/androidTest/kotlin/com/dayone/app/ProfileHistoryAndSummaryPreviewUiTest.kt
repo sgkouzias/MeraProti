@@ -308,6 +308,43 @@ class ProfileHistoryAndSummaryPreviewUiTest {
     }
 
     @Test
+    fun babyProfileScreen_upgradeMissingDobGate_showsBannerAndHidesBackButton() {
+        composeRule.setContent {
+            DayOneTheme {
+                BabyProfileScreen(
+                    uiState = BabyProfileUiState(
+                        isOnboarding = false,
+                        requiresBirthDateCompletion = true,
+                        birthDate = null,
+                        isLoading = false,
+                    ),
+                    isDarkTheme = false,
+                    onBack = {},
+                    onNameChange = {},
+                    onGenderSelect = {},
+                    onBirthDateSelect = {},
+                    onClearBirthDate = {},
+                    onPhotoPicked = {},
+                    onRemovePhoto = {},
+                    onToggleRecordAlerts = {},
+                    onSave = {},
+                    onSkipOnboarding = {},
+                    onOpenGoogleSheetsSync = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("missing_dob_gate_banner")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Απαιτείται ημερομηνία γέννησης").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Πίσω").assertDoesNotExist()
+        composeRule.onNodeWithText("Διαχείριση δεδομένων & ιστορικού")
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
     fun summaryShareDialog_previewUpdatesOnPrivacyToggle_andLeavesNoFilesOnCancel() {
         val payload = sampleDayPayload()
         val fullText = SummaryShareFormatter.formatDaySummary(payload.input)

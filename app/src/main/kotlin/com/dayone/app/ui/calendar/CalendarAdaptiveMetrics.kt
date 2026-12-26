@@ -177,6 +177,8 @@ internal data class CalendarAdaptiveMetrics(
     val metricMaxFont: TextUnit,
     val kpiMinFont: TextUnit,
     val kpiMaxFont: TextUnit,
+    val ageDayMinFont: TextUnit,
+    val ageDayMaxFont: TextUnit,
     // Legend
     val legendFeedingIconSize: Dp,
     val legendDayOneIconSize: Dp,
@@ -215,6 +217,13 @@ internal data class CalendarAdaptiveMetrics(
     val kpiAutoSize: TextAutoSize = TextAutoSize.StepBased(
         minFontSize = kpiMinFont,
         maxFontSize = kpiMaxFont,
+        stepSize = 0.5.sp,
+    )
+
+    /** Pre-built auto-size configuration for the subtle cell day-of-life label (`ημ. 1`). */
+    val ageDayAutoSize: TextAutoSize = TextAutoSize.StepBased(
+        minFontSize = ageDayMinFont,
+        maxFontSize = ageDayMaxFont,
         stepSize = 0.5.sp,
     )
 
@@ -319,6 +328,8 @@ internal fun resolveCalendarAdaptiveMetrics(
         metricMaxFont = lerpHalfSp(10.sp, 14.sp, t),
         kpiMinFont = lerpHalfSp(5.5.sp, 7.5.sp, t),
         kpiMaxFont = lerpHalfSp(9.sp, 12.5.sp, t),
+        ageDayMinFont = lerpHalfSp(5.5.sp, 7.5.sp, t),
+        ageDayMaxFont = lerpHalfSp(8.sp, 10.5.sp, t),
         // Legend
         legendFeedingIconSize = lerpHalfDp(12.dp, 18.dp, t),
         legendDayOneIconSize = lerpHalfDp(13.dp, 19.dp, t),
