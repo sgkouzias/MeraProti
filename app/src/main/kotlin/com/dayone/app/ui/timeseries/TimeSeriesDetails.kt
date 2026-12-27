@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.Icon
@@ -34,7 +33,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -42,7 +40,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -64,6 +61,10 @@ import kotlin.math.roundToInt
 
 /**
  * Detail card displaying the currently scrubbed [TimeSeriesPoint] with a shortcut to edit that day.
+ *
+ * Uses a dedicated vertical hierarchy — full date → optional age/duration → value → responsive
+ * badge & edit action `FlowRow` — so Greek age units (`εβδ.` / `ημ.`) never wrap awkwardly or
+ * become orphaned beside the date or the «Επεξεργασία» button.
  */
 @Composable
 internal fun SelectedDayDetailCard(
@@ -78,15 +79,7 @@ internal fun SelectedDayDetailCard(
         animationSpec = DayOneMotion.mediumTween(),
         label = "detail_metric_color",
     )
-    val pointAgeLabel = BabyAgeFormatter.formatSummaryAge(babyBirthDate, point.date)
     val isFuturePoint = point.date.isAfter(today)
-    val dateAutoSize = remember {
-        TextAutoSize.StepBased(
-            minFontSize = 11.sp,
-            maxFontSize = 15.sp,
-            stepSize = 0.25.sp,
-        )
-    }
 
     DayOneSectionCard(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
@@ -106,6 +99,7 @@ internal fun SelectedDayDetailCard(
                 label = "selected_point_readout",
                 modifier = Modifier.fillMaxWidth(),
             ) { (displayDate, displayFormattedValue) ->
+                val displayAgeLabel = BabyAgeFormatter.formatSummaryAge(babyBirthDate, displayDate)
                 val styledPointValue = if (metric == TimeSeriesMetric.WEIGHT && point.value != null) {
                     styleWeightGramsAndKg(displayFormattedValue)
                 } else {
@@ -120,30 +114,43 @@ internal fun SelectedDayDetailCard(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(
-                        text = if (pointAgeLabel != null) {
-                            "${GreekFormatters.formatFullDate(displayDate)} • $pointAgeLabel"
-                        } else {
-                            GreekFormatters.formatFullDate(displayDate)
-                        },
+                    AutoSizeSingleLineText(
+                        text = GreekFormatters.formatFullDate(displayDate),
                         style = MaterialTheme.typography.titleMedium.tabularNumbers().copy(
-                            fontSize = 15.sp,
-                            lineHeight = 1.32.em,
+                            fontSize = 16.sp,
+                            lineHeight = 1.25.em,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
                         ),
                         color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        softWrap = true,
-                        overflow = TextOverflow.Ellipsis,
-                        autoSize = dateAutoSize,
+                        minFontSize = 11.sp,
+                        maxFontSize = 16.sp,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("chart_selected_day_date"),
                     )
+                    displayAgeLabel?.let { ageLabel ->
+                        AutoSizeSingleLineText(
+                            text = ageLabel,
+                            style = MaterialTheme.typography.labelMedium.tabularNumbers().copy(
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 13.sp,
+                                lineHeight = 1.25.em,
+                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            minFontSize = 9.sp,
+                            maxFontSize = 13.sp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("chart_selected_day_age"),
+                        )
+                    }
                     AutoSizeSingleLineText(
                         text = styledPointValue,
                         style = MaterialTheme.typography.headlineMedium.tabularNumbers().copy(
                             fontSize = 21.sp,
                             lineHeight = 1.3.em,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
                         ),
                         color = metricColor,
                         minFontSize = 12.sp,

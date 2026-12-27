@@ -192,24 +192,38 @@ class TimeSeriesOverflowAndAlignmentUiTest {
             )
         }
 
-        // 2. Selected day detail card: date & value must not overflow; edit button clickable
+        // 2. Selected day detail card: date, dedicated age line, and value on separate single lines
         val dateNode = composeRule.onNodeWithTag("chart_selected_day_date")
         dateNode.performScrollTo().assertIsDisplayed()
         val dateLayout = getTextLayoutResult(dateNode, "$ctx selected date")
-        assertTrue("$ctx selected date lineCount=${dateLayout.lineCount}", dateLayout.lineCount <= 2)
+        assertEquals("$ctx selected date must stay single line", 1, dateLayout.lineCount)
         assertFalse("$ctx selected date visual overflow", dateLayout.hasVisualOverflow)
         val renderedDateText = dateLayout.layoutInput.text.text
-        assertTrue(
-            "$ctx selected date missing full date text: $renderedDateText",
-            renderedDateText.contains("27 Δεκεμβρίου 2026"),
-        )
-        assertFalse("$ctx selected date must not ellipsize", renderedDateText.contains("…"))
+        assertEquals("27 Δεκεμβρίου 2026", renderedDateText)
+
+        val ageDetailNode = composeRule.onNodeWithTag("chart_selected_day_age")
+        ageDetailNode.performScrollTo().assertIsDisplayed()
+        val ageDetailLayout = getTextLayoutResult(ageDetailNode, "$ctx selected age")
+        assertEquals("$ctx selected age must stay single line", 1, ageDetailLayout.lineCount)
+        assertFalse("$ctx selected age visual overflow", ageDetailLayout.hasVisualOverflow)
 
         val valueNode = composeRule.onNodeWithTag("chart_selected_day_value")
         valueNode.performScrollTo().assertIsDisplayed()
         val valueLayout = getTextLayoutResult(valueNode, "$ctx selected value")
         assertEquals("$ctx selected value must stay single line", 1, valueLayout.lineCount)
         assertFalse("$ctx selected value visual overflow", valueLayout.hasVisualOverflow)
+
+        val dateDetailBounds = dateNode.getUnclippedBoundsInRoot()
+        val ageDetailBounds = ageDetailNode.getUnclippedBoundsInRoot()
+        val valueDetailBounds = valueNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "$ctx selected date bottom (${dateDetailBounds.bottom}) must be above age top (${ageDetailBounds.top})",
+            dateDetailBounds.bottom <= ageDetailBounds.top + 1.dp,
+        )
+        assertTrue(
+            "$ctx selected age bottom (${ageDetailBounds.bottom}) must be above value top (${valueDetailBounds.top})",
+            ageDetailBounds.bottom <= valueDetailBounds.top + 1.dp,
+        )
 
         composeRule.onNodeWithTag("chart_selected_day_edit_button")
             .performScrollTo()
@@ -346,6 +360,16 @@ class TimeSeriesOverflowAndAlignmentUiTest {
         ).layoutInput.text.text
         assertEquals("21/12–27/12/2026", periodText)
         assertEquals("2 εβδ. 4 ημ. – 3 εβδ. 3 ημ.", ageText)
+        val selectedDateText = getTextLayoutResult(
+            composeRule.onNodeWithTag("chart_selected_day_date"),
+            "7d selected date",
+        ).layoutInput.text.text
+        val selectedAgeText = getTextLayoutResult(
+            composeRule.onNodeWithTag("chart_selected_day_age"),
+            "7d selected age",
+        ).layoutInput.text.text
+        assertEquals("27 Δεκεμβρίου 2026", selectedDateText)
+        assertEquals("3 εβδ. 3 ημ.", selectedAgeText)
     }
 
     @Test

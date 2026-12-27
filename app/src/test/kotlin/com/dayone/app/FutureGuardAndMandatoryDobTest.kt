@@ -1,7 +1,6 @@
 package com.dayone.app
 
 import com.dayone.app.domain.model.BabyGender
-import com.dayone.app.domain.model.BabyProfile
 import com.dayone.app.domain.model.DayRecord
 import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType

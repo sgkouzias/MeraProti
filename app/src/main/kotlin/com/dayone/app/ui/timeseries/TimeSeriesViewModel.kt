@@ -49,11 +49,16 @@ data class TimeSeriesUiState(
         get() = selectedPointIndex?.let { points.getOrNull(it) }
 
     val canShiftPreviousMonth: Boolean
-        get() = babyBirthDate?.let { referenceMonth.isAfter(YearMonth.from(it)) } ?: true
+        get() = resolveMinNavigableMonth(babyBirthDate)?.let { referenceMonth.isAfter(it) } ?: true
 }
 
 /**
  * Coordinates metric/range selection and builds [TimeSeriesUiState] charts from repository flows.
+ *
+ * Persists `selectedMetric`, `selectedRange`, `referenceMonth`, and `selectedPointIndex` in
+ * [SavedStateHandle] so orientation changes preserve the active chart view, and enforces the
+ * pre-birth month navigation guard via [clampNavigableMonth] across state restoration, user
+ * shifts, and DOB updates.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class TimeSeriesViewModel(
