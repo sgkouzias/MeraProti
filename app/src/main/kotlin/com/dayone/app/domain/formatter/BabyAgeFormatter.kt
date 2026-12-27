@@ -32,6 +32,12 @@ object BabyAgeCalculator {
 
     const val WEEKS_REGIME_MAX_ELAPSED_DAYS = 84 // 12 weeks * 7 days
 
+    /**
+     * Decomposes elapsed age between [birthDate] and [targetDate] in local calendar units.
+     *
+     * Returns `null` when [targetDate] precedes [birthDate] so negative ages are never produced.
+     * Calendar months are anchored via [LocalDate.plusMonths] for safe end-of-month clamping.
+     */
     fun calculate(birthDate: LocalDate, targetDate: LocalDate): BabyAgeSnapshot? {
         if (targetDate.isBefore(birthDate)) return null
 

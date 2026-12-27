@@ -1,14 +1,14 @@
 package com.dayone.app
 
 import com.dayone.app.domain.model.TimeSeriesMetric
+import com.dayone.app.ui.timeseries.buildChartHeaderText
 import com.dayone.app.ui.timeseries.computeYBounds
-import com.dayone.app.ui.timeseries.formatChartTopBarSubtitle
 import com.dayone.app.ui.timeseries.formatYAxisTick
 import com.dayone.app.ui.timeseries.indexToX
 import com.dayone.app.ui.timeseries.mapXToIndex
 import com.dayone.app.ui.timeseries.valueToChartY
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -18,28 +18,38 @@ import kotlin.math.roundToInt
 class TimeSeriesChartAccuracyAndFormattingTest {
 
     @Test
-    fun `formatChartTopBarSubtitle produces compact unbroken date and age ranges`() {
-        val sameYear = formatChartTopBarSubtitle(
+    fun `buildChartHeaderText separates period and age lines cleanly`() {
+        val sevenDays = buildChartHeaderText(
+            startDate = LocalDate.of(2026, 12, 21),
+            endDate = LocalDate.of(2026, 12, 27),
+            babyBirthDate = LocalDate.of(2026, 12, 3),
+        )
+        assertEquals("21/12–27/12/2026", sevenDays.periodLabel)
+        assertEquals("2 εβδ. 4 ημ. – 3 εβδ. 3 ημ.", sevenDays.ageRangeLabel)
+
+        val sameYear = buildChartHeaderText(
             startDate = LocalDate.of(2026, 12, 1),
             endDate = LocalDate.of(2026, 12, 31),
             babyBirthDate = LocalDate.of(2026, 10, 15),
         )
-        assertTrue(sameYear.startsWith("01/12–31/12/2026 • "))
-        assertFalse(sameYear.contains(" – "))
+        assertEquals("01/12–31/12/2026", sameYear.periodLabel)
+        assertTrue(!sameYear.ageRangeLabel.isNullOrBlank())
 
-        val crossYear = formatChartTopBarSubtitle(
+        val crossYear = buildChartHeaderText(
             startDate = LocalDate.of(2026, 12, 20),
             endDate = LocalDate.of(2027, 1, 2),
             babyBirthDate = null,
         )
-        assertEquals("20/12/2026–02/01/2027", crossYear)
+        assertEquals("20/12/2026–02/01/2027", crossYear.periodLabel)
+        assertNull(crossYear.ageRangeLabel)
 
-        val sameYearNoDob = formatChartTopBarSubtitle(
+        val sameYearNoDob = buildChartHeaderText(
             startDate = LocalDate.of(2026, 12, 1),
             endDate = LocalDate.of(2026, 12, 14),
             babyBirthDate = null,
         )
-        assertEquals("01/12–14/12/2026", sameYearNoDob)
+        assertEquals("01/12–14/12/2026", sameYearNoDob.periodLabel)
+        assertNull(sameYearNoDob.ageRangeLabel)
     }
 
     @Test

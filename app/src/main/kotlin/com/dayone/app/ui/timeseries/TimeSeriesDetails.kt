@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -163,45 +164,19 @@ internal fun SelectedDayDetailCard(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AnimatedVisibility(
+                    MeasurementBadgeChip(
                         visible = showWeightBadge,
-                        enter = fadeIn(DayOneMotion.fastTween()) + expandVertically(DayOneMotion.fastTween()),
-                        exit = fadeOut(DayOneMotion.exitTween()) + shrinkVertically(DayOneMotion.exitTween()),
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.dayOneColors.weightContainer,
-                        ) {
-                            Text(
-                                text = "Καταγεγραμμένη ζύγιση",
-                                style = MaterialTheme.typography.labelMedium.tabularNumbers(),
-                                color = MaterialTheme.dayOneColors.onWeightContainer,
-                                maxLines = 2,
-                                softWrap = true,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            )
-                        }
-                    }
+                        text = "Καταγεγραμμένη ζύγιση",
+                        containerColor = MaterialTheme.dayOneColors.weightContainer,
+                        contentColor = MaterialTheme.dayOneColors.onWeightContainer,
+                    )
 
-                    AnimatedVisibility(
+                    MeasurementBadgeChip(
                         visible = showHeightBadge,
-                        enter = fadeIn(DayOneMotion.fastTween()) + expandVertically(DayOneMotion.fastTween()),
-                        exit = fadeOut(DayOneMotion.exitTween()) + shrinkVertically(DayOneMotion.exitTween()),
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.dayOneColors.heightContainer,
-                        ) {
-                            Text(
-                                text = "Καταγεγραμμένη μέτρηση ύψους",
-                                style = MaterialTheme.typography.labelMedium.tabularNumbers(),
-                                color = MaterialTheme.dayOneColors.onHeightContainer,
-                                maxLines = 2,
-                                softWrap = true,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            )
-                        }
-                    }
+                        text = "Καταγεγραμμένη μέτρηση ύψους",
+                        containerColor = MaterialTheme.dayOneColors.heightContainer,
+                        contentColor = MaterialTheme.dayOneColors.onHeightContainer,
+                    )
 
                     if (!isFuturePoint) {
                         OutlinedButton(
@@ -231,6 +206,38 @@ internal fun SelectedDayDetailCard(
     }
 }
 
+@Composable
+private fun MeasurementBadgeChip(
+    visible: Boolean,
+    text: String,
+    containerColor: Color,
+    contentColor: Color,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(DayOneMotion.fastTween()) + expandVertically(DayOneMotion.fastTween()),
+        exit = fadeOut(DayOneMotion.exitTween()) + shrinkVertically(DayOneMotion.exitTween()),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = containerColor,
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelMedium.tabularNumbers(),
+                color = contentColor,
+                maxLines = 2,
+                softWrap = true,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Equal-height 3-column summary card row (`Ελάχιστο`, `Μέσος όρος`, `Μέγιστο`) using tabular
+ * numerals and auto-sizing labels so values never clip in portrait, `fontScale 1.5f`, or landscape.
+ */
 @Composable
 internal fun PeriodSummaryRow(
     metric: TimeSeriesMetric,

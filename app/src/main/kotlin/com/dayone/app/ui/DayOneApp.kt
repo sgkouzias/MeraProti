@@ -59,6 +59,10 @@ private sealed interface ProfileLoadState {
 
 /**
  * Root Compose entry point observing initial baby profile completion before mounting navigation.
+ *
+ * Persists `darkThemeOverride` and the navigation `backStack` via `rememberSaveable` (using
+ * [DayOneBackStackSaver]) so configuration changes and `ActivityScenario.recreate()` keep the
+ * user on the active screen with the mandatory DOB guard intact.
  */
 @Composable
 fun DayOneApp(container: AppContainer) {

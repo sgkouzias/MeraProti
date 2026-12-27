@@ -38,6 +38,7 @@ import com.dayone.app.ui.timeseries.formatStatValue
 import com.dayone.app.ui.timeseries.formatYAxisTick
 import com.dayone.app.ui.timeseries.indexToX
 import com.dayone.app.ui.timeseries.selectNonOverlappingXAxisLabels
+import com.dayone.app.ui.timeseries.valueToChartY
 import com.dayone.app.ui.util.GreekFormatters
 import java.time.LocalDate
 import java.time.YearMonth
@@ -424,11 +425,6 @@ object ChartShareCardRenderer {
         val chartWidth = (chartRight - chartLeft).coerceAtLeast(1f)
         val chartHeight = (chartBottom - chartTop).coerceAtLeast(1f)
 
-        fun valueToY(value: Float): Float {
-            val normalized = ((value - yMin) / ySpan).coerceIn(0f, 1f)
-            return chartBottom - normalized * chartHeight
-        }
-
         // Gridlines & Y-axis labels
         val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
@@ -475,7 +471,7 @@ object ChartShareCardRenderer {
             val value = point.value
             if (value != null) {
                 val x = indexToX(idx, points.size, chartLeft, chartWidth)
-                val y = valueToY(value)
+                val y = valueToChartY(value, yMin, yMax, chartTop, chartHeight)
                 currentSegment.add(x to y)
             } else if (currentSegment.isNotEmpty()) {
                 segments.add(currentSegment)

@@ -29,7 +29,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -56,10 +55,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -103,11 +104,11 @@ fun TimeSeriesScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var showChartSharePreview by rememberSaveable { mutableStateOf(false) }
     var lastShareTapMs by remember { mutableLongStateOf(0L) }
-    val subtitleAutoSize = remember {
-        TextAutoSize.StepBased(
-            minFontSize = 8.5.sp,
-            maxFontSize = 11.5.sp,
-            stepSize = 0.25.sp,
+    val headerText = remember(uiState.startDate, uiState.endDate, uiState.babyBirthDate) {
+        buildChartHeaderText(
+            startDate = uiState.startDate,
+            endDate = uiState.endDate,
+            babyBirthDate = uiState.babyBirthDate,
         )
     }
 
@@ -122,10 +123,14 @@ fun TimeSeriesScreen(
                         .fillMaxWidth()
                         .windowInsetsPadding(com.dayone.app.ui.theme.dayOneTopAppBarWindowInsets())
                         .heightIn(min = 64.dp)
-                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = onBack) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.testTag("chart_top_bar_back_button"),
+                    ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Πίσω",
@@ -134,36 +139,55 @@ fun TimeSeriesScreen(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(horizontal = 4.dp),
+                            .padding(horizontal = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         AutoSizeSingleLineText(
                             text = "Γράφημα",
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                lineHeight = 1.2.em,
+                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                            ),
                             minFontSize = 16.sp,
                             maxFontSize = 20.sp,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Text(
-                            text = formatChartTopBarSubtitle(
-                                startDate = uiState.startDate,
-                                endDate = uiState.endDate,
-                                babyBirthDate = uiState.babyBirthDate,
-                            ),
-                            style = MaterialTheme.typography.labelSmall.tabularNumbers().copy(
-                                fontWeight = FontWeight.Normal,
-                                lineHeight = 1.28.em,
-                                letterSpacing = (-0.1).sp,
-                            ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            softWrap = true,
-                            overflow = TextOverflow.Ellipsis,
-                            autoSize = subtitleAutoSize,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("chart_top_bar_subtitle"),
+                                .testTag("chart_top_bar_title"),
                         )
+                        AutoSizeSingleLineText(
+                            text = headerText.periodLabel,
+                            style = MaterialTheme.typography.labelMedium.tabularNumbers().copy(
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 12.sp,
+                                lineHeight = 1.25.em,
+                                letterSpacing = (-0.1).sp,
+                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            minFontSize = 8.sp,
+                            maxFontSize = 12.sp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("chart_top_bar_period"),
+                        )
+                        headerText.ageRangeLabel?.let { ageRangeLabel ->
+                            AutoSizeSingleLineText(
+                                text = ageRangeLabel,
+                                style = MaterialTheme.typography.labelSmall.tabularNumbers().copy(
+                                    fontWeight = FontWeight.Normal,
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 1.25.em,
+                                    letterSpacing = (-0.1).sp,
+                                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                minFontSize = 7.sp,
+                                maxFontSize = 11.5.sp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("chart_top_bar_age"),
+                            )
+                        }
                     }
                     IconButton(
                         enabled = !showChartSharePreview,
@@ -455,7 +479,10 @@ private fun TimeSeriesChartCard(
                 enter = fadeIn(DayOneMotion.fastTween()) + expandVertically(DayOneMotion.fastTween()),
                 exit = fadeOut(DayOneMotion.exitTween()) + shrinkVertically(DayOneMotion.exitTween()),
             ) {
-                WeightChartLegend()
+                MeasurementChartLegend(
+                    color = MaterialTheme.dayOneColors.weight,
+                    label = "Καταγεγραμμένες ζυγίσεις",
+                )
             }
 
             AnimatedVisibility(
@@ -463,7 +490,10 @@ private fun TimeSeriesChartCard(
                 enter = fadeIn(DayOneMotion.fastTween()) + expandVertically(DayOneMotion.fastTween()),
                 exit = fadeOut(DayOneMotion.exitTween()) + shrinkVertically(DayOneMotion.exitTween()),
             ) {
-                HeightChartLegend()
+                MeasurementChartLegend(
+                    color = MaterialTheme.dayOneColors.height,
+                    label = "Καταγεγραμμένες μετρήσεις ύψους",
+                )
             }
 
             val isWeightOrHeight = uiState.selectedMetric == TimeSeriesMetric.WEIGHT ||
@@ -531,54 +561,43 @@ private fun TimeSeriesChartCard(
     }
 }
 
-@Composable
-private fun WeightChartLegend() {
-    val color = MaterialTheme.dayOneColors.weight
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(10.dp)
-                .clip(CircleShape)
-                .background(color),
-        )
-        Text(
-            text = "Καταγεγραμμένες ζυγίσεις",
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Normal,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-    }
-}
+/**
+ * Dedicated header lines rendered below the `"Γράφημα"` title in [TimeSeriesScreen]:
+ * line 2 holds the date [periodLabel] (e.g. `21/12–27/12/2026`), and line 3 optionally holds
+ * the baby [ageRangeLabel] (e.g. `2 εβδ. 4 ημ. – 3 εβδ. 3 ημ.`) so units never wrap awkwardly.
+ */
+internal data class ChartHeaderText(
+    val periodLabel: String,
+    val ageRangeLabel: String?,
+)
 
-internal fun formatChartTopBarSubtitle(
+/** Builds the separate period and age header lines for [TimeSeriesScreen]. */
+internal fun buildChartHeaderText(
     startDate: LocalDate,
     endDate: LocalDate,
     babyBirthDate: LocalDate?,
-): String {
-    val dateRangeSubtitle = if (startDate.year != endDate.year) {
+): ChartHeaderText {
+    val periodLabel = if (startDate.year != endDate.year) {
         "${GreekFormatters.formatShortDate(startDate)}–${GreekFormatters.formatShortDate(endDate)}"
     } else {
         "${GreekFormatters.formatDayMonth(startDate)}–${GreekFormatters.formatShortDate(endDate)}"
     }
-    val periodAgeRange = BabyAgeFormatter.formatPeriodAgeRange(
+    val ageRangeLabel = BabyAgeFormatter.formatPeriodAgeRange(
         birthDate = babyBirthDate,
         startDate = startDate,
         endDate = endDate,
-    )?.replace(" – ", "–")
-    return if (periodAgeRange != null) "$dateRangeSubtitle • $periodAgeRange" else dateRangeSubtitle
+    )
+    return ChartHeaderText(
+        periodLabel = periodLabel,
+        ageRangeLabel = ageRangeLabel,
+    )
 }
 
 @Composable
-private fun HeightChartLegend() {
-    val color = MaterialTheme.dayOneColors.height
+private fun MeasurementChartLegend(
+    color: Color,
+    label: String,
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -591,7 +610,7 @@ private fun HeightChartLegend() {
                 .background(color),
         )
         Text(
-            text = "Καταγεγραμμένες μετρήσεις ύψους",
+            text = label,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Normal,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

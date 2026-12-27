@@ -53,7 +53,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
@@ -564,9 +563,18 @@ class CalendarViewModel(
     }
 }
 
+/**
+ * Resolves the earliest month the user is allowed to browse (`YearMonth.from(birthDate)`), or
+ * `null` when [birthDate] is not yet recorded. Shared by [CalendarViewModel] and
+ * [com.dayone.app.ui.timeseries.TimeSeriesViewModel] to block pre-birth month navigation.
+ */
 internal fun resolveMinNavigableMonth(birthDate: LocalDate?): YearMonth? =
     birthDate?.let(YearMonth::from)
 
+/**
+ * Clamps [candidate] so navigation, state restoration, or DOB changes never land on a month
+ * strictly before [minMonth].
+ */
 internal fun clampNavigableMonth(candidate: YearMonth, minMonth: YearMonth?): YearMonth =
     if (minMonth != null && candidate.isBefore(minMonth)) minMonth else candidate
 

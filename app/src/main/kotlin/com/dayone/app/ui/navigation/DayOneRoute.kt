@@ -38,6 +38,10 @@ sealed interface DayOneRoute {
 
 private const val ROUTE_DELIMITER = "|"
 
+/**
+ * Serializes a [DayOneRoute] into a compact delimiter-separated token for [DayOneBackStackSaver],
+ * preserving route arguments and `sessionId` across configuration changes and process death.
+ */
 internal fun encodeDayOneRoute(route: DayOneRoute): String = when (route) {
     is DayOneRoute.Welcome -> "welcome"
     is DayOneRoute.Calendar -> "calendar"
@@ -50,6 +54,10 @@ internal fun encodeDayOneRoute(route: DayOneRoute): String = when (route) {
     is DayOneRoute.GoogleSheetsSync -> "google_sheets_sync"
 }
 
+/**
+ * Restores a single route token produced by [encodeDayOneRoute]; returns `null` for malformed
+ * tokens so corrupted saved state safely falls back to the initial route.
+ */
 internal fun decodeDayOneRoute(encoded: String): DayOneRoute? {
     val parts = encoded.split(ROUTE_DELIMITER)
     return when (parts.firstOrNull()) {
@@ -85,6 +93,10 @@ internal fun decodeDayOneRoute(encoded: String): DayOneRoute? {
 internal fun decodeDayOneBackStack(encoded: List<String>): List<DayOneRoute> =
     encoded.mapNotNull(::decodeDayOneRoute)
 
+/**
+ * `rememberSaveable` [Saver] preserving the active navigation back stack across orientation
+ * changes (`ActivityScenario.recreate()`) without resetting to the home screen.
+ */
 internal val DayOneBackStackSaver: Saver<SnapshotStateList<DayOneRoute>, Any> = listSaver(
     save = { stack -> stack.map(::encodeDayOneRoute) },
     restore = { encoded ->

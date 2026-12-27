@@ -47,23 +47,27 @@ class TimeSeriesOverflowAndAlignmentUiTest {
         avgGrams: Float = 3340f,
         maxGrams: Float = 3540f,
         selectedGrams: Float = maxGrams,
+        startDate: LocalDate = LocalDate.of(2026, 12, 1),
+        endDate: LocalDate = LocalDate.of(2026, 12, 31),
+        babyBirthDate: LocalDate = LocalDate.of(2026, 10, 15),
+        range: TimeSeriesRange = TimeSeriesRange.SELECTED_MONTH,
     ): TimeSeriesUiState {
-        val startDate = LocalDate.of(2026, 12, 1)
-        val endDate = LocalDate.of(2026, 12, 31)
         val selectedDate = LocalDate.of(2026, 12, 27)
+        val firstDate = if (startDate.plusDays(2) <= selectedDate) startDate.plusDays(2) else startDate
+        val midDate = LocalDate.ofEpochDay((firstDate.toEpochDay() + selectedDate.toEpochDay()) / 2)
         val points = listOf(
             TimeSeriesPoint(
-                date = LocalDate.of(2026, 12, 3),
+                date = firstDate,
                 value = minGrams,
                 isCarriedForward = false,
-                sourceDate = LocalDate.of(2026, 12, 3),
+                sourceDate = firstDate,
                 hasRecord = true,
             ),
             TimeSeriesPoint(
-                date = LocalDate.of(2026, 12, 15),
+                date = midDate,
                 value = avgGrams,
                 isCarriedForward = false,
-                sourceDate = LocalDate.of(2026, 12, 15),
+                sourceDate = midDate,
                 hasRecord = true,
             ),
             TimeSeriesPoint(
@@ -76,11 +80,11 @@ class TimeSeriesOverflowAndAlignmentUiTest {
         )
         return TimeSeriesUiState(
             selectedMetric = TimeSeriesMetric.WEIGHT,
-            selectedRange = TimeSeriesRange.SELECTED_MONTH,
+            selectedRange = range,
             referenceMonth = YearMonth.of(2026, 12),
             startDate = startDate,
             endDate = endDate,
-            babyBirthDate = LocalDate.of(2026, 10, 15),
+            babyBirthDate = babyBirthDate,
             today = endDate,
             points = points,
             selectedPointIndex = points.lastIndex,
@@ -135,19 +139,58 @@ class TimeSeriesOverflowAndAlignmentUiTest {
 
         val ctx = "${viewportSize.width}x${viewportSize.height}@${fontScale}x"
 
-        // 1. Top bar subtitle must not clip before share button
-        val subtitleNode = composeRule.onNodeWithTag("chart_top_bar_subtitle")
-        subtitleNode.assertIsDisplayed()
-        val subtitleLayout = getTextLayoutResult(subtitleNode, "$ctx subtitle")
-        assertTrue("$ctx subtitle lineCount=${subtitleLayout.lineCount}", subtitleLayout.lineCount <= 2)
-        assertFalse("$ctx subtitle visual overflow", subtitleLayout.hasVisualOverflow)
-
-        val subtitleBounds = subtitleNode.getUnclippedBoundsInRoot()
+        // 1. 3-line top bar hierarchy: title, period, age (each single line, no overflow, clear icon spacing)
+        val backBounds = composeRule.onNodeWithTag("chart_top_bar_back_button").getUnclippedBoundsInRoot()
         val shareBounds = composeRule.onNodeWithTag("chart_top_bar_share_button").getUnclippedBoundsInRoot()
+
+        val titleNode = composeRule.onNodeWithTag("chart_top_bar_title")
+        val periodNode = composeRule.onNodeWithTag("chart_top_bar_period")
+        val ageNode = composeRule.onNodeWithTag("chart_top_bar_age")
+
+        titleNode.assertIsDisplayed()
+        periodNode.assertIsDisplayed()
+        ageNode.assertIsDisplayed()
+
+        val titleLayout = getTextLayoutResult(titleNode, "$ctx header title")
+        val periodLayout = getTextLayoutResult(periodNode, "$ctx header period")
+        val ageLayout = getTextLayoutResult(ageNode, "$ctx header age")
+
+        listOf(
+            "title" to titleLayout,
+            "period" to periodLayout,
+            "age" to ageLayout,
+        ).forEach { (name, layout) ->
+            assertEquals("$ctx header $name must stay single line", 1, layout.lineCount)
+            assertFalse("$ctx header $name visual overflow", layout.hasVisualOverflow)
+        }
+        assertEquals("Γράφημα", titleLayout.layoutInput.text.text)
+
+        val titleBounds = titleNode.getUnclippedBoundsInRoot()
+        val periodBounds = periodNode.getUnclippedBoundsInRoot()
+        val ageBounds = ageNode.getUnclippedBoundsInRoot()
+
         assertTrue(
-            "$ctx subtitle right (${subtitleBounds.right}) must not overlap share left (${shareBounds.left})",
-            subtitleBounds.right <= shareBounds.left + 1.dp,
+            "$ctx title bottom (${titleBounds.bottom}) must be above period top (${periodBounds.top})",
+            titleBounds.bottom <= periodBounds.top + 1.dp,
         )
+        assertTrue(
+            "$ctx period bottom (${periodBounds.bottom}) must be above age top (${ageBounds.top})",
+            periodBounds.bottom <= ageBounds.top + 1.dp,
+        )
+        listOf(
+            "title" to titleBounds,
+            "period" to periodBounds,
+            "age" to ageBounds,
+        ).forEach { (name, bounds) ->
+            assertTrue(
+                "$ctx $name left (${bounds.left}) must clear back icon right (${backBounds.right})",
+                backBounds.right + 4.dp <= bounds.left,
+            )
+            assertTrue(
+                "$ctx $name right (${bounds.right}) must clear share icon left (${shareBounds.left})",
+                bounds.right + 4.dp <= shareBounds.left,
+            )
+        }
 
         // 2. Selected day detail card: date & value must not overflow; edit button clickable
         val dateNode = composeRule.onNodeWithTag("chart_selected_day_date")
@@ -277,6 +320,46 @@ class TimeSeriesOverflowAndAlignmentUiTest {
             viewportSize = DpSize(720.dp, 360.dp),
             fontScale = 1.5f,
             uiState = weightUiState(),
+        )
+    }
+
+    @Test
+    fun weightChart_sevenDayAgeRange_keepsExactThreeLineHierarchyAtFontScale15() {
+        val state = weightUiState(
+            startDate = LocalDate.of(2026, 12, 21),
+            endDate = LocalDate.of(2026, 12, 27),
+            babyBirthDate = LocalDate.of(2026, 12, 3),
+            range = TimeSeriesRange.DAYS_7,
+        )
+        renderAndAssertNoOverflow(
+            viewportSize = DpSize(360.dp, 780.dp),
+            fontScale = 1.5f,
+            uiState = state,
+        )
+        val periodText = getTextLayoutResult(
+            composeRule.onNodeWithTag("chart_top_bar_period"),
+            "7d period",
+        ).layoutInput.text.text
+        val ageText = getTextLayoutResult(
+            composeRule.onNodeWithTag("chart_top_bar_age"),
+            "7d age",
+        ).layoutInput.text.text
+        assertEquals("21/12–27/12/2026", periodText)
+        assertEquals("2 εβδ. 4 ημ. – 3 εβδ. 3 ημ.", ageText)
+    }
+
+    @Test
+    fun weightChart_sevenDayAgeRange_narrowPortraitFontScale15_hasNoOverflowOrWrap() {
+        val state = weightUiState(
+            startDate = LocalDate.of(2026, 12, 21),
+            endDate = LocalDate.of(2026, 12, 27),
+            babyBirthDate = LocalDate.of(2026, 12, 3),
+            range = TimeSeriesRange.DAYS_7,
+        )
+        renderAndAssertNoOverflow(
+            viewportSize = DpSize(320.dp, 720.dp),
+            fontScale = 1.5f,
+            uiState = state,
         )
     }
 }

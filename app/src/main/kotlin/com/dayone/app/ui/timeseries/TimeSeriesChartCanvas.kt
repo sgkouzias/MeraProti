@@ -175,8 +175,7 @@ fun TimeSeriesChartCanvas(
                 strokeWidth = 1.dp.toPx(),
             )
 
-            val yLabel = yTickLabels[i]
-            val measured = textMeasurer.measure(yLabel, style = labelTextStyle)
+            val measured = measuredYLabels[i]
             drawText(
                 textLayoutResult = measured,
                 topLeft = Offset(
@@ -329,6 +328,10 @@ fun TimeSeriesChartCanvas(
     }
 }
 
+/**
+ * Maps a point [index] within `0 until totalCount` to its horizontal canvas center coordinate.
+ * A single-point series is centered inside the plot area.
+ */
 internal fun indexToX(
     index: Int,
     totalCount: Int,
@@ -339,6 +342,11 @@ internal fun indexToX(
     return leftPad + (index / (totalCount - 1).toFloat()) * chartWidth
 }
 
+/**
+ * Linearly maps a measurement [value] into `[topPad, topPad + chartHeightPx]` using `[yMin, yMax]`
+ * so markers align identically with the 5 horizontal Y-axis gridlines in both the live canvas
+ * and exported PNG chart cards.
+ */
 internal fun valueToChartY(
     value: Float,
     yMin: Float,
@@ -417,6 +425,7 @@ internal fun selectNonOverlappingXAxisLabels(
     return placed
 }
 
+/** Inverse of [indexToX] mapping a touch/drag [x] coordinate to the nearest point index. */
 internal fun mapXToIndex(
     x: Float,
     totalWidth: Float,
@@ -430,6 +439,12 @@ internal fun mapXToIndex(
     return (fraction * (totalCount - 1)).roundToInt().coerceIn(0, totalCount - 1)
 }
 
+/**
+ * Computes Y-axis `(min, max)` bounds spanning 4 equal intervals (5 gridlines):
+ * - [TimeSeriesMetric.WEIGHT] aligns ticks to exact `50 g` multiples (zero rounding error).
+ * - [TimeSeriesMetric.HEIGHT] aligns ticks to exact `10 mm` (`1 cm`) multiples.
+ * - Count/volume metrics anchor at `0f`.
+ */
 internal fun computeYBounds(
     metric: TimeSeriesMetric,
     values: List<Float>,
