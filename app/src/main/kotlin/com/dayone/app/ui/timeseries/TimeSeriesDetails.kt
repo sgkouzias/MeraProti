@@ -11,14 +11,20 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.Icon
@@ -28,10 +34,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -69,6 +79,13 @@ internal fun SelectedDayDetailCard(
     )
     val pointAgeLabel = BabyAgeFormatter.formatSummaryAge(babyBirthDate, point.date)
     val isFuturePoint = point.date.isAfter(today)
+    val dateAutoSize = remember {
+        TextAutoSize.StepBased(
+            minFontSize = 11.sp,
+            maxFontSize = 15.sp,
+            stepSize = 0.25.sp,
+        )
+    }
 
     DayOneSectionCard(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
@@ -79,119 +96,135 @@ internal fun SelectedDayDetailCard(
                 .dayOneAnimateContentSize(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
+            val formattedPointValue = formatPointValue(metric, point.value)
+            AnimatedContent(
+                targetState = point.date to formattedPointValue,
+                transitionSpec = {
+                    fadeIn(DayOneMotion.fastTween()) togetherWith fadeOut(DayOneMotion.exitTween())
+                },
+                label = "selected_point_readout",
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val formattedPointValue = formatPointValue(metric, point.value)
-                AnimatedContent(
-                    targetState = point.date to formattedPointValue,
-                    transitionSpec = {
-                        fadeIn(DayOneMotion.fastTween()) togetherWith fadeOut(DayOneMotion.exitTween())
-                    },
-                    label = "selected_point_readout",
-                    modifier = Modifier.weight(1f),
-                ) { (displayDate, displayFormattedValue) ->
-                    val styledPointValue = if (metric == TimeSeriesMetric.WEIGHT && point.value != null) {
-                        styleWeightGramsAndKg(displayFormattedValue)
-                    } else {
-                        styleLeadingMetric(
-                            text = displayFormattedValue,
-                            valueWeight = FontWeight.Bold,
-                            unitWeight = FontWeight.Medium,
-                            fallbackWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        AutoSizeSingleLineText(
-                            text = if (pointAgeLabel != null) {
-                                "${GreekFormatters.formatFullDate(displayDate)} • $pointAgeLabel"
-                            } else {
-                                GreekFormatters.formatFullDate(displayDate)
-                            },
-                            style = MaterialTheme.typography.titleMedium.tabularNumbers().copy(
-                                fontSize = 15.sp,
-                                lineHeight = 1.38.em,
-                            ),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            minFontSize = 10.5.sp,
-                            maxFontSize = 15.sp,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        AutoSizeSingleLineText(
-                            text = styledPointValue,
-                            style = MaterialTheme.typography.headlineMedium.tabularNumbers().copy(
-                                fontSize = 21.sp,
-                                lineHeight = 1.33.em,
-                            ),
-                            color = metricColor,
-                            minFontSize = 12.sp,
-                            maxFontSize = 21.sp,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
+            ) { (displayDate, displayFormattedValue) ->
+                val styledPointValue = if (metric == TimeSeriesMetric.WEIGHT && point.value != null) {
+                    styleWeightGramsAndKg(displayFormattedValue)
+                } else {
+                    styleLeadingMetric(
+                        text = displayFormattedValue,
+                        valueWeight = FontWeight.Bold,
+                        unitWeight = FontWeight.Medium,
+                        fallbackWeight = FontWeight.SemiBold,
+                    )
                 }
-
-                if (!isFuturePoint) {
-                    OutlinedButton(
-                        onClick = { onOpenDayEntry(point.date) },
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Edit,
-                            contentDescription = null,
-                            modifier = Modifier.size(15.dp),
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Επεξεργασία",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
-                }
-            }
-
-            AnimatedVisibility(
-                visible = metric == TimeSeriesMetric.WEIGHT && point.value != null,
-                enter = fadeIn(DayOneMotion.fastTween()) + expandVertically(DayOneMotion.fastTween()),
-                exit = fadeOut(DayOneMotion.exitTween()) + shrinkVertically(DayOneMotion.exitTween()),
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.dayOneColors.weightContainer,
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = "Καταγεγραμμένη ζύγιση",
-                        style = MaterialTheme.typography.labelMedium.tabularNumbers(),
-                        color = MaterialTheme.dayOneColors.onWeightContainer,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        text = if (pointAgeLabel != null) {
+                            "${GreekFormatters.formatFullDate(displayDate)} • $pointAgeLabel"
+                        } else {
+                            GreekFormatters.formatFullDate(displayDate)
+                        },
+                        style = MaterialTheme.typography.titleMedium.tabularNumbers().copy(
+                            fontSize = 15.sp,
+                            lineHeight = 1.32.em,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        softWrap = true,
+                        overflow = TextOverflow.Ellipsis,
+                        autoSize = dateAutoSize,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("chart_selected_day_date"),
+                    )
+                    AutoSizeSingleLineText(
+                        text = styledPointValue,
+                        style = MaterialTheme.typography.headlineMedium.tabularNumbers().copy(
+                            fontSize = 21.sp,
+                            lineHeight = 1.3.em,
+                        ),
+                        color = metricColor,
+                        minFontSize = 12.sp,
+                        maxFontSize = 21.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("chart_selected_day_value"),
                     )
                 }
             }
 
-            AnimatedVisibility(
-                visible = metric == TimeSeriesMetric.HEIGHT && point.value != null,
-                enter = fadeIn(DayOneMotion.fastTween()) + expandVertically(DayOneMotion.fastTween()),
-                exit = fadeOut(DayOneMotion.exitTween()) + shrinkVertically(DayOneMotion.exitTween()),
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.dayOneColors.heightContainer,
+            val showWeightBadge = metric == TimeSeriesMetric.WEIGHT && point.value != null
+            val showHeightBadge = metric == TimeSeriesMetric.HEIGHT && point.value != null
+            if (showWeightBadge || showHeightBadge || !isFuturePoint) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = "Καταγεγραμμένη μέτρηση ύψους",
-                        style = MaterialTheme.typography.labelMedium.tabularNumbers(),
-                        color = MaterialTheme.dayOneColors.onHeightContainer,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    )
+                    AnimatedVisibility(
+                        visible = showWeightBadge,
+                        enter = fadeIn(DayOneMotion.fastTween()) + expandVertically(DayOneMotion.fastTween()),
+                        exit = fadeOut(DayOneMotion.exitTween()) + shrinkVertically(DayOneMotion.exitTween()),
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.dayOneColors.weightContainer,
+                        ) {
+                            Text(
+                                text = "Καταγεγραμμένη ζύγιση",
+                                style = MaterialTheme.typography.labelMedium.tabularNumbers(),
+                                color = MaterialTheme.dayOneColors.onWeightContainer,
+                                maxLines = 2,
+                                softWrap = true,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+
+                    AnimatedVisibility(
+                        visible = showHeightBadge,
+                        enter = fadeIn(DayOneMotion.fastTween()) + expandVertically(DayOneMotion.fastTween()),
+                        exit = fadeOut(DayOneMotion.exitTween()) + shrinkVertically(DayOneMotion.exitTween()),
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.dayOneColors.heightContainer,
+                        ) {
+                            Text(
+                                text = "Καταγεγραμμένη μέτρηση ύψους",
+                                style = MaterialTheme.typography.labelMedium.tabularNumbers(),
+                                color = MaterialTheme.dayOneColors.onHeightContainer,
+                                maxLines = 2,
+                                softWrap = true,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+
+                    if (!isFuturePoint) {
+                        OutlinedButton(
+                            onClick = { onOpenDayEntry(point.date) },
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.testTag("chart_selected_day_edit_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Επεξεργασία",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -204,23 +237,40 @@ internal fun PeriodSummaryRow(
     stats: MetricSummaryStats,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Max),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         StatBox(
             label = "Ελάχιστο",
             value = formatStatValue(metric, stats.minValue),
-            modifier = Modifier.weight(1f),
+            cardTag = "chart_stat_min_card",
+            valueTag = "chart_stat_min_value",
+            labelTag = "chart_stat_min_label",
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
         )
         StatBox(
             label = "Μέσος όρος",
             value = formatStatValue(metric, stats.averageValue),
-            modifier = Modifier.weight(1f),
+            cardTag = "chart_stat_avg_card",
+            valueTag = "chart_stat_avg_value",
+            labelTag = "chart_stat_avg_label",
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
         )
         StatBox(
             label = "Μέγιστο",
             value = formatStatValue(metric, stats.maxValue),
-            modifier = Modifier.weight(1f),
+            cardTag = "chart_stat_max_card",
+            valueTag = "chart_stat_max_value",
+            labelTag = "chart_stat_max_label",
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
         )
     }
 }
@@ -229,6 +279,9 @@ internal fun PeriodSummaryRow(
 private fun StatBox(
     label: String,
     value: String,
+    cardTag: String,
+    valueTag: String,
+    labelTag: String,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -238,14 +291,17 @@ private fun StatBox(
             0.75.dp,
             MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
         ),
-        modifier = modifier,
+        modifier = modifier
+            .heightIn(min = 68.dp)
+            .testTag(cardTag),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 12.dp, horizontal = 6.dp),
+                .fillMaxHeight()
+                .padding(vertical = 10.dp, horizontal = 5.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
         ) {
             AnimatedContent(
                 targetState = value,
@@ -263,23 +319,37 @@ private fun StatBox(
                         fallbackWeight = FontWeight.Medium,
                     ),
                     style = MaterialTheme.typography.titleMedium.tabularNumbers().copy(
-                        lineHeight = 1.35.em,
+                        fontSize = 16.sp,
+                        lineHeight = 1.28.em,
                         letterSpacing = (-0.15).sp,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
                     ),
                     textAlign = TextAlign.Center,
-                    minFontSize = 9.5.sp,
+                    minFontSize = 7.5.sp,
                     maxFontSize = 16.sp,
-                    modifier = Modifier.fillMaxWidth(),
+                    stepSize = 0.25.sp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(valueTag),
                 )
             }
             AutoSizeSingleLineText(
                 text = label,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
+                style = MaterialTheme.typography.labelSmall.tabularNumbers().copy(
+                    fontWeight = FontWeight.Normal,
+                    fontSize = 11.sp,
+                    lineHeight = 1.28.em,
+                    letterSpacing = (-0.1).sp,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
-                minFontSize = 9.5.sp,
+                minFontSize = 7.5.sp,
                 maxFontSize = 11.sp,
-                modifier = Modifier.fillMaxWidth(),
+                stepSize = 0.25.sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(labelTag),
             )
         }
     }

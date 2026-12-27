@@ -69,6 +69,7 @@ fun TimeSeriesChartCanvas(
     val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
     val cursorColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
+    val surfaceColor = MaterialTheme.colorScheme.surface
 
     val hasValidSelection = selectedIndex != null && selectedIndex in points.indices
     val targetFraction = if (!hasValidSelection || points.size <= 1) {
@@ -104,11 +105,18 @@ fun TimeSeriesChartCanvas(
         val fraction = i / gridSteps.toFloat()
         formatYAxisTick(metric, yMin + (yMax - yMin) * fraction)
     }
-    val maxTickWidthPx = yTickLabels.maxOfOrNull {
-        textMeasurer.measure(it, style = labelTextStyle).size.width
-    } ?: 0
+    val measuredYLabels = yTickLabels.map { textMeasurer.measure(it, style = labelTextStyle) }
+    val maxTickWidthPx = measuredYLabels.maxOfOrNull { it.size.width } ?: 0
+    val maxYTickHeightPx = measuredYLabels.maxOfOrNull { it.size.height } ?: 0
+    val sampleXLabelHeightPx = textMeasurer.measure("31/12", style = labelTextStyle).size.height
     val leftPadDp = with(density) {
         maxOf(48.dp, maxTickWidthPx.toDp() + 12.dp)
+    }
+    val topPadDp = with(density) {
+        maxOf(16.dp, (maxYTickHeightPx / 2f).toDp() + 4.dp)
+    }
+    val bottomPadDp = with(density) {
+        maxOf(28.dp, sampleXLabelHeightPx.toDp() + 10.dp)
     }
 
     Canvas(
@@ -149,8 +157,8 @@ fun TimeSeriesChartCanvas(
     ) {
         val leftPad = leftPadDp.toPx()
         val rightPad = 16.dp.toPx()
-        val topPad = 16.dp.toPx()
-        val bottomPad = 28.dp.toPx()
+        val topPad = topPadDp.toPx()
+        val bottomPad = bottomPadDp.toPx()
 
         val chartWidth = (size.width - leftPad - rightPad).coerceAtLeast(1f)
         val chartHeightPx = (size.height - topPad - bottomPad).coerceAtLeast(1f)
@@ -184,8 +192,7 @@ fun TimeSeriesChartCanvas(
         val coords: List<Offset?> = points.mapIndexed { index, point ->
             val value = point.value ?: return@mapIndexed null
             val x = indexToX(index, points.size, leftPad, chartWidth)
-            val normY = ((value - yMin) / (yMax - yMin).coerceAtLeast(1f)).coerceIn(0f, 1f)
-            val y = topPad + chartHeightPx * (1f - normY)
+            val y = valueToChartY(value, yMin, yMax, topPad, chartHeightPx)
             Offset(x, y)
         }
 
@@ -260,7 +267,7 @@ fun TimeSeriesChartCanvas(
             )
         }
 
-        // 5. Selected day vertical guide line
+        // 5. Selected day vertical (and horizontal Y-axis reference) guide lines
         if (animatedSelectionAlpha > 0.01f) {
             val selectedX = if (points.size <= 1) {
                 leftPad + chartWidth / 2f
@@ -274,12 +281,23 @@ fun TimeSeriesChartCanvas(
                 strokeWidth = 1.5.dp.toPx(),
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f),
             )
+            val selectedCoord = if (hasValidSelection) coords.getOrNull(selectedIndex) else null
+            if (selectedCoord != null) {
+                drawLine(
+                    color = cursorColor.copy(alpha = cursorColor.alpha * 0.7f * animatedSelectionAlpha),
+                    start = Offset(leftPad, selectedCoord.y),
+                    end = Offset(selectedCoord.x, selectedCoord.y),
+                    strokeWidth = 1.25.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f),
+                )
+            }
         }
 
         // 6. Data point markers (solid dots for recorded values)
         val dotRadius = if (points.size > 20) 3.4.dp.toPx() else 4.5.dp.toPx()
         coords.forEachIndexed { index, center ->
             if (center == null) return@forEachIndexed
+            val isSelectedDot = hasValidSelection && index == selectedIndex
             val proximity = if (hasValidSelection) {
                 (1f - abs(index - animatedCursorIndex)).coerceIn(0f, 1f)
             } else {
@@ -290,6 +308,14 @@ fun TimeSeriesChartCanvas(
                 drawCircle(
                     color = primaryColor.copy(alpha = 0.24f * proximity),
                     radius = dotRadius * (1.35f + 0.95f * proximity),
+                    center = center,
+                )
+            }
+
+            if (isSelectedDot) {
+                drawCircle(
+                    color = surfaceColor,
+                    radius = dotRadius * (1f + 0.28f * proximity) + 1.5.dp.toPx(),
                     center = center,
                 )
             }
@@ -311,6 +337,17 @@ internal fun indexToX(
 ): Float {
     if (totalCount <= 1) return leftPad + chartWidth / 2f
     return leftPad + (index / (totalCount - 1).toFloat()) * chartWidth
+}
+
+internal fun valueToChartY(
+    value: Float,
+    yMin: Float,
+    yMax: Float,
+    topPad: Float,
+    chartHeightPx: Float,
+): Float {
+    val normY = ((value - yMin) / (yMax - yMin).coerceAtLeast(1f)).coerceIn(0f, 1f)
+    return topPad + chartHeightPx * (1f - normY)
 }
 
 internal data class PlacedXAxisLabel(
@@ -380,7 +417,7 @@ internal fun selectNonOverlappingXAxisLabels(
     return placed
 }
 
-private fun mapXToIndex(
+internal fun mapXToIndex(
     x: Float,
     totalWidth: Float,
     leftPad: Float,
@@ -411,11 +448,15 @@ internal fun computeYBounds(
         TimeSeriesMetric.WEIGHT -> {
             val rawMin = values.min()
             val rawMax = values.max()
-            val span = (rawMax - rawMin).coerceAtLeast(200f)
-            val pad = span * 0.15f
-            val niceMin = (floor(((rawMin - pad) / 100f).toDouble()) * 100f).toFloat().coerceAtLeast(0f)
-            val niceMax = (ceil(((rawMax + pad) / 100f).toDouble()) * 100f).toFloat()
-            niceMin to niceMax.coerceAtLeast(niceMin + 200f)
+            val pad = if (rawMax == rawMin) {
+                60f
+            } else {
+                (rawMax - rawMin).coerceAtLeast(200f) * 0.15f
+            }
+            val niceMin = (floor(((rawMin - pad) / 50f).toDouble()) * 50f).toFloat().coerceAtLeast(0f)
+            val minStep = ceil(((rawMax + pad - niceMin) / 200f).toDouble()).toFloat().coerceAtLeast(1f) * 50f
+            val niceMax = niceMin + minStep * 4f
+            niceMin to niceMax
         }
         TimeSeriesMetric.HEIGHT -> {
             val rawMin = values.min()

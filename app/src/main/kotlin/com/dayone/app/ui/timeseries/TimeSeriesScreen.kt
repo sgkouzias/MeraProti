@@ -20,20 +20,22 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,8 +45,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -59,6 +59,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -86,7 +87,6 @@ import java.time.LocalDate
  * Interactive analytics screen for exploring feedings, supplement, KPI, weight, and diaper trends
  * across selectable date ranges (`7 ημ.`, `14 ημ.`, `30 ημ.`, `Μήνας`).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimeSeriesScreen(
     uiState: TimeSeriesUiState,
@@ -103,52 +103,68 @@ fun TimeSeriesScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var showChartSharePreview by rememberSaveable { mutableStateOf(false) }
     var lastShareTapMs by remember { mutableLongStateOf(0L) }
+    val subtitleAutoSize = remember {
+        TextAutoSize.StepBased(
+            minFontSize = 8.5.sp,
+            maxFontSize = 11.5.sp,
+            stepSize = 0.25.sp,
+        )
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = com.dayone.app.ui.theme.dayOneScaffoldWindowInsets(),
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
-            TopAppBar(
-                windowInsets = com.dayone.app.ui.theme.dayOneTopAppBarWindowInsets(),
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
-                navigationIcon = {
+            Surface(color = MaterialTheme.colorScheme.background) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(com.dayone.app.ui.theme.dayOneTopAppBarWindowInsets())
+                        .heightIn(min = 64.dp)
+                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Πίσω",
                         )
                     }
-                },
-                title = {
-                    Column {
-                        Text(
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        AutoSizeSingleLineText(
                             text = "Γράφημα",
                             style = MaterialTheme.typography.titleLarge,
-                            maxLines = 1,
-                            softWrap = false,
+                            minFontSize = 16.sp,
+                            maxFontSize = 20.sp,
+                            modifier = Modifier.fillMaxWidth(),
                         )
-                        val periodAgeRange = BabyAgeFormatter.formatPeriodAgeRange(
-                            birthDate = uiState.babyBirthDate,
-                            startDate = uiState.startDate,
-                            endDate = uiState.endDate,
-                        )
-                        val dateRangeSubtitle = "${GreekFormatters.formatDayMonth(uiState.startDate)} – ${GreekFormatters.formatShortDate(uiState.endDate)}"
                         Text(
-                            text = if (periodAgeRange != null) "$dateRangeSubtitle • $periodAgeRange" else dateRangeSubtitle,
+                            text = formatChartTopBarSubtitle(
+                                startDate = uiState.startDate,
+                                endDate = uiState.endDate,
+                                babyBirthDate = uiState.babyBirthDate,
+                            ),
                             style = MaterialTheme.typography.labelSmall.tabularNumbers().copy(
                                 fontWeight = FontWeight.Normal,
+                                lineHeight = 1.28.em,
+                                letterSpacing = (-0.1).sp,
                             ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            softWrap = false,
+                            maxLines = 2,
+                            softWrap = true,
                             overflow = TextOverflow.Ellipsis,
+                            autoSize = subtitleAutoSize,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("chart_top_bar_subtitle"),
                         )
                     }
-                },
-                actions = {
                     IconButton(
                         enabled = !showChartSharePreview,
                         onClick = {
@@ -158,14 +174,15 @@ fun TimeSeriesScreen(
                             haptic.performConfirm()
                             showChartSharePreview = true
                         },
+                        modifier = Modifier.testTag("chart_top_bar_share_button"),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Share,
                             contentDescription = "Κοινοποίηση γραφήματος",
                         )
                     }
-                },
-            )
+                }
+            }
         },
     ) { innerPadding ->
         BoxWithConstraints(
@@ -319,7 +336,7 @@ fun TimeSeriesScreen(
                             uiState = uiState,
                             chartHeight = chartHeight,
                             onSelectPointIndex = onSelectPointIndex,
-                            modifier = Modifier.weight(1.45f),
+                            modifier = Modifier.weight(1.25f),
                         )
                         Column(
                             modifier = Modifier.weight(1f),
@@ -539,6 +556,24 @@ private fun WeightChartLegend() {
             modifier = Modifier.weight(1f),
         )
     }
+}
+
+internal fun formatChartTopBarSubtitle(
+    startDate: LocalDate,
+    endDate: LocalDate,
+    babyBirthDate: LocalDate?,
+): String {
+    val dateRangeSubtitle = if (startDate.year != endDate.year) {
+        "${GreekFormatters.formatShortDate(startDate)}–${GreekFormatters.formatShortDate(endDate)}"
+    } else {
+        "${GreekFormatters.formatDayMonth(startDate)}–${GreekFormatters.formatShortDate(endDate)}"
+    }
+    val periodAgeRange = BabyAgeFormatter.formatPeriodAgeRange(
+        birthDate = babyBirthDate,
+        startDate = startDate,
+        endDate = endDate,
+    )?.replace(" – ", "–")
+    return if (periodAgeRange != null) "$dateRangeSubtitle • $periodAgeRange" else dateRangeSubtitle
 }
 
 @Composable
