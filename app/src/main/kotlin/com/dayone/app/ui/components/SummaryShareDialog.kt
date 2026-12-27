@@ -51,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -113,8 +114,8 @@ fun SummaryShareDialog(
 
     val hasBabyName = remember(imageSharePayload) { imageSharePayload?.hasBabyName() == true }
     val hasNotes = remember(imageSharePayload) { imageSharePayload?.hasNotes() == true }
-    var includeBabyName by remember(imageSharePayload) { mutableStateOf(true) }
-    var includeNotes by remember(imageSharePayload) { mutableStateOf(true) }
+    var includeBabyName by rememberSaveable(imageSharePayload) { mutableStateOf(true) }
+    var includeNotes by rememberSaveable(imageSharePayload) { mutableStateOf(true) }
 
     val privacyOptions = remember(includeBabyName, includeNotes) {
         SummarySharePrivacyOptions(
@@ -142,8 +143,8 @@ fun SummaryShareDialog(
 
     var copiedFeedback by remember(effectiveSummaryText) { mutableStateOf(false) }
     var lastShareClickMs by remember { mutableLongStateOf(0L) }
-    var showShareFormatDialog by remember { mutableStateOf(false) }
-    var showImagePreviewDialog by remember { mutableStateOf(false) }
+    var showShareFormatDialog by rememberSaveable { mutableStateOf(false) }
+    var showImagePreviewDialog by rememberSaveable { mutableStateOf(false) }
     val displayText = remember(effectiveSummaryText, boldLineCount) {
         buildStyledSummaryText(effectiveSummaryText, boldLineCount)
     }

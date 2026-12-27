@@ -53,6 +53,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -116,11 +117,11 @@ fun GoogleSheetsSyncScreen(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val layoutDirection = LocalLayoutDirection.current
-    var showFirstResetDialog by remember { mutableStateOf(false) }
-    var showSecondResetDialog by remember { mutableStateOf(false) }
-    var resetAcknowledged by remember { mutableStateOf(false) }
-    var deleteExternalAutoBackups by remember { mutableStateOf(false) }
-    var pendingEnableAutoBackupAfterPick by remember { mutableStateOf(false) }
+    var showFirstResetDialog by rememberSaveable { mutableStateOf(false) }
+    var showSecondResetDialog by rememberSaveable { mutableStateOf(false) }
+    var resetAcknowledged by rememberSaveable { mutableStateOf(false) }
+    var deleteExternalAutoBackups by rememberSaveable { mutableStateOf(false) }
+    var pendingEnableAutoBackupAfterPick by rememberSaveable { mutableStateOf(false) }
 
     val openDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),

@@ -148,11 +148,14 @@ internal fun ClassicMonthlyCalendarCard(
             CalendarMonthNavigationHeader(
                 monthLabel = uiState.monthYearLabel,
                 showTodayAction = uiState.showTodayAction,
+                canNavigatePreviousMonth = uiState.canNavigatePreviousMonth,
                 isDarkTheme = isDarkTheme,
                 onPreviousMonth = {
-                    haptic.performSelectionTick()
-                    highlightTodayOnReturn = false
-                    onPreviousMonth()
+                    if (uiState.canNavigatePreviousMonth) {
+                        haptic.performSelectionTick()
+                        highlightTodayOnReturn = false
+                        onPreviousMonth()
+                    }
                 },
                 onNextMonth = {
                     haptic.performSelectionTick()
@@ -614,6 +617,7 @@ private fun CalendarLegendFeedingItem(
 private fun CalendarMonthNavigationHeader(
     monthLabel: String,
     showTodayAction: Boolean,
+    canNavigatePreviousMonth: Boolean = true,
     isDarkTheme: Boolean,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
@@ -631,11 +635,19 @@ private fun CalendarMonthNavigationHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        IconButton(onClick = onPreviousMonth) {
+        IconButton(
+            onClick = onPreviousMonth,
+            enabled = canNavigatePreviousMonth,
+            modifier = Modifier.testTag("calendar_previous_month_button"),
+        ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                 contentDescription = "Προηγούμενος μήνας",
-                tint = MaterialTheme.colorScheme.primary,
+                tint = if (canNavigatePreviousMonth) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.30f)
+                },
             )
         }
 
@@ -677,7 +689,10 @@ private fun CalendarMonthNavigationHeader(
             }
         }
 
-        IconButton(onClick = onNextMonth) {
+        IconButton(
+            onClick = onNextMonth,
+            modifier = Modifier.testTag("calendar_next_month_button"),
+        ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = "Επόμενος μήνας",

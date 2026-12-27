@@ -1,5 +1,9 @@
 package com.dayone.app.ui.navigation
 
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -31,3 +35,61 @@ sealed interface DayOneRoute {
     data class TimeSeries(val referenceMonth: YearMonth) : DayOneRoute
     data object GoogleSheetsSync : DayOneRoute
 }
+
+private const val ROUTE_DELIMITER = "|"
+
+internal fun encodeDayOneRoute(route: DayOneRoute): String = when (route) {
+    is DayOneRoute.Welcome -> "welcome"
+    is DayOneRoute.Calendar -> "calendar"
+    is DayOneRoute.BabyProfile ->
+        "baby_profile$ROUTE_DELIMITER${route.isOnboarding}$ROUTE_DELIMITER${route.requiresBirthDateCompletion}$ROUTE_DELIMITER${route.sessionId}"
+    is DayOneRoute.DayEntry ->
+        "day_entry$ROUTE_DELIMITER${route.date}$ROUTE_DELIMITER${route.sessionId}"
+    is DayOneRoute.TimeSeries ->
+        "time_series$ROUTE_DELIMITER${route.referenceMonth}"
+    is DayOneRoute.GoogleSheetsSync -> "google_sheets_sync"
+}
+
+internal fun decodeDayOneRoute(encoded: String): DayOneRoute? {
+    val parts = encoded.split(ROUTE_DELIMITER)
+    return when (parts.firstOrNull()) {
+        "welcome" -> if (parts.size == 1) DayOneRoute.Welcome else null
+        "calendar" -> if (parts.size == 1) DayOneRoute.Calendar else null
+        "google_sheets_sync" -> if (parts.size == 1) DayOneRoute.GoogleSheetsSync else null
+        "baby_profile" -> {
+            if (parts.size != 4) return null
+            val isOnboarding = parts[1].toBooleanStrictOrNull() ?: return null
+            val requiresBirthDate = parts[2].toBooleanStrictOrNull() ?: return null
+            val sessionId = parts[3].toLongOrNull() ?: return null
+            DayOneRoute.BabyProfile(
+                isOnboarding = isOnboarding,
+                requiresBirthDateCompletion = requiresBirthDate,
+                sessionId = sessionId,
+            )
+        }
+        "day_entry" -> {
+            if (parts.size != 3) return null
+            val date = runCatching { LocalDate.parse(parts[1]) }.getOrNull() ?: return null
+            val sessionId = parts[2].toLongOrNull() ?: return null
+            DayOneRoute.DayEntry(date = date, sessionId = sessionId)
+        }
+        "time_series" -> {
+            if (parts.size != 2) return null
+            val month = runCatching { YearMonth.parse(parts[1]) }.getOrNull() ?: return null
+            DayOneRoute.TimeSeries(referenceMonth = month)
+        }
+        else -> null
+    }
+}
+
+internal fun decodeDayOneBackStack(encoded: List<String>): List<DayOneRoute> =
+    encoded.mapNotNull(::decodeDayOneRoute)
+
+internal val DayOneBackStackSaver: Saver<SnapshotStateList<DayOneRoute>, Any> = listSaver(
+    save = { stack -> stack.map(::encodeDayOneRoute) },
+    restore = { encoded ->
+        mutableStateListOf<DayOneRoute>().apply {
+            addAll(decodeDayOneBackStack(encoded))
+        }
+    },
+)

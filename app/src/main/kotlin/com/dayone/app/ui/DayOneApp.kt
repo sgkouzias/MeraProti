@@ -14,11 +14,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -33,6 +36,7 @@ import com.dayone.app.ui.calendar.CalendarViewModel
 import com.dayone.app.ui.components.clearBabyAvatarCache
 import com.dayone.app.ui.dayentry.DayEntryScreen
 import com.dayone.app.ui.dayentry.DayEntryViewModel
+import com.dayone.app.ui.navigation.DayOneBackStackSaver
 import com.dayone.app.ui.navigation.DayOneRoute
 import com.dayone.app.ui.profile.BabyProfileScreen
 import com.dayone.app.ui.profile.BabyProfileViewModel
@@ -59,8 +63,12 @@ private sealed interface ProfileLoadState {
 @Composable
 fun DayOneApp(container: AppContainer) {
     val systemDark = isSystemInDarkTheme()
-    var darkThemeOverride by remember { mutableStateOf<Boolean?>(null) }
+    var darkThemeOverride by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val isDarkTheme = darkThemeOverride ?: systemDark
+
+    val savedBackStack = rememberSaveable(saver = DayOneBackStackSaver) {
+        mutableStateListOf<DayOneRoute>()
+    }
 
     val profileStateFlow = remember(container) {
         container.repository.observeBabyProfile().map<BabyProfile?, ProfileLoadState> {
@@ -85,12 +93,22 @@ fun DayOneApp(container: AppContainer) {
                 DayOneNavHost(
                     container = container,
                     babyProfile = loadedState.profile,
+                    backStack = savedBackStack,
                     isDarkTheme = isDarkTheme,
                     onToggleTheme = { darkThemeOverride = !isDarkTheme },
                 )
             }
         }
     }
+}
+
+private fun resolveInitialRoute(babyProfile: BabyProfile?): DayOneRoute = when {
+    babyProfile?.isOnboardingCompleted == true && babyProfile.birthDate != null ->
+        DayOneRoute.Welcome
+    babyProfile?.isOnboardingCompleted == true && babyProfile.birthDate == null ->
+        DayOneRoute.BabyProfile(isOnboarding = false, requiresBirthDateCompletion = true)
+    else ->
+        DayOneRoute.BabyProfile(isOnboarding = true, requiresBirthDateCompletion = true)
 }
 
 /**
@@ -103,21 +121,19 @@ fun DayOneApp(container: AppContainer) {
 private fun DayOneNavHost(
     container: AppContainer,
     babyProfile: BabyProfile?,
+    backStack: SnapshotStateList<DayOneRoute>,
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
 ) {
-    val initialRoute = remember {
-        when {
-            babyProfile?.isOnboardingCompleted == true && babyProfile.birthDate != null ->
-                DayOneRoute.Welcome
-            babyProfile?.isOnboardingCompleted == true && babyProfile.birthDate == null ->
-                DayOneRoute.BabyProfile(isOnboarding = false, requiresBirthDateCompletion = true)
-            else ->
-                DayOneRoute.BabyProfile(isOnboarding = true, requiresBirthDateCompletion = true)
+    val initialRoute = resolveInitialRoute(babyProfile)
+    SideEffect {
+        if (backStack.isEmpty()) {
+            backStack.add(initialRoute)
         }
     }
-    val backStack = remember { mutableStateListOf<DayOneRoute>(initialRoute) }
-    val currentRoute = backStack.lastOrNull() ?: initialRoute
+    val effectiveBackStack: List<DayOneRoute> =
+        if (backStack.isEmpty()) listOf(initialRoute) else backStack
+    val currentRoute = effectiveBackStack.last()
     val calendarSubtitle = remember(babyProfile) {
         BabyTitleFormatter.formatCalendarTitle(babyProfile)
     }
@@ -139,6 +155,13 @@ private fun DayOneNavHost(
         }
     }
 
+    fun pushRoute(route: DayOneRoute) {
+        if (backStack.isEmpty()) {
+            backStack.add(initialRoute)
+        }
+        backStack.add(route)
+    }
+
     fun popBackStack() {
         if (backStack.size > 1) {
             backStack.removeAt(backStack.lastIndex)
@@ -157,13 +180,13 @@ private fun DayOneNavHost(
         backStack.addAll(extraRoutes)
     }
 
-    BackHandler(enabled = backStack.size > 1) {
+    BackHandler(enabled = effectiveBackStack.size > 1) {
         popBackStack()
     }
 
-    val isCalendarInBackStack = backStack.any { it is DayOneRoute.Calendar }
+    val isCalendarInBackStack = effectiveBackStack.any { it is DayOneRoute.Calendar }
     val isCalendarActive = currentRoute is DayOneRoute.Calendar
-    var hasCalendarBeenMounted by remember { mutableStateOf(false) }
+    var hasCalendarBeenMounted by rememberSaveable { mutableStateOf(false) }
     if (isCalendarActive) {
         hasCalendarBeenMounted = true
     } else if (!isCalendarInBackStack) {
@@ -216,7 +239,7 @@ private fun DayOneNavHost(
                     onNextMonth = vm::onNextMonth,
                     onGoToToday = vm::onGoToToday,
                     onDayClick = { date ->
-                        backStack.add(DayOneRoute.DayEntry(date))
+                        pushRoute(DayOneRoute.DayEntry(date))
                     },
                     onToggleSelectionMode = vm::onToggleSelectionMode,
                     onStartSelectionWithDate = vm::onStartSelectionWithDate,
@@ -224,13 +247,13 @@ private fun DayOneNavHost(
                     onSetDateSelected = vm::onSetDateSelected,
                     onClearSelection = vm::onClearSelection,
                     onOpenTimeSeries = { month ->
-                        backStack.add(DayOneRoute.TimeSeries(month))
+                        pushRoute(DayOneRoute.TimeSeries(month))
                     },
                     onOpenBabyProfile = {
-                        backStack.add(DayOneRoute.BabyProfile(isOnboarding = false))
+                        pushRoute(DayOneRoute.BabyProfile(isOnboarding = false))
                     },
                     onOpenGoogleSheetsSync = {
-                        backStack.add(DayOneRoute.GoogleSheetsSync)
+                        pushRoute(DayOneRoute.GoogleSheetsSync)
                     },
                     onSnoozeBackupReminder = vm::onSnoozeBackupReminder,
                     isActive = isCalendarActive,
@@ -277,7 +300,7 @@ private fun DayOneNavHost(
                                 openCalendarAsRoot(DayOneRoute.DayEntry(LocalDate.now(container.clock)))
                             },
                             onOpenBabyProfile = {
-                                backStack.add(DayOneRoute.BabyProfile(isOnboarding = false))
+                                pushRoute(DayOneRoute.BabyProfile(isOnboarding = false))
                             },
                         )
                     }
@@ -328,7 +351,7 @@ private fun DayOneNavHost(
                                 }
                             },
                             onOpenGoogleSheetsSync = {
-                                backStack.add(DayOneRoute.GoogleSheetsSync)
+                                pushRoute(DayOneRoute.GoogleSheetsSync)
                             },
                         )
                     }
@@ -468,7 +491,7 @@ private fun DayOneNavHost(
                             onShiftMonth = vm::onShiftReferenceMonth,
                             onSelectPointIndex = vm::onSelectPointIndex,
                             onOpenDayEntry = { date ->
-                                backStack.add(DayOneRoute.DayEntry(date))
+                                pushRoute(DayOneRoute.DayEntry(date))
                             },
                         )
                     }

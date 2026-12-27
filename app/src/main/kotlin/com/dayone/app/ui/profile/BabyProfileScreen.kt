@@ -49,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,7 +90,7 @@ fun BabyProfileScreen(
     onSkipOnboarding: () -> Unit,
     onOpenGoogleSheetsSync: () -> Unit = {},
 ) {
-    var showDatePicker by remember { mutableStateOf(false) }
+    var showDatePicker by rememberSaveable { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
     val isMandatoryGate = uiState.isOnboarding || uiState.requiresBirthDateCompletion
 

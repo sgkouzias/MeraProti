@@ -1,5 +1,6 @@
 package com.dayone.app.ui.dayentry
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -38,7 +39,7 @@ import com.dayone.app.domain.validation.DayOneValidator
 import com.dayone.app.domain.validation.ValidationError
 import com.dayone.app.domain.validation.ValidationResult
 import com.dayone.app.ui.util.GreekFormatters
-import com.dayone.app.ui.util.singleViewModelFactory
+import com.dayone.app.ui.util.savedStateViewModelFactory
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -195,6 +196,7 @@ class DayEntryViewModel(
     private val clock: Clock = Clock.systemDefaultZone(),
     private val resolveHeightCarryForward: ResolveHeightCarryForwardUseCase = ResolveHeightCarryForwardUseCase(),
     private val computeHeightDelta: ComputeHeightDeltaUseCase = ComputeHeightDeltaUseCase(),
+    private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
 
     private val validator = DayOneValidator(clock)
@@ -204,16 +206,24 @@ class DayEntryViewModel(
         val requestId: Long = 0L,
     )
 
-    private val selectedDayRequest = MutableStateFlow(SelectedDayRequest(initialDate))
+    private val restoredInitialDate: LocalDate = run {
+        val today = LocalDate.now(clock)
+        val parsed = savedStateHandle.get<String>(KEY_DATE)
+            ?.let { raw -> runCatching { LocalDate.parse(raw) }.getOrNull() }
+        val candidate = parsed ?: initialDate
+        if (candidate.isAfter(today)) today else candidate
+    }
+
+    private val selectedDayRequest = MutableStateFlow(SelectedDayRequest(restoredInitialDate))
     private val _uiState = MutableStateFlow(
         DayEntryUiState(
-            date = initialDate,
+            date = restoredInitialDate,
             today = LocalDate.now(clock),
         ),
     )
     val uiState: StateFlow<DayEntryUiState> = _uiState.asStateFlow()
 
-    private var activeSessionId: Long? = null
+    private var activeSessionId: Long? = savedStateHandle.get<Long>(KEY_SESSION_ID)
     private var hasUnsavedWeightEdit = false
     private var hasUnsavedHeightEdit = false
     private var isSavingRecord = false
@@ -365,6 +375,7 @@ class DayEntryViewModel(
     fun openSession(sessionId: Long, date: LocalDate) {
         if (activeSessionId == sessionId) return
         activeSessionId = sessionId
+        savedStateHandle[KEY_SESSION_ID] = sessionId
         onSelectDate(date)
     }
 
@@ -382,6 +393,7 @@ class DayEntryViewModel(
             }
             return
         }
+        savedStateHandle[KEY_DATE] = newDate.toString()
         hasUnsavedWeightEdit = false
         hasUnsavedHeightEdit = false
         val sameDate = _uiState.value.date == newDate
@@ -942,6 +954,9 @@ class DayEntryViewModel(
     }
 
     companion object {
+        internal const val KEY_DATE = "day_entry_date"
+        internal const val KEY_SESSION_ID = "day_entry_session_id"
+
         fun factory(
             initialDate: LocalDate,
             repository: DayOneRepository,
@@ -954,7 +969,7 @@ class DayEntryViewModel(
             clock: Clock = Clock.systemDefaultZone(),
             resolveHeightCarryForward: ResolveHeightCarryForwardUseCase = ResolveHeightCarryForwardUseCase(),
             computeHeightDelta: ComputeHeightDeltaUseCase = ComputeHeightDeltaUseCase(),
-        ): ViewModelProvider.Factory = singleViewModelFactory {
+        ): ViewModelProvider.Factory = savedStateViewModelFactory { savedStateHandle ->
             DayEntryViewModel(
                 initialDate = initialDate,
                 repository = repository,
@@ -967,6 +982,7 @@ class DayEntryViewModel(
                 clock = clock,
                 resolveHeightCarryForward = resolveHeightCarryForward,
                 computeHeightDelta = computeHeightDelta,
+                savedStateHandle = savedStateHandle,
             )
         }
     }

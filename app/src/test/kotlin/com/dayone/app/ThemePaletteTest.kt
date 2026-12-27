@@ -1,6 +1,7 @@
 package com.dayone.app
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import com.dayone.app.ui.theme.BrandLogoGold
 import com.dayone.app.ui.theme.BrandLogoGoldLight
@@ -135,6 +136,52 @@ class ThemePaletteTest {
         assertEquals(BrandLogoGold, darkColors.proti)
         assertWcagAa("Dark brand title Μέρα/background", darkColors.mera, DayOneDarkColorScheme.background)
         assertWcagAa("Dark brand title Πρώτη/background", darkColors.proti, DayOneDarkColorScheme.background)
+    }
+
+    @Test
+    fun `supplementPerFeeding KPI tokens satisfy WCAG AAA on calendar cell surfaces and AA on selected cells`() {
+        val lightSurface = DayOneLightColorScheme.surface
+        val lightHasData = lerp(lightSurface, DayOneLightColorScheme.surfaceContainerHigh, 0.38f)
+        val lightToday = lerp(lightSurface, DayOneLightColorScheme.primaryContainer, 0.48f)
+        val lightDayOne = lerp(lightSurface, DayOneLightColorScheme.primaryContainer, 0.62f)
+        val lightSelected = lerp(lightSurface, DayOneLightColorScheme.primary, 0.14f)
+
+        val lightKpi = DayOneLightExtendedColors.supplementPerFeeding
+        assertWcagAaa("Light KPI/surface", lightKpi, lightSurface)
+        assertWcagAaa("Light KPI/hasData", lightKpi, lightHasData)
+        assertWcagAaa("Light KPI/today", lightKpi, lightToday)
+        assertWcagAaa("Light KPI/dayOne", lightKpi, lightDayOne)
+        assertWcagAaa("Light KPI/selected", lightKpi, lightSelected)
+
+        val darkSurface = DayOneDarkColorScheme.surface
+        val darkHasData = lerp(darkSurface, DayOneDarkColorScheme.surfaceContainerHigh, 0.48f)
+        val darkToday = lerp(darkSurface, DayOneDarkColorScheme.primaryContainer, 0.36f)
+        val darkDayOne = lerp(darkSurface, DayOneDarkColorScheme.primaryContainer, 0.78f)
+        val darkSelected = lerp(darkSurface, DayOneDarkColorScheme.primary, 0.22f)
+
+        val darkKpi = DayOneDarkExtendedColors.supplementPerFeeding
+        assertWcagAaa("Dark KPI/surface", darkKpi, darkSurface)
+        assertWcagAaa("Dark KPI/hasData", darkKpi, darkHasData)
+        assertWcagAaa("Dark KPI/today", darkKpi, darkToday)
+        assertWcagAaa("Dark KPI/dayOne", darkKpi, darkDayOne)
+        assertWcagAa("Dark KPI/selected", darkKpi, darkSelected)
+
+        listOf(
+            "Light" to Pair(DayOneLightColorScheme, DayOneLightExtendedColors),
+            "Dark" to Pair(DayOneDarkColorScheme, DayOneDarkExtendedColors),
+        ).forEach { (themeName, pair) ->
+            val (scheme, ext) = pair
+            val kpi = ext.supplementPerFeeding
+            assertTrue("$themeName KPI distinct from supplement", kpi != ext.supplement)
+            assertTrue("$themeName KPI distinct from weight", kpi != ext.weight)
+            assertTrue("$themeName KPI distinct from height", kpi != ext.height)
+            assertTrue("$themeName KPI distinct from onSurfaceVariant", kpi != scheme.onSurfaceVariant)
+        }
+    }
+
+    private fun assertWcagAaa(label: String, foreground: Color, background: Color) {
+        val ratio = contrastRatio(foreground, background)
+        assertTrue("$label contrast ratio $ratio must be >= 7.0", ratio >= 7.0f)
     }
 
     private fun assertWcagAa(label: String, foreground: Color, background: Color) {

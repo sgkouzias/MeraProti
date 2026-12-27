@@ -46,7 +46,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -90,16 +90,21 @@ internal fun FeedingSlotDialog(
 ) {
     val initialHour = (initialSlot.timeMinutesOfDay / 60).coerceIn(0, 23)
     val initialMinute = (initialSlot.timeMinutesOfDay % 60).coerceIn(0, 59)
+    val slotKey = "${initialSlot.id}_${initialSlot.dayDate}_${initialSlot.timeMinutesOfDay}"
 
-    var hour by remember(initialSlot) { mutableIntStateOf(initialHour) }
-    var minute by remember(initialSlot) { mutableIntStateOf(initialMinute) }
-    val hourState = remember(initialSlot) { TextFieldState(initialText = formatTwoDigits(initialHour)) }
-    val minuteState = remember(initialSlot) { TextFieldState(initialText = formatTwoDigits(initialMinute)) }
-    var showClockPicker by remember(initialSlot) { mutableStateOf(false) }
+    var hour by rememberSaveable(slotKey) { mutableIntStateOf(initialHour) }
+    var minute by rememberSaveable(slotKey) { mutableIntStateOf(initialMinute) }
+    val hourState = rememberSaveable(slotKey, saver = TextFieldState.Saver) {
+        TextFieldState(initialText = formatTwoDigits(initialHour))
+    }
+    val minuteState = rememberSaveable(slotKey, saver = TextFieldState.Saver) {
+        TextFieldState(initialText = formatTwoDigits(initialMinute))
+    }
+    var showClockPicker by rememberSaveable(slotKey) { mutableStateOf(false) }
 
-    var selectedType by remember(initialSlot) { mutableStateOf(initialSlot.feedingType) }
-    var amountMlRaw by remember(initialSlot) { mutableStateOf(initialSlot.amountMl?.toString().orEmpty()) }
-    var note by remember(initialSlot) { mutableStateOf(initialSlot.note) }
+    var selectedType by rememberSaveable(slotKey) { mutableStateOf(initialSlot.feedingType) }
+    var amountMlRaw by rememberSaveable(slotKey) { mutableStateOf(initialSlot.amountMl?.toString().orEmpty()) }
+    var note by rememberSaveable(slotKey) { mutableStateOf(initialSlot.note) }
 
     LaunchedEffect(hourState) {
         snapshotFlow { hourState.text.toString() }.collect { text ->

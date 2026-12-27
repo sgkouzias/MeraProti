@@ -1,0 +1,137 @@
+package com.dayone.app
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.dayone.app.domain.model.BabyGender
+import com.dayone.app.domain.model.BabyProfile
+import com.dayone.app.ui.util.GreekFormatters
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.time.LocalDate
+import java.time.YearMonth
+
+/**
+ * Verifies that [MainActivity] preserves the active route, displayed month, and pre-birth month
+ * guard across configuration-change activity recreation (`ActivityScenario.recreate()`).
+ */
+@RunWith(AndroidJUnit4::class)
+class RotationStateRetentionInstrumentedTest {
+
+    @get:Rule
+    val composeRule = createEmptyComposeRule()
+
+    private lateinit var app: DayOneApplication
+    private var originalProfile: BabyProfile? = null
+    private lateinit var birthDate: LocalDate
+    private lateinit var birthMonth: YearMonth
+
+    @Before
+    fun setUp() {
+        app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as DayOneApplication
+        val today = LocalDate.now(app.container.clock)
+        birthDate = today.minusMonths(1).withDayOfMonth(10)
+        birthMonth = YearMonth.from(birthDate)
+        runBlocking {
+            originalProfile = app.container.repository.getBabyProfile()
+            app.container.repository.saveBabyProfile(
+                BabyProfile(
+                    name = "Νίκος",
+                    gender = BabyGender.BOY,
+                    birthDate = birthDate,
+                    isOnboardingCompleted = true,
+                ),
+            )
+        }
+    }
+
+    @After
+    fun tearDown() {
+        runBlocking {
+            val prev = originalProfile
+            if (prev != null) {
+                app.container.repository.saveBabyProfile(prev)
+            } else {
+                app.container.repository.clearAllData()
+            }
+        }
+    }
+
+    @Test
+    fun calendarBirthMonthAndDisabledPreviousButtonSurviveActivityRecreate() {
+        val expectedMonthLabel = GreekFormatters.formatMonthYear(birthMonth)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithText("Μηνιαίο ημερολόγιο").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("Μηνιαίο ημερολόγιο").performClick()
+
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithText("Σύνοψη μήνα", substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("calendar_previous_month_button").performClick()
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithText(expectedMonthLabel).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("calendar_previous_month_button").assertIsNotEnabled()
+
+            scenario.recreate()
+
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithText(expectedMonthLabel).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("Μηνιαίο ημερολόγιο").assertDoesNotExist()
+            composeRule.onNodeWithTag("calendar_previous_month_button").assertIsNotEnabled()
+        }
+    }
+
+    @Test
+    fun dayEntryAndTimeSeriesRoutesSurviveActivityRecreate() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithText("Σημερινή καταγραφή").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("Σημερινή καταγραφή").performClick()
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithText("Μητρικός θηλασμός & Συμπλήρωμα").fetchSemanticsNodes().isNotEmpty()
+            }
+
+            scenario.recreate()
+
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithText("Μητρικός θηλασμός & Συμπλήρωμα").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("Μηνιαίο ημερολόγιο").assertDoesNotExist()
+
+            // Navigate back to Calendar, then open Charts (TimeSeries) and recreate again
+            composeRule.onNodeWithContentDescription("Πίσω στο ημερολόγιο").performClick()
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithText("Σύνοψη μήνα", substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithContentDescription("Γράφημα").performClick()
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithText("Γράφημα").fetchSemanticsNodes().isNotEmpty()
+            }
+
+            scenario.recreate()
+
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithText("Γράφημα").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("Γράφημα").assertIsDisplayed()
+            composeRule.onNodeWithText("Μηνιαίο ημερολόγιο").assertDoesNotExist()
+        }
+    }
+}

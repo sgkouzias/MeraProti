@@ -1,5 +1,6 @@
 package com.dayone.app.ui.timeseries
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -8,15 +9,18 @@ import com.dayone.app.domain.model.TimeSeriesPoint
 import com.dayone.app.domain.model.TimeSeriesRange
 import com.dayone.app.domain.repository.DayOneRepository
 import com.dayone.app.domain.usecase.BuildTimeSeriesUseCase
-import com.dayone.app.ui.util.singleViewModelFactory
+import com.dayone.app.ui.calendar.clampNavigableMonth
+import com.dayone.app.ui.calendar.resolveMinNavigableMonth
+import com.dayone.app.ui.util.savedStateViewModelFactory
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import java.time.Clock
 import java.time.LocalDate
 import java.time.YearMonth
@@ -43,6 +47,9 @@ data class TimeSeriesUiState(
 ) {
     val selectedPoint: TimeSeriesPoint?
         get() = selectedPointIndex?.let { points.getOrNull(it) }
+
+    val canShiftPreviousMonth: Boolean
+        get() = babyBirthDate?.let { referenceMonth.isAfter(YearMonth.from(it)) } ?: true
 }
 
 /**
@@ -54,17 +61,51 @@ class TimeSeriesViewModel(
     private val repository: DayOneRepository,
     private val buildTimeSeries: BuildTimeSeriesUseCase,
     private val clock: Clock = Clock.systemDefaultZone(),
+    private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
 
-    private val selectedMetric = MutableStateFlow(TimeSeriesMetric.FEEDINGS)
-    private val selectedRange = MutableStateFlow(TimeSeriesRange.DAYS_14)
-    private val referenceMonth = MutableStateFlow(initialReferenceMonth)
-    private val selectedPointIndex = MutableStateFlow<Int?>(null)
+    private val selectedMetric = MutableStateFlow(
+        savedStateHandle.get<String>(KEY_SELECTED_METRIC)
+            ?.let { raw -> runCatching { TimeSeriesMetric.valueOf(raw) }.getOrNull() }
+            ?: TimeSeriesMetric.FEEDINGS,
+    )
+    private val selectedRange = MutableStateFlow(
+        savedStateHandle.get<String>(KEY_SELECTED_RANGE)
+            ?.let { raw -> runCatching { TimeSeriesRange.valueOf(raw) }.getOrNull() }
+            ?: TimeSeriesRange.DAYS_14,
+    )
+    private val referenceMonth = MutableStateFlow(
+        savedStateHandle.get<String>(KEY_REFERENCE_MONTH)
+            ?.let { raw -> runCatching { YearMonth.parse(raw) }.getOrNull() }
+            ?: initialReferenceMonth,
+    )
+    private val selectedPointIndex = MutableStateFlow(
+        savedStateHandle.get<Int>(KEY_SELECTED_POINT_INDEX)?.takeIf { it >= 0 },
+    )
+
+    @Volatile
+    private var latestMinMonth: YearMonth? = null
+
+    private val birthMonthFlow = repository.observeBabyProfile()
+        .map { profile -> resolveMinNavigableMonth(profile?.birthDate) }
+        .distinctUntilChanged()
+
+    private val effectiveReferenceMonth = combine(
+        referenceMonth,
+        birthMonthFlow,
+    ) { requested, minMonth ->
+        latestMinMonth = minMonth
+        val clamped = clampNavigableMonth(requested, minMonth)
+        if (clamped != requested) {
+            updateReferenceMonth(clamped)
+        }
+        clamped
+    }.distinctUntilChanged()
 
     private val queryParams = combine(
         selectedMetric,
         selectedRange,
-        referenceMonth,
+        effectiveReferenceMonth,
     ) { metric, range, month ->
         Triple(metric, range, month)
     }
@@ -115,28 +156,47 @@ class TimeSeriesViewModel(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = TimeSeriesUiState(
-                referenceMonth = initialReferenceMonth,
+                selectedMetric = selectedMetric.value,
+                selectedRange = selectedRange.value,
+                referenceMonth = referenceMonth.value,
                 today = LocalDate.now(clock),
             ),
         )
 
+    private fun updateReferenceMonth(month: YearMonth) {
+        referenceMonth.value = month
+        savedStateHandle[KEY_REFERENCE_MONTH] = month.toString()
+    }
+
+    private fun updateSelectedPointIndex(index: Int?) {
+        selectedPointIndex.value = index
+        savedStateHandle[KEY_SELECTED_POINT_INDEX] = index ?: -1
+    }
+
     fun onSelectMetric(metric: TimeSeriesMetric) {
-        selectedPointIndex.value = null
+        updateSelectedPointIndex(null)
         selectedMetric.value = metric
+        savedStateHandle[KEY_SELECTED_METRIC] = metric.name
     }
 
     fun onSelectRange(range: TimeSeriesRange) {
-        selectedPointIndex.value = null
+        updateSelectedPointIndex(null)
         selectedRange.value = range
+        savedStateHandle[KEY_SELECTED_RANGE] = range.name
     }
 
     fun onShiftReferenceMonth(deltaMonths: Long) {
-        selectedPointIndex.value = null
-        referenceMonth.update { it.plusMonths(deltaMonths) }
+        val minMonth = latestMinMonth
+        val current = clampNavigableMonth(referenceMonth.value, minMonth)
+        val target = clampNavigableMonth(current.plusMonths(deltaMonths), minMonth)
+        if (target != referenceMonth.value) {
+            updateSelectedPointIndex(null)
+            updateReferenceMonth(target)
+        }
     }
 
     fun onSelectPointIndex(index: Int) {
-        selectedPointIndex.value = index
+        updateSelectedPointIndex(index)
     }
 
     private fun resolveDateWindow(
@@ -203,17 +263,23 @@ class TimeSeriesViewModel(
     }
 
     companion object {
+        internal const val KEY_SELECTED_METRIC = "time_series_selected_metric"
+        internal const val KEY_SELECTED_RANGE = "time_series_selected_range"
+        internal const val KEY_REFERENCE_MONTH = "time_series_reference_month"
+        internal const val KEY_SELECTED_POINT_INDEX = "time_series_selected_point_index"
+
         fun factory(
             initialReferenceMonth: YearMonth,
             repository: DayOneRepository,
             buildTimeSeries: BuildTimeSeriesUseCase,
             clock: Clock = Clock.systemDefaultZone(),
-        ): ViewModelProvider.Factory = singleViewModelFactory {
+        ): ViewModelProvider.Factory = savedStateViewModelFactory { savedStateHandle ->
             TimeSeriesViewModel(
                 initialReferenceMonth = initialReferenceMonth,
                 repository = repository,
                 buildTimeSeries = buildTimeSeries,
                 clock = clock,
+                savedStateHandle = savedStateHandle,
             )
         }
     }

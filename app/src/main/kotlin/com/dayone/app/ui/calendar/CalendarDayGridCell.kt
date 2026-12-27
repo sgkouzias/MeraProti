@@ -101,7 +101,7 @@ data class CalendarCellDisplayContent(
         styleLeadingMetric(text = it, valueWeight = FontWeight.Bold, unitWeight = FontWeight.Normal)
     },
     val styledSupplementPerFeeding: AnnotatedString? = supplementPerFeedingLabel?.let {
-        styleLeadingMetric(text = it, valueWeight = FontWeight.SemiBold, unitWeight = FontWeight.Normal)
+        styleLeadingMetric(text = it, valueWeight = FontWeight.Bold, unitWeight = FontWeight.Normal)
     },
     val styledWeight: AnnotatedString? = weightLabel?.let {
         styleLeadingMetric(text = it, valueWeight = FontWeight.Bold, unitWeight = FontWeight.Normal)
@@ -631,6 +631,7 @@ internal fun CalendarDayGridCell(
                             color = MaterialTheme.dayOneColors.supplementPerFeeding,
                             style = metrics.kpiLineTextStyle,
                             autoSize = metrics.kpiAutoSize,
+                            modifier = Modifier.testTag("calendar_cell_kpi_$date"),
                         )
                     }
 

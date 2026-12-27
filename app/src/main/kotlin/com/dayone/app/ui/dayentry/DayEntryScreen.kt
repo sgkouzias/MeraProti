@@ -47,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -104,7 +105,7 @@ fun DayEntryScreen(
     onDismissFeedback: () -> Unit,
     onDismissRecordAlerts: () -> Unit = onDismissFeedback,
 ) {
-    var showShareDialog by remember { mutableStateOf(false) }
+    var showShareDialog by rememberSaveable { mutableStateOf(false) }
     var pendingNavigationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val layoutDirection = LocalLayoutDirection.current
 

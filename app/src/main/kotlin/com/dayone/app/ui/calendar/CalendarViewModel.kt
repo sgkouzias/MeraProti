@@ -2,6 +2,7 @@ package com.dayone.app.ui.calendar
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.AnnotatedString
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -37,7 +38,7 @@ import com.dayone.app.ui.theme.styleLeadingMetric
 import com.dayone.app.ui.theme.styleWeightDelta
 import com.dayone.app.ui.theme.styleWeightGramsAndKg
 import com.dayone.app.ui.util.GreekFormatters
-import com.dayone.app.ui.util.singleViewModelFactory
+import com.dayone.app.ui.util.savedStateViewModelFactory
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -119,6 +120,12 @@ data class CalendarUiState(
 ) {
     val isCurrentMonth: Boolean
         get() = displayedMonth == YearMonth.from(today)
+
+    val minNavigableMonth: YearMonth?
+        get() = resolveMinNavigableMonth(babyProfile?.birthDate)
+
+    val canNavigatePreviousMonth: Boolean
+        get() = minNavigableMonth?.let { displayedMonth.isAfter(it) } ?: true
 
     val showTodayAction: Boolean
         get() = !isCurrentMonth
@@ -250,15 +257,46 @@ class CalendarViewModel(
     private val backupSettingsStore: BackupSettingsStore? = null,
     private val nowEpochMsProvider: () -> Long = { System.currentTimeMillis() },
     private val resolveHeightCarryForward: ResolveHeightCarryForwardUseCase = ResolveHeightCarryForwardUseCase(),
+    private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
 
-    private val displayedMonth = MutableStateFlow(YearMonth.from(todayProvider()))
-    private val isSelectionMode = MutableStateFlow(false)
-    private val selectedDates = MutableStateFlow<Set<LocalDate>>(emptySet())
+    private val displayedMonth = MutableStateFlow(
+        savedStateHandle.get<String>(KEY_DISPLAYED_MONTH)
+            ?.let { raw -> runCatching { YearMonth.parse(raw) }.getOrNull() }
+            ?: YearMonth.from(todayProvider()),
+    )
+    private val isSelectionMode = MutableStateFlow(
+        savedStateHandle.get<Boolean>(KEY_SELECTION_MODE) ?: false,
+    )
+    private val selectedDates = MutableStateFlow<Set<LocalDate>>(
+        restoreSelectedDates(
+            rawDates = savedStateHandle.get<ArrayList<String>>(KEY_SELECTED_DATES),
+            today = todayProvider(),
+        ),
+    )
+
+    @Volatile
+    private var latestMinMonth: YearMonth? = null
 
     private val profileWithBirthMeasurementsFlow = repository.observeBabyProfileWithBirthMeasurements()
 
-    private val monthRecordsFlow = displayedMonth.flatMapLatest { month ->
+    private val birthMonthFlow = profileWithBirthMeasurementsFlow
+        .map { (profile, _) -> resolveMinNavigableMonth(profile?.birthDate) }
+        .distinctUntilChanged()
+
+    private val effectiveDisplayedMonthFlow = combine(
+        displayedMonth,
+        birthMonthFlow,
+    ) { requested, minMonth ->
+        latestMinMonth = minMonth
+        val clamped = clampNavigableMonth(requested, minMonth)
+        if (clamped != requested) {
+            updateDisplayedMonthState(clamped)
+        }
+        clamped
+    }.distinctUntilChanged()
+
+    private val monthRecordsFlow = effectiveDisplayedMonthFlow.flatMapLatest { month ->
         val startDate = month.atDay(1)
         val endDate = month.atEndOfMonth()
         combine(
@@ -418,56 +456,86 @@ class CalendarViewModel(
         }
     }
 
+    private fun updateDisplayedMonthState(month: YearMonth) {
+        displayedMonth.value = month
+        savedStateHandle[KEY_DISPLAYED_MONTH] = month.toString()
+    }
+
+    private fun updateSelectionModeState(enabled: Boolean) {
+        isSelectionMode.value = enabled
+        savedStateHandle[KEY_SELECTION_MODE] = enabled
+    }
+
+    private fun updateSelectedDatesState(transform: (Set<LocalDate>) -> Set<LocalDate>): Set<LocalDate> {
+        val updated = selectedDates.updateAndGet(transform)
+        savedStateHandle[KEY_SELECTED_DATES] = ArrayList(updated.map(LocalDate::toString))
+        return updated
+    }
+
     fun onPreviousMonth() {
-        displayedMonth.update { it.minusMonths(1) }
+        val minMonth = latestMinMonth
+        val current = clampNavigableMonth(displayedMonth.value, minMonth)
+        val target = clampNavigableMonth(current.minusMonths(1), minMonth)
+        if (target != displayedMonth.value) {
+            updateDisplayedMonthState(target)
+        }
     }
 
     fun onNextMonth() {
-        displayedMonth.update { it.plusMonths(1) }
+        val current = clampNavigableMonth(displayedMonth.value, latestMinMonth)
+        updateDisplayedMonthState(current.plusMonths(1))
     }
 
     fun onGoToToday() {
-        displayedMonth.value = YearMonth.from(todayProvider())
+        updateDisplayedMonthState(clampNavigableMonth(YearMonth.from(todayProvider()), latestMinMonth))
+    }
+
+    fun onSelectMonth(targetMonth: YearMonth) {
+        updateDisplayedMonthState(clampNavigableMonth(targetMonth, latestMinMonth))
     }
 
     fun onToggleSelectionMode() {
         if (isSelectionMode.value) {
             onClearSelection()
         } else {
-            isSelectionMode.value = true
+            updateSelectionModeState(true)
         }
     }
 
     fun onStartSelectionWithDate(date: LocalDate) {
         if (date.isAfter(todayProvider())) return
-        isSelectionMode.value = true
-        selectedDates.update { it + date }
+        updateSelectionModeState(true)
+        val _ = updateSelectedDatesState { it + date }
     }
 
     fun onToggleDateSelection(date: LocalDate) {
         if (date.isAfter(todayProvider())) return
-        val updated = selectedDates.updateAndGet { current ->
+        val updated = updateSelectedDatesState { current ->
             if (date in current) current - date else current + date
         }
-        isSelectionMode.value = updated.isNotEmpty()
+        updateSelectionModeState(updated.isNotEmpty())
     }
 
     fun onSetDateSelected(date: LocalDate, selected: Boolean) {
         if (selected && date.isAfter(todayProvider())) return
         if (selected) {
-            isSelectionMode.value = true
-            selectedDates.update { it + date }
+            updateSelectionModeState(true)
+            val _ = updateSelectedDatesState { it + date }
         } else {
-            selectedDates.update { it - date }
+            val _ = updateSelectedDatesState { it - date }
         }
     }
 
     fun onClearSelection() {
-        selectedDates.value = emptySet()
-        isSelectionMode.value = false
+        val _ = updateSelectedDatesState { emptySet() }
+        updateSelectionModeState(false)
     }
 
     companion object {
+        internal const val KEY_DISPLAYED_MONTH = "calendar_displayed_month"
+        internal const val KEY_SELECTION_MODE = "calendar_selection_mode"
+        internal const val KEY_SELECTED_DATES = "calendar_selected_dates"
+
         fun factory(
             repository: DayOneRepository,
             resolveWeightCarryForward: ResolveWeightCarryForwardUseCase,
@@ -479,7 +547,7 @@ class CalendarViewModel(
             backupSettingsStore: BackupSettingsStore? = null,
             resolveHeightCarryForward: ResolveHeightCarryForwardUseCase = ResolveHeightCarryForwardUseCase(),
             computeHeightDelta: ComputeHeightDeltaUseCase = ComputeHeightDeltaUseCase(),
-        ): ViewModelProvider.Factory = singleViewModelFactory {
+        ): ViewModelProvider.Factory = savedStateViewModelFactory { savedStateHandle ->
             CalendarViewModel(
                 repository = repository,
                 resolveWeightCarryForward = resolveWeightCarryForward,
@@ -490,9 +558,26 @@ class CalendarViewModel(
                 computationDispatcher = computationDispatcher,
                 backupSettingsStore = backupSettingsStore,
                 resolveHeightCarryForward = resolveHeightCarryForward,
+                savedStateHandle = savedStateHandle,
             )
         }
     }
+}
+
+internal fun resolveMinNavigableMonth(birthDate: LocalDate?): YearMonth? =
+    birthDate?.let(YearMonth::from)
+
+internal fun clampNavigableMonth(candidate: YearMonth, minMonth: YearMonth?): YearMonth =
+    if (minMonth != null && candidate.isBefore(minMonth)) minMonth else candidate
+
+private fun restoreSelectedDates(
+    rawDates: List<String>?,
+    today: LocalDate,
+): Set<LocalDate> {
+    if (rawDates.isNullOrEmpty()) return emptySet()
+    return rawDates.mapNotNull { raw ->
+        runCatching { LocalDate.parse(raw) }.getOrNull()
+    }.filterNot { it.isAfter(today) }.toSet()
 }
 
 /**

@@ -51,6 +51,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,7 +101,7 @@ fun TimeSeriesScreen(
     val layoutDirection = LocalLayoutDirection.current
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    var pendingChartShareInput by remember { mutableStateOf<ChartShareInput?>(null) }
+    var showChartSharePreview by rememberSaveable { mutableStateOf(false) }
     var lastShareTapMs by remember { mutableLongStateOf(0L) }
 
     Scaffold(
@@ -149,22 +150,13 @@ fun TimeSeriesScreen(
                 },
                 actions = {
                     IconButton(
-                        enabled = pendingChartShareInput == null,
+                        enabled = !showChartSharePreview,
                         onClick = {
                             val now = SystemClock.elapsedRealtime()
-                            if (now - lastShareTapMs < 600L || pendingChartShareInput != null) return@IconButton
+                            if (now - lastShareTapMs < 600L || showChartSharePreview) return@IconButton
                             lastShareTapMs = now
                             haptic.performConfirm()
-                            pendingChartShareInput = ChartShareInput(
-                                metric = uiState.selectedMetric,
-                                range = uiState.selectedRange,
-                                referenceMonth = uiState.referenceMonth,
-                                startDate = uiState.startDate,
-                                endDate = uiState.endDate,
-                                points = uiState.points,
-                                summaryStats = uiState.summaryStats,
-                                babyBirthDate = uiState.babyBirthDate,
-                            )
+                            showChartSharePreview = true
                         },
                     ) {
                         Icon(
@@ -286,7 +278,14 @@ fun TimeSeriesScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            IconButton(onClick = { onShiftMonth(-1) }) {
+                            IconButton(
+                                enabled = uiState.canShiftPreviousMonth,
+                                onClick = {
+                                    if (uiState.canShiftPreviousMonth) {
+                                        onShiftMonth(-1)
+                                    }
+                                },
+                            ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                                     contentDescription = "Προηγούμενος μήνας",
@@ -376,10 +375,31 @@ fun TimeSeriesScreen(
         }
     }
 
-    pendingChartShareInput?.let { shareInput ->
+    if (showChartSharePreview) {
+        val shareInput = remember(
+            uiState.selectedMetric,
+            uiState.selectedRange,
+            uiState.referenceMonth,
+            uiState.startDate,
+            uiState.endDate,
+            uiState.points,
+            uiState.summaryStats,
+            uiState.babyBirthDate,
+        ) {
+            ChartShareInput(
+                metric = uiState.selectedMetric,
+                range = uiState.selectedRange,
+                referenceMonth = uiState.referenceMonth,
+                startDate = uiState.startDate,
+                endDate = uiState.endDate,
+                points = uiState.points,
+                summaryStats = uiState.summaryStats,
+                babyBirthDate = uiState.babyBirthDate,
+            )
+        }
         ChartSharePreviewDialog(
             shareInput = shareInput,
-            onDismiss = { pendingChartShareInput = null },
+            onDismiss = { showChartSharePreview = false },
             onShareError = { message ->
                 coroutineScope.launch {
                     snackbarHostState.showSnackbar(message)

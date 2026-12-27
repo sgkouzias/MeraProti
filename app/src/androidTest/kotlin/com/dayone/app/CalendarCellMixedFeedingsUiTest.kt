@@ -11,6 +11,8 @@ import androidx.compose.ui.test.FontScale
 import androidx.compose.ui.test.ForcedSize
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
@@ -1201,5 +1203,84 @@ class CalendarCellMixedFeedingsUiTest {
         composeRule.onNodeWithTag("calendar_cell_height_$emptyDate", useUnmergedTree = true)
             .assertDoesNotExist()
         composeRule.onNodeWithText("—", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun calendarScreen_rendersSupplementPerFeedingKpiWithHighContrastLightToken_noOverflow() {
+        verifyCalendarCellKpiToken(isDarkTheme = false)
+    }
+
+    @Test
+    fun calendarScreen_rendersSupplementPerFeedingKpiWithHighContrastDarkToken_noOverflow() {
+        verifyCalendarCellKpiToken(isDarkTheme = true)
+    }
+
+    private fun verifyCalendarCellKpiToken(isDarkTheme: Boolean) {
+        val month = YearMonth.of(2026, 12)
+        val date = LocalDate.of(2026, 12, 18)
+        val uiState = worstCase12EachUiState(includeBirthDateInMonth = true, heightMm = 1050)
+        val ext = if (isDarkTheme) DayOneDarkExtendedColors else DayOneLightExtendedColors
+
+        renderCalendar(uiState = uiState, isDarkTheme = isDarkTheme)
+
+        val kpiNode = composeRule.onNodeWithTag("calendar_cell_kpi_$date", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val kpiLayout = getTextLayoutResult(kpiNode, "ml/θηλ.")
+        assertEquals(1, kpiLayout.lineCount)
+        assertTrue(!kpiLayout.didOverflowWidth)
+        assertTrue(!kpiLayout.didOverflowHeight)
+        assertEquals(ext.supplementPerFeeding, kpiLayout.layoutInput.style.color)
+        assertTrue(ext.supplementPerFeeding != ext.height)
+        assertTrue(ext.supplementPerFeeding != ext.weight)
+        assertTrue(ext.supplementPerFeeding != ext.supplement)
+    }
+
+    @Test
+    fun calendarScreen_previousMonthButtonDisabledOnBirthMonth_andEnabledAfterBirthMonth() {
+        val dob = LocalDate.of(2026, 11, 10)
+        val today = LocalDate.of(2026, 12, 18)
+        val profile = BabyProfile(
+            name = "Νίκος",
+            gender = BabyGender.BOY,
+            birthDate = dob,
+            isOnboardingCompleted = true,
+        )
+
+        val afterBirthState = buildCalendarUiState(
+            month = YearMonth.of(2026, 12),
+            today = today,
+            records = emptyList(),
+            priorWeight = null,
+            babyProfile = profile,
+            resolveWeightCarryForward = resolveWeight,
+        )
+        renderCalendar(uiState = afterBirthState)
+        composeRule.onNodeWithTag("calendar_previous_month_button").assertIsEnabled()
+        composeRule.onNodeWithTag("calendar_next_month_button").assertIsEnabled()
+    }
+
+    @Test
+    fun calendarScreen_previousMonthButtonDisabledWhenDisplayedMonthEqualsBirthMonth() {
+        val dob = LocalDate.of(2026, 11, 10)
+        val today = LocalDate.of(2026, 12, 18)
+        val profile = BabyProfile(
+            name = "Νίκος",
+            gender = BabyGender.BOY,
+            birthDate = dob,
+            isOnboardingCompleted = true,
+        )
+
+        val birthMonthState = buildCalendarUiState(
+            month = YearMonth.of(2026, 11),
+            today = today,
+            records = emptyList(),
+            priorWeight = null,
+            babyProfile = profile,
+            resolveWeightCarryForward = resolveWeight,
+        )
+        renderCalendar(uiState = birthMonthState)
+        composeRule.onNodeWithTag("calendar_previous_month_button").assertIsNotEnabled()
+        composeRule.onNodeWithTag("calendar_next_month_button").assertIsEnabled()
     }
 }
