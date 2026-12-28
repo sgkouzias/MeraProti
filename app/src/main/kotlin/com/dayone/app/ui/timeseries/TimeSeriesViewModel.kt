@@ -227,7 +227,8 @@ class TimeSeriesViewModel(
 
         return when (metric) {
             TimeSeriesMetric.WEIGHT,
-            TimeSeriesMetric.HEIGHT -> {
+            TimeSeriesMetric.HEIGHT,
+            TimeSeriesMetric.SUPPLEMENT_PER_FEEDING -> {
                 val actualValues = points.mapNotNull { it.value }
                 if (actualValues.isEmpty()) {
                     MetricSummaryStats(actualMeasurementsCount = 0)
@@ -237,19 +238,6 @@ class TimeSeriesViewModel(
                         maxValue = actualValues.maxOrNull(),
                         averageValue = actualValues.average().toFloat(),
                         actualMeasurementsCount = actualValues.size,
-                    )
-                }
-            }
-            TimeSeriesMetric.SUPPLEMENT_PER_FEEDING -> {
-                val nonNullValues = points.mapNotNull { it.value }
-                if (nonNullValues.isEmpty()) {
-                    MetricSummaryStats(actualMeasurementsCount = 0)
-                } else {
-                    MetricSummaryStats(
-                        minValue = nonNullValues.minOrNull(),
-                        maxValue = nonNullValues.maxOrNull(),
-                        averageValue = nonNullValues.average().toFloat(),
-                        actualMeasurementsCount = nonNullValues.size,
                     )
                 }
             }

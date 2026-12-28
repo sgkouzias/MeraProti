@@ -115,14 +115,14 @@ interface DayOneDao {
                   AND feedingType IN ('BREAST', 'MIXED')
             ),
             supplementMl = COALESCE(
-                (SELECT SUM(CASE WHEN amountMl > 0 THEN amountMl ELSE 0 END) FROM feeding_slots WHERE dayDate = :date),
+                (SELECT SUM(CASE WHEN feedingType != 'BREAST' AND amountMl > 0 THEN amountMl ELSE 0 END) FROM feeding_slots WHERE dayDate = :date),
                 0
             ),
             supplementPerFeedingMl = (
                 SELECT CASE
                     WHEN COUNT(*) > 0
-                     AND COALESCE(SUM(CASE WHEN amountMl > 0 THEN amountMl ELSE 0 END), 0) > 0
-                    THEN CAST(COALESCE(SUM(CASE WHEN amountMl > 0 THEN amountMl ELSE 0 END), 0) AS REAL) / COUNT(*)
+                     AND COALESCE(SUM(CASE WHEN feedingType != 'BREAST' AND amountMl > 0 THEN amountMl ELSE 0 END), 0) > 0
+                    THEN CAST(COALESCE(SUM(CASE WHEN feedingType != 'BREAST' AND amountMl > 0 THEN amountMl ELSE 0 END), 0) AS REAL) / COUNT(*)
                     ELSE NULL
                 END
                 FROM feeding_slots

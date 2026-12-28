@@ -71,6 +71,17 @@ object GreekFormatters {
     /** Formats [date] as `dd/MM` using the shared immutable [DAY_MONTH_SHORT_FORMATTER]. */
     fun formatDayMonth(date: LocalDate): String = date.format(DAY_MONTH_SHORT_FORMATTER)
 
+    /** Formats a date range compactly, omitting the start year when both dates fall in the same year. */
+    fun formatDateRange(
+        startDate: LocalDate,
+        endDate: LocalDate,
+        separator: String = "–",
+    ): String = if (startDate.year != endDate.year) {
+        "${formatShortDate(startDate)}$separator${formatShortDate(endDate)}"
+    } else {
+        "${formatDayMonth(startDate)}$separator${formatShortDate(endDate)}"
+    }
+
     fun formatTimeMinutes(minutesOfDay: Int): String = formatDomainTimeMinutes(minutesOfDay)
 
     fun formatWeightGramsAndKg(grams: Float): String = formatDomainWeightGramsAndKg(grams)
@@ -160,6 +171,8 @@ object GreekFormatters {
             "Το ύψος πρέπει να είναι μεταξύ ${DayOneValidator.MIN_HEIGHT_CM} cm και ${HeightFormatter.formatHeight(DayOneValidator.MAX_HEIGHT_MM)} (${DayOneValidator.MIN_HEIGHT_CM} – ${DayOneValidator.MAX_HEIGHT_CM} cm)."
         ValidationError.NEGATIVE_SLOT_AMOUNT_ML ->
             "Τα ml του διαστήματος δεν μπορούν να είναι αρνητικά."
+        ValidationError.BREAST_FEEDING_ML_NOT_ALLOWED ->
+            "Η ποσότητα σε ml δεν επιτρέπεται στον μητρικό θηλασμό."
         ValidationError.SLOT_AMOUNT_ML_TOO_HIGH ->
             "Τα ml ανά γεύμα δεν μπορούν να υπερβαίνουν τα ${DayOneValidator.MAX_SLOT_AMOUNT_ML} ml."
         ValidationError.DAILY_SUPPLEMENT_ML_TOO_HIGH ->

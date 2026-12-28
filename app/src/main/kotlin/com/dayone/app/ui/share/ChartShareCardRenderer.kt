@@ -94,14 +94,12 @@ object ChartShareCardRenderer {
 
     /** Maps a [ChartShareInput] into display-ready Greek strings for the exported PNG chart card. */
     fun buildChartShareCardModel(input: ChartShareInput): ChartShareCardModel {
-        val baseDateRangeLabel = when {
-            input.range == TimeSeriesRange.SELECTED_MONTH ->
+        val baseDateRangeLabel = when (input.range) {
+            TimeSeriesRange.SELECTED_MONTH ->
                 "${GreekFormatters.formatMonthYear(input.referenceMonth)} " +
                     "(${GreekFormatters.formatDayMonth(input.startDate)} – ${GreekFormatters.formatShortDate(input.endDate)})"
-            input.startDate.year != input.endDate.year ->
-                "${GreekFormatters.formatShortDate(input.startDate)} – ${GreekFormatters.formatShortDate(input.endDate)}"
             else ->
-                "${GreekFormatters.formatDayMonth(input.startDate)} – ${GreekFormatters.formatShortDate(input.endDate)}"
+                GreekFormatters.formatDateRange(input.startDate, input.endDate, separator = " – ")
         }
         val periodAgeRange = BabyAgeFormatter.formatPeriodAgeRange(
             birthDate = input.babyBirthDate,

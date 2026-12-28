@@ -1,6 +1,7 @@
 package com.dayone.app.domain.usecase
 
 import com.dayone.app.domain.model.DayRecord
+import com.dayone.app.domain.model.sanitizeForPersistence
 import com.dayone.app.domain.repository.DayOneRepository
 import com.dayone.app.domain.validation.DayOneValidator
 import com.dayone.app.domain.validation.ValidationError
@@ -12,8 +13,8 @@ sealed interface SaveRecordResult {
 }
 
 /**
- * Validates and persists a [DayRecord], normalizing [DayRecord.isActualWeightMeasurement] from
- * whether a weight value is present.
+ * Validates and persists a [DayRecord], normalizing measurement actual flags and sanitizing
+ * feeding slots (`breast`/`ml` cleared to `null` and notes trimmed).
  */
 class SaveDayRecordUseCase(
     private val repository: DayOneRepository,
@@ -30,6 +31,7 @@ class SaveDayRecordUseCase(
         val sanitized = record.copy(
             isActualWeightMeasurement = record.weightGrams != null,
             isActualHeightMeasurement = record.heightMm != null,
+            feedingSlots = record.feedingSlots.map { it.sanitizeForPersistence() },
         )
         repository.saveDayRecord(sanitized)
         return SaveRecordResult.Success

@@ -8,6 +8,8 @@ import com.dayone.app.domain.model.DayRecord
 import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
 import com.dayone.app.domain.model.computeSupplementPerFeedingMl
+import com.dayone.app.domain.model.effectiveSupplementMl
+import com.dayone.app.domain.model.sumSupplementMlInSlots
 import com.dayone.app.domain.usecase.ResolveHeightCarryForwardUseCase
 import com.dayone.app.domain.usecase.ResolveWeightCarryForwardUseCase
 import com.dayone.app.domain.validation.DayOneValidator
@@ -22,6 +24,10 @@ import kotlin.math.roundToInt
 /**
  * Shared schema-matching, table-building, parsing, and domain-validation helpers used by
  * [GoogleSheetsCodec] for both CSV and XLSX workflows.
+ *
+ * Enforces domain invariants including the `breast`/`ml` disallow rule (aligned with the `v1.2.0`
+ * snapshot import validator): explicit breastfeeding (`Μητρικός`/`breast`) rows with positive `ml`
+ * are rejected on import, and legacy records export `0` ml for breastfeeding entries.
  */
 internal class GoogleSheetsValidationHelpers(
     private val resolveWeightCarryForward: ResolveWeightCarryForwardUseCase = ResolveWeightCarryForwardUseCase(),
@@ -79,7 +85,7 @@ internal class GoogleSheetsValidationHelpers(
                 else -> ExportCell.TextCell("Όχι")
             }
 
-            val totalSupplementMl = sortedSlots.sumOf { (it.amountMl ?: 0).coerceAtLeast(0) }
+            val totalSupplementMl = sumSupplementMlInSlots(sortedSlots)
             val kpiPerFeeding = computeSupplementPerFeedingMl(totalSupplementMl, sortedSlots.size)
             val kpiCell = if (kpiPerFeeding != null) {
                 ExportCell.NumberCell(formatNumber(kpiPerFeeding))
@@ -109,7 +115,7 @@ internal class GoogleSheetsValidationHelpers(
                         ExportCell.TextCell(record.date.toString()),
                         ExportCell.NumberCell((index + 1).toString()),
                         ExportCell.TextCell(formatTimeMinutes(slot.timeMinutesOfDay)),
-                        ExportCell.NumberCell((slot.amountMl ?: 0).coerceAtLeast(0).toString()),
+                        ExportCell.NumberCell(slot.effectiveSupplementMl.toString()),
                         ExportCell.TextCell(formatSlotNoteForExport(slot)),
                     ),
                 )
@@ -490,6 +496,8 @@ internal class GoogleSheetsValidationHelpers(
             "Το Ύψος_cm είναι εκτός επιτρεπτού εύρους ${DayOneValidator.MIN_HEIGHT_CM} – ${DayOneValidator.MAX_HEIGHT_CM} cm ($context)."
         ValidationError.NEGATIVE_SLOT_AMOUNT_ML ->
             "Τα ml συμπληρώματος δεν μπορούν να είναι αρνητικά ($context)."
+        ValidationError.BREAST_FEEDING_ML_NOT_ALLOWED ->
+            "Η ποσότητα σε ml δεν επιτρέπεται στον μητρικό θηλασμό ($context)."
         ValidationError.SLOT_AMOUNT_ML_TOO_HIGH ->
             "Τα ml ανά γεύμα υπερβαίνουν το όριο των ${DayOneValidator.MAX_SLOT_AMOUNT_ML} ml ($context)."
         ValidationError.DAILY_SUPPLEMENT_ML_TOO_HIGH ->

@@ -20,9 +20,11 @@ import com.dayone.app.domain.model.HeightDisplay
 import com.dayone.app.domain.model.TimeSeriesMetric
 import com.dayone.app.domain.model.WeightDeltaSummary
 import com.dayone.app.domain.model.WeightDisplay
+import com.dayone.app.domain.model.allowsSupplementMl
 import com.dayone.app.domain.model.collectSummaryNotesFromSlots
 import com.dayone.app.domain.model.computeSupplementPerFeedingMl
 import com.dayone.app.domain.model.hasBreastMilkInSlots
+import com.dayone.app.domain.model.sumSupplementMlInSlots
 import com.dayone.app.domain.repository.DayOneRepository
 import com.dayone.app.domain.repository.observeBabyProfileWithBirthMeasurements
 import com.dayone.app.domain.usecase.ComputeHeightDeltaUseCase
@@ -95,7 +97,7 @@ data class DayEntryUiState(
         get() = hasBreastMilkInSlots(feedingSlots)
 
     val totalSupplementMl: Int
-        get() = feedingSlots.sumOf { (it.amountMl ?: 0).coerceAtLeast(0) }
+        get() = sumSupplementMlInSlots(feedingSlots)
 
     val feedingCount: Int
         get() = feedingSlots.size
@@ -786,15 +788,19 @@ class DayEntryViewModel(
         isSavingSlot = true
         viewModelScope.launch {
             try {
-                val trimmedAmount = amountMlRaw.trim()
-                val parsedAmount = if (trimmedAmount.isEmpty()) {
+                val parsedAmount = if (!feedingType.allowsSupplementMl) {
                     null
                 } else {
-                    trimmedAmount.toIntOrNull() ?: run {
-                        _uiState.update {
-                            it.copy(validationMessage = "Τα ml του διαστήματος πρέπει να είναι ακέραιος αριθμός (0 – ${DayOneValidator.MAX_SLOT_AMOUNT_ML} ml).")
+                    val trimmedAmount = amountMlRaw.trim()
+                    if (trimmedAmount.isEmpty()) {
+                        null
+                    } else {
+                        trimmedAmount.toIntOrNull() ?: run {
+                            _uiState.update {
+                                it.copy(validationMessage = "Τα ml του διαστήματος πρέπει να είναι ακέραιος αριθμός (0 – ${DayOneValidator.MAX_SLOT_AMOUNT_ML} ml).")
+                            }
+                            return@launch
                         }
-                        return@launch
                     }
                 }
 

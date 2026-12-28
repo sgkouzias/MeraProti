@@ -10,6 +10,8 @@ import com.dayone.app.domain.model.DayRecord
 import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.HeightDisplay
 import com.dayone.app.domain.model.WeightDisplay
+import com.dayone.app.domain.model.allowsSupplementMl
+import com.dayone.app.domain.model.sanitizeForPersistence
 import com.dayone.app.domain.repository.DayOneRepository
 import com.dayone.app.domain.sheets.ImportStrategy
 import com.dayone.app.domain.validation.DayOneValidator
@@ -72,6 +74,17 @@ class DayOneRepositoryImpl(
         }
     }
 
+    /** Rejects exclusive breastfeeding ([FeedingType.BREAST]) slots carrying a positive `ml` amount. */
+    private fun requireNoBreastFeedingMl(slot: FeedingSlot) {
+        if (!slot.feedingType.allowsSupplementMl && (slot.amountMl ?: 0) > 0) {
+            throw IllegalArgumentException("Supplement ml is not allowed for breast feeding: ${slot.amountMl}")
+        }
+    }
+
+    private fun requireNoBreastFeedingMl(record: DayRecord) {
+        record.feedingSlots.forEach(::requireNoBreastFeedingMl)
+    }
+
     override fun observeBabyProfile(): Flow<BabyProfile?> =
         dao.observeBabyProfile().map { it?.toDomain() }
 
@@ -115,8 +128,9 @@ class DayOneRepositoryImpl(
         records.forEach { record ->
             requireNotFutureRecord(record)
             requireValidHeight(record)
+            requireNoBreastFeedingMl(record)
         }
-        val mapped = mapRecordsForImport(records)
+        val mapped = mapRecordsForImport(records, sanitize = true)
         when (strategy) {
             ImportStrategy.MERGE_UPSERT -> dao.importDayRecordsMerge(mapped)
             ImportStrategy.REPLACE_ALL -> dao.importDayRecordsReplaceAll(mapped)
@@ -130,7 +144,8 @@ class DayOneRepositoryImpl(
         profile: BabyProfile?,
         clearProfile: Boolean,
     ) {
-        val mapped = mapRecordsForImport(records)
+        records.forEach(::requireNoBreastFeedingMl)
+        val mapped = mapRecordsForImport(records, sanitize = true)
         val profileEntity = profile?.toEntity()
         when (strategy) {
             ImportStrategy.MERGE_UPSERT -> dao.restoreBackupMerge(mapped, profileEntity)
@@ -142,14 +157,15 @@ class DayOneRepositoryImpl(
         records: List<DayRecord>,
         profile: BabyProfile?,
     ) {
-        val mapped = mapRecordsForImport(records)
+        val mapped = mapRecordsForImport(records, sanitize = false)
         dao.restoreExactSnapshot(mapped, profile?.toEntity())
     }
 
-    private fun mapRecordsForImport(records: List<DayRecord>) = records.map { record ->
+    private fun mapRecordsForImport(records: List<DayRecord>, sanitize: Boolean) = records.map { record ->
         val dayEntity = record.toEntity()
         val slotEntities = record.feedingSlots.mapIndexed { idx, slot ->
-            slot.copy(id = 0L, dayDate = record.date, orderIndex = idx).toEntity()
+            val baseSlot = if (sanitize) slot.sanitizeForPersistence() else slot
+            baseSlot.copy(id = 0L, dayDate = record.date, orderIndex = idx).toEntity()
         }
         dayEntity to slotEntities
     }
@@ -166,20 +182,23 @@ class DayOneRepositoryImpl(
     override suspend fun saveDayRecord(record: DayRecord) {
         requireNotFutureRecord(record)
         requireValidHeight(record)
+        requireNoBreastFeedingMl(record)
         dao.upsertDayRecordAndSyncSupplement(record.toEntity())
         onDataChanged()
     }
 
     override suspend fun addFeedingSlot(slot: FeedingSlot): Long {
         requireNotFutureSlot(slot)
-        return dao.ensureDayAndInsertSlot(slot.toEntity()).also {
+        requireNoBreastFeedingMl(slot)
+        return dao.ensureDayAndInsertSlot(slot.sanitizeForPersistence().toEntity()).also {
             onDataChanged()
         }
     }
 
     override suspend fun updateFeedingSlot(slot: FeedingSlot) {
         requireNotFutureSlot(slot)
-        dao.updateSlotAndSyncTotal(slot.toEntity())
+        requireNoBreastFeedingMl(slot)
+        dao.updateSlotAndSyncTotal(slot.sanitizeForPersistence().toEntity())
         onDataChanged()
     }
 

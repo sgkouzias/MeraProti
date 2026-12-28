@@ -4,6 +4,8 @@ import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.dayone.app.data.local.DayOneDatabase
+import com.dayone.app.data.local.entity.DayRecordEntity
+import com.dayone.app.data.local.entity.FeedingSlotEntity
 import com.dayone.app.data.repository.DayOneRepositoryImpl
 import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.domain.model.BabyProfile
@@ -241,5 +243,70 @@ class DayOneDaoRepositoryTest {
             futureHeightFailed = true
         }
         assertTrue(futureHeightFailed)
+    }
+
+    @Test
+    fun repository_rejectsBreastMlWrites_andSafelyReadsLegacyBreastMlRow() = runTest {
+        val date = LocalDate.of(2026, 12, 18)
+
+        var addFailed = false
+        try {
+            repository.addFeedingSlot(
+                FeedingSlot(
+                    dayDate = date,
+                    timeMinutesOfDay = 8 * 60,
+                    feedingType = FeedingType.BREAST,
+                    amountMl = 30,
+                ),
+            )
+        } catch (_: IllegalArgumentException) {
+            addFailed = true
+        }
+        assertTrue(addFailed)
+
+        val validId = repository.addFeedingSlot(
+            FeedingSlot(
+                dayDate = date,
+                timeMinutesOfDay = 9 * 60,
+                feedingType = FeedingType.SUPPLEMENT,
+                amountMl = 40,
+            ),
+        )
+        var updateFailed = false
+        try {
+            repository.updateFeedingSlot(
+                FeedingSlot(
+                    id = validId,
+                    dayDate = date,
+                    timeMinutesOfDay = 9 * 60,
+                    feedingType = FeedingType.BREAST,
+                    amountMl = 40,
+                ),
+            )
+        } catch (_: IllegalArgumentException) {
+            updateFailed = true
+        }
+        assertTrue(updateFailed)
+
+        // Simulate legacy DB row stored with BREAST + non-null amountMl = 45
+        val dao = database.dayOneDao()
+        val legacyDate = LocalDate.of(2026, 12, 17)
+        dao.insertDayIfAbsent(DayRecordEntity(date = legacyDate.toString(), supplementMl = 45))
+        dao.insertFeedingSlot(
+            FeedingSlotEntity(
+                dayDate = legacyDate.toString(),
+                timeMinutesOfDay = 10 * 60,
+                feedingType = FeedingType.BREAST.name,
+                amountMl = 45,
+            ),
+        )
+        dao.syncDaySupplementMl(legacyDate.toString())
+
+        val loaded = repository.observeDayRecord(legacyDate).first()
+        assertNotNull(loaded)
+        assertNull(loaded!!.feedingSlots.single().amountMl)
+        assertEquals(0, loaded.supplementMl)
+        val rawEntity = dao.observeDayWithSlots(legacyDate.toString()).first()!!.dayRecord
+        assertEquals(0, rawEntity.supplementMl)
     }
 }

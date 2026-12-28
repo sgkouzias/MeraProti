@@ -59,6 +59,13 @@ import com.dayone.app.ui.util.GreekFormatters
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
+private data class SelectedPointReadoutKey(
+    val date: LocalDate,
+    val metric: TimeSeriesMetric,
+    val value: Float?,
+    val babyBirthDate: LocalDate?,
+)
+
 /**
  * Detail card displaying the currently scrubbed [TimeSeriesPoint] with a shortcut to edit that day.
  *
@@ -90,17 +97,26 @@ internal fun SelectedDayDetailCard(
                 .dayOneAnimateContentSize(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            val formattedPointValue = formatPointValue(metric, point.value)
+            val readoutKey = SelectedPointReadoutKey(
+                date = point.date,
+                metric = metric,
+                value = point.value,
+                babyBirthDate = babyBirthDate,
+            )
             AnimatedContent(
-                targetState = point.date to formattedPointValue,
+                targetState = readoutKey,
                 transitionSpec = {
                     fadeIn(DayOneMotion.fastTween()) togetherWith fadeOut(DayOneMotion.exitTween())
                 },
                 label = "selected_point_readout",
                 modifier = Modifier.fillMaxWidth(),
-            ) { (displayDate, displayFormattedValue) ->
-                val displayAgeLabel = BabyAgeFormatter.formatSummaryAge(babyBirthDate, displayDate)
-                val styledPointValue = if (metric == TimeSeriesMetric.WEIGHT && point.value != null) {
+            ) { displayed ->
+                val displayFormattedValue = formatPointValue(displayed.metric, displayed.value)
+                val displayAgeLabel = BabyAgeFormatter.formatSummaryAge(
+                    displayed.babyBirthDate,
+                    displayed.date,
+                )
+                val styledPointValue = if (displayed.metric == TimeSeriesMetric.WEIGHT && displayed.value != null) {
                     styleWeightGramsAndKg(displayFormattedValue)
                 } else {
                     styleLeadingMetric(
@@ -115,14 +131,14 @@ internal fun SelectedDayDetailCard(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     AutoSizeSingleLineText(
-                        text = GreekFormatters.formatFullDate(displayDate),
+                        text = GreekFormatters.formatFullDate(displayed.date),
                         style = MaterialTheme.typography.titleMedium.tabularNumbers().copy(
                             fontSize = 16.sp,
                             lineHeight = 1.25.em,
                             platformStyle = PlatformTextStyle(includeFontPadding = false),
                         ),
                         color = MaterialTheme.colorScheme.onSurface,
-                        minFontSize = 11.sp,
+                        minFontSize = 10.sp,
                         maxFontSize = 16.sp,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -153,7 +169,7 @@ internal fun SelectedDayDetailCard(
                             platformStyle = PlatformTextStyle(includeFontPadding = false),
                         ),
                         color = metricColor,
-                        minFontSize = 12.sp,
+                        minFontSize = 10.sp,
                         maxFontSize = 21.sp,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -339,7 +355,7 @@ private fun StatBox(
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
                     ),
                     textAlign = TextAlign.Center,
-                    minFontSize = 7.5.sp,
+                    minFontSize = 6.5.sp,
                     maxFontSize = 16.sp,
                     stepSize = 0.25.sp,
                     modifier = Modifier
@@ -358,7 +374,7 @@ private fun StatBox(
                 ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
-                minFontSize = 7.5.sp,
+                minFontSize = 7.sp,
                 maxFontSize = 11.sp,
                 stepSize = 0.25.sp,
                 modifier = Modifier

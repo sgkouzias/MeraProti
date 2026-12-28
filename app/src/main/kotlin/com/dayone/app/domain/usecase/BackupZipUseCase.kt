@@ -16,6 +16,7 @@ import com.dayone.app.domain.backup.ParsedBackupZip
 import com.dayone.app.domain.backup.rethrowIfCancellation
 import com.dayone.app.domain.backup.runCatchingExceptCancellation
 import com.dayone.app.domain.model.BabyProfile
+import com.dayone.app.domain.model.allowsSupplementMl
 import com.dayone.app.domain.repository.DayOneRepository
 import com.dayone.app.domain.sheets.GoogleSheetsCodec
 import com.dayone.app.domain.sheets.ImportStrategy
@@ -152,8 +153,9 @@ class BackupZipUseCase(
 
     /**
      * Restores history records using [strategy] and optionally restores profile, baby photo, and
-     * app backup settings from [parsed] with strict staging, cross-validation, and exact rollback
-     * across Room, DataStore, and staged photo files (including on coroutine cancellation).
+     * app backup settings from [parsed] with strict staging, cross-validation (including the
+     * `breast`/`ml` disallow rule aligned with the `v1.2.0` snapshot import validator), and exact
+     * rollback across Room, DataStore, and staged photo files (including on coroutine cancellation).
      *
      * Explicit `metadata.profile` policy when [restoreProfileAndSettings] is `true` and
      * `parsed.metadata != null`:
@@ -183,6 +185,14 @@ class BackupZipUseCase(
             strategy == ImportStrategy.REPLACE_ALL
 
         // 1. Pre-flight cross-validation before ANY mutation to DB, photos, or DataStore.
+        val hasInvalidBreastMl = parsed.sheetsImport.records.any { record ->
+            record.feedingSlots.any { slot ->
+                !slot.feedingType.allowsSupplementMl && (slot.amountMl ?: 0) > 0
+            }
+        }
+        if (hasInvalidBreastMl) {
+            error("Η ποσότητα σε ml δεν επιτρέπεται σε εγγραφές μητρικού θηλασμού στο αντίγραφο.")
+        }
         if (shouldRestoreMeta) {
             if (profileSnapshot != null) {
                 when (val nameCheck = DayOneValidator().validateBabyName(profileSnapshot.name)) {

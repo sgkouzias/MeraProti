@@ -386,4 +386,49 @@ class TimeSeriesOverflowAndAlignmentUiTest {
             uiState = state,
         )
     }
+
+    private fun supplementPerFeedingUiState(): TimeSeriesUiState {
+        val start = LocalDate.of(2026, 12, 21)
+        val end = LocalDate.of(2026, 12, 27)
+        val points = listOf(
+            TimeSeriesPoint(date = start, value = 95.5f, hasRecord = true),
+            TimeSeriesPoint(date = start.plusDays(3), value = 110.5f, hasRecord = true),
+            TimeSeriesPoint(date = end, value = 125.5f, hasRecord = true),
+        )
+        return TimeSeriesUiState(
+            selectedMetric = TimeSeriesMetric.SUPPLEMENT_PER_FEEDING,
+            selectedRange = TimeSeriesRange.DAYS_7,
+            referenceMonth = YearMonth.of(2026, 12),
+            startDate = start,
+            endDate = end,
+            babyBirthDate = LocalDate.of(2026, 12, 3),
+            today = end,
+            points = points,
+            selectedPointIndex = points.lastIndex,
+            summaryStats = MetricSummaryStats(
+                minValue = 95.5f,
+                maxValue = 125.5f,
+                averageValue = 110.5f,
+                actualMeasurementsCount = points.size,
+            ),
+        )
+    }
+
+    @Test
+    fun supplementPerFeedingChart_narrowPortraitFontScale15_hasNoOverflow() {
+        renderAndAssertNoOverflow(
+            viewportSize = DpSize(320.dp, 720.dp),
+            fontScale = 1.5f,
+            uiState = supplementPerFeedingUiState(),
+        )
+    }
+
+    @Test
+    fun supplementPerFeedingChart_compactLandscapeFontScale15_hasNoOverflow() {
+        renderAndAssertNoOverflow(
+            viewportSize = DpSize(720.dp, 360.dp),
+            fontScale = 1.5f,
+            uiState = supplementPerFeedingUiState(),
+        )
+    }
 }

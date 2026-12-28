@@ -18,8 +18,8 @@ android {
     applicationId = "gr.meraproti.app"
     minSdk = 26
     targetSdk = 36
-    versionCode = 24
-    versionName = "1.1.13"
+    versionCode = 25
+    versionName = "1.1.14"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 

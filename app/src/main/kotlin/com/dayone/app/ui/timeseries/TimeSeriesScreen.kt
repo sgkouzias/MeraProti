@@ -77,6 +77,8 @@ import com.dayone.app.ui.share.ChartShareInput
 import com.dayone.app.ui.theme.DayOneMotion
 import com.dayone.app.ui.theme.dayOneAnimateContentSize
 import com.dayone.app.ui.theme.dayOneColors
+import com.dayone.app.ui.theme.dayOneScaffoldWindowInsets
+import com.dayone.app.ui.theme.dayOneTopAppBarWindowInsets
 import com.dayone.app.ui.theme.performConfirm
 import com.dayone.app.ui.theme.performSegmentSwitch
 import com.dayone.app.ui.theme.tabularNumbers
@@ -114,14 +116,14 @@ fun TimeSeriesScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = com.dayone.app.ui.theme.dayOneScaffoldWindowInsets(),
+        contentWindowInsets = dayOneScaffoldWindowInsets(),
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             Surface(color = MaterialTheme.colorScheme.background) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .windowInsetsPadding(com.dayone.app.ui.theme.dayOneTopAppBarWindowInsets())
+                        .windowInsetsPadding(dayOneTopAppBarWindowInsets())
                         .heightIn(min = 64.dp)
                         .padding(horizontal = 4.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -577,11 +579,7 @@ internal fun buildChartHeaderText(
     endDate: LocalDate,
     babyBirthDate: LocalDate?,
 ): ChartHeaderText {
-    val periodLabel = if (startDate.year != endDate.year) {
-        "${GreekFormatters.formatShortDate(startDate)}–${GreekFormatters.formatShortDate(endDate)}"
-    } else {
-        "${GreekFormatters.formatDayMonth(startDate)}–${GreekFormatters.formatShortDate(endDate)}"
-    }
+    val periodLabel = GreekFormatters.formatDateRange(startDate, endDate, separator = "–")
     val ageRangeLabel = BabyAgeFormatter.formatPeriodAgeRange(
         birthDate = babyBirthDate,
         startDate = startDate,

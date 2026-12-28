@@ -27,6 +27,13 @@ enum class FeedingType {
 }
 
 /**
+ * Returns whether supplement volume (`ml`) is permitted for this [FeedingType].
+ * Exclusive breastfeeding ([FeedingType.BREAST]) never carries an `ml` value.
+ */
+val FeedingType.allowsSupplementMl: Boolean
+    get() = this != FeedingType.BREAST
+
+/**
  * Three-way feeding breakdown derived from [FeedingSlot] entries using the app's single
  * [FeedingType] classification (`BREAST`, `SUPPLEMENT`, `MIXED`).
  */
@@ -114,6 +121,26 @@ data class FeedingSlot(
 )
 
 /**
+ * Effective non-negative supplement volume in `ml` for this slot, always `0` for
+ * [FeedingType.BREAST] even if a legacy record holds a non-null amount.
+ */
+val FeedingSlot.effectiveSupplementMl: Int
+    get() = if (feedingType.allowsSupplementMl) (amountMl ?: 0).coerceAtLeast(0) else 0
+
+/**
+ * Returns a persistence-safe copy of this slot with trimmed [FeedingSlot.note] and
+ * `amountMl = null` whenever [FeedingSlot.feedingType] is [FeedingType.BREAST].
+ */
+fun FeedingSlot.sanitizeForPersistence(): FeedingSlot = copy(
+    amountMl = if (feedingType.allowsSupplementMl) amountMl else null,
+    note = note.trim(),
+)
+
+/** Sums effective supplement `ml` across [feedingSlots], ignoring any legacy `ml` on [FeedingType.BREAST]. */
+fun sumSupplementMlInSlots(feedingSlots: Iterable<FeedingSlot>): Int =
+    feedingSlots.sumOf { it.effectiveSupplementMl }
+
+/**
  * Daily care record aggregating feeding slots, diaper counts, optional actual weight, and optional actual height.
  *
  * [hasBreastMilk], [supplementMl], and [supplementPerFeedingMl] are always derived from
@@ -133,7 +160,7 @@ data class DayRecord(
         get() = hasBreastMilkInSlots(feedingSlots)
 
     val supplementMl: Int
-        get() = feedingSlots.sumOf { (it.amountMl ?: 0).coerceAtLeast(0) }
+        get() = sumSupplementMlInSlots(feedingSlots)
 
     val feedingCount: Int
         get() = feedingSlots.size

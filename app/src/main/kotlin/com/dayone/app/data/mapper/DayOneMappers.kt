@@ -11,6 +11,7 @@ import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
 import com.dayone.app.domain.model.HeightDisplay
 import com.dayone.app.domain.model.WeightDisplay
+import com.dayone.app.domain.model.allowsSupplementMl
 import java.time.LocalDate
 
 /** Maps a joined [DayRecordWithSlots] database relation to a sorted domain [DayRecord]. */
@@ -31,15 +32,24 @@ fun DayRecordWithSlots.toDomain(): DayRecord {
     )
 }
 
-fun FeedingSlotEntity.toDomain(): FeedingSlot = FeedingSlot(
-    id = id,
-    dayDate = LocalDate.parse(dayDate),
-    timeMinutesOfDay = timeMinutesOfDay,
-    feedingType = runCatching { FeedingType.valueOf(feedingType) }.getOrDefault(FeedingType.BREAST),
-    amountMl = amountMl,
-    note = note,
-    orderIndex = orderIndex,
-)
+/**
+ * Maps a stored [FeedingSlotEntity] to a domain [FeedingSlot].
+ *
+ * Legacy rows stored with `feedingType = 'BREAST'` and a non-null `amountMl` are safely mapped
+ * with `amountMl = null` so they display cleanly without crashing or blocking unrelated updates.
+ */
+fun FeedingSlotEntity.toDomain(): FeedingSlot {
+    val resolvedType = runCatching { FeedingType.valueOf(feedingType) }.getOrDefault(FeedingType.BREAST)
+    return FeedingSlot(
+        id = id,
+        dayDate = LocalDate.parse(dayDate),
+        timeMinutesOfDay = timeMinutesOfDay,
+        feedingType = resolvedType,
+        amountMl = if (resolvedType.allowsSupplementMl) amountMl else null,
+        note = note,
+        orderIndex = orderIndex,
+    )
+}
 
 fun DayRecord.toEntity(): DayRecordEntity = DayRecordEntity(
     date = date.toString(),
@@ -59,7 +69,7 @@ fun FeedingSlot.toEntity(): FeedingSlotEntity = FeedingSlotEntity(
     dayDate = dayDate.toString(),
     timeMinutesOfDay = timeMinutesOfDay,
     feedingType = feedingType.name,
-    amountMl = amountMl,
+    amountMl = if (feedingType.allowsSupplementMl) amountMl else null,
     note = note,
     orderIndex = orderIndex,
 )

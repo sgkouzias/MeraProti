@@ -53,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -62,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
+import com.dayone.app.domain.model.allowsSupplementMl
 import com.dayone.app.domain.validation.DayOneValidator
 import com.dayone.app.ui.components.AutoSizeSingleLineText
 import com.dayone.app.ui.components.DayOneCancelIconButton
@@ -76,9 +78,10 @@ import java.util.Locale
 
 /**
  * Modal dialog for creating or editing a [FeedingSlot], featuring exact hour/minute steppers,
- * a clock picker, feeding type chips, optional `ml`, a multiline wrapping note field,
- * future-timestamp guards (local `ZoneId`), and `Close`/`Check` action buttons reflecting
- * [hasFeedingSlotUnsavedChanges].
+ * a clock picker, feeding type chips, optional `ml` (hidden and cleared via `rememberSaveable`
+ * whenever [FeedingType.BREAST] is selected so prior values never resurrect after rotation),
+ * a multiline wrapping note field, future-timestamp guards (local `ZoneId`), and `Close`/`Check`
+ * action buttons reflecting [hasFeedingSlotUnsavedChanges].
  */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -103,8 +106,21 @@ internal fun FeedingSlotDialog(
     var showClockPicker by rememberSaveable(slotKey) { mutableStateOf(false) }
 
     var selectedType by rememberSaveable(slotKey) { mutableStateOf(initialSlot.feedingType) }
-    var amountMlRaw by rememberSaveable(slotKey) { mutableStateOf(initialSlot.amountMl?.toString().orEmpty()) }
+    var amountMlRaw by rememberSaveable(slotKey) {
+        mutableStateOf(
+            if (initialSlot.feedingType.allowsSupplementMl) {
+                initialSlot.amountMl?.toString().orEmpty()
+            } else {
+                ""
+            },
+        )
+    }
     var note by rememberSaveable(slotKey) { mutableStateOf(initialSlot.note) }
+
+    val allowsSupplementMl = selectedType.allowsSupplementMl
+    if (!allowsSupplementMl && amountMlRaw.isNotEmpty()) {
+        amountMlRaw = ""
+    }
 
     LaunchedEffect(hourState) {
         snapshotFlow { hourState.text.toString() }.collect { text ->
@@ -282,7 +298,12 @@ internal fun FeedingSlotDialog(
                         FeedingType.entries.forEach { type ->
                             FilterChip(
                                 selected = selectedType == type,
-                                onClick = { selectedType = type },
+                                onClick = {
+                                    selectedType = type
+                                    if (!type.allowsSupplementMl) {
+                                        amountMlRaw = ""
+                                    }
+                                },
                                 label = {
                                     Text(
                                         text = GreekFormatters.feedingTypeLabel(type),
@@ -290,30 +311,54 @@ internal fun FeedingSlotDialog(
                                         softWrap = false,
                                     )
                                 },
+                                modifier = Modifier.testTag("feeding_type_chip_${type.name.lowercase(Locale.US)}"),
                             )
                         }
                     }
                 }
 
-                OutlinedTextField(
-                    value = amountMlRaw,
-                    onValueChange = { raw -> amountMlRaw = raw.filter { it.isDigit() } },
-                    textStyle = MaterialTheme.typography.bodyLarge.tabularNumbers().copy(
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    label = { Text("Ποσότητα ml (προαιρετικό)") },
-                    suffix = {
+                if (allowsSupplementMl) {
+                    OutlinedTextField(
+                        value = amountMlRaw,
+                        onValueChange = { raw -> amountMlRaw = raw.filter { it.isDigit() } },
+                        textStyle = MaterialTheme.typography.bodyLarge.tabularNumbers().copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        label = { Text("Ποσότητα ml (προαιρετικό)") },
+                        suffix = {
+                            Text(
+                                text = "ml",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Normal,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("feeding_slot_amount_ml_field"),
+                    )
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(
+                            0.75.dp,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("feeding_slot_breast_ml_notice"),
+                    ) {
                         Text(
-                            text = "ml",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Normal,
+                            text = "Η ποσότητα σε ml δεν εφαρμόζεται στον μητρικό θηλασμό.",
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         )
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                    }
+                }
 
                 OutlinedTextField(
                     value = note,
@@ -360,7 +405,12 @@ internal fun FeedingSlotDialog(
                     val stillAllowed = !initialSlot.dayDate.isAfter(freshToday) &&
                         (initialSlot.dayDate != freshToday || finalMinutes <= freshNowMinutes)
                     if (stillAllowed) {
-                        onConfirm(finalMinutes, selectedType, amountMlRaw, note)
+                        onConfirm(
+                            finalMinutes,
+                            selectedType,
+                            if (allowsSupplementMl) amountMlRaw else "",
+                            note,
+                        )
                     }
                 },
             )
@@ -554,7 +604,7 @@ internal fun hasFeedingSlotUnsavedChanges(
     if (selectedType != initialSlot.feedingType) return true
     if (note != initialSlot.note) return true
 
-    val currentAmountTrimmed = amountMlRaw.trim()
+    val currentAmountTrimmed = if (selectedType.allowsSupplementMl) amountMlRaw.trim() else ""
     return if (currentAmountTrimmed.isEmpty()) {
         initialSlot.amountMl != null
     } else {

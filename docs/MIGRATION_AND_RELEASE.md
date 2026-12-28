@@ -4,9 +4,9 @@
 
 ## 1. Αυτόματη τοπική αναβάθμιση (Room Migrations)
 
-Όταν εγκαθίσταται νεότερη έκδοση με το ίδιο `applicationId` (`gr.meraproti.app`) και το **ίδιο κλειδί υπογραφής**, η βάση `dayone.db` αναβαθμίζεται αυτόματα επί τόπου μέσω των Room migrations (`v1 → v5`: `MIGRATION_1_2`, `MIGRATION_2_3`, `MIGRATION_3_4`, `MIGRATION_4_5`), διατηρώντας όλες τις καταγραφές, τα διαστήματα ταΐσματος και το προφίλ νεογνού.
+Όταν εγκαθίσταται νεότερη έκδοση με το ίδιο `applicationId` (`gr.meraproti.app`) και το **ίδιο κλειδί υπογραφής**, η βάση `dayone.db` αναβαθμίζεται αυτόματα επί τόπου μέσω των Room migrations (`v1 → v6`: `MIGRATION_1_2`, `MIGRATION_2_3`, `MIGRATION_3_4`, `MIGRATION_4_5`, `MIGRATION_5_6`), διατηρώντας όλες τις καταγραφές, τα διαστήματα ταΐσματος και το προφίλ νεογνού.
 
-> Το εσωτερικό Kotlin `namespace` παραμένει `com.dayone.app` για συμβατότητα με τα εξαγόμενα Room schemas (`1.json`–`5.json`).
+> Το εσωτερικό Kotlin `namespace` παραμένει `com.dayone.app` για συμβατότητα με τα εξαγόμενα Room schemas (`1.json`–`6.json`).
 
 ## 2. Χειροκίνητη μετανάστευση (αλλαγή `applicationId`, συσκευής ή keystore)
 
@@ -45,4 +45,11 @@
 - `RELEASE_KEY_ALIAS`
 - `RELEASE_KEY_PASSWORD`
 
-> Σημείωση: η εφαρμογή διανέμεται προς το παρόν ως άμεσο APK (GitHub Releases / γνωστοί γονείς) χωρίς Play Store δημοσίευση ή privacy policy URL. Τα `connectedDebugAndroidTest` εκτελούνται στο [`build-apk.yml`](../.github/workflows/build-apk.yml) (όχι στο `release.yml`), ενώ ο έλεγχος `SHA256SUMS.txt`, το fingerprint πιστοποιητικού και το device QA γίνονται βάσει [`docs/release.md`](release.md) και [`docs/qa-checklist.md`](qa-checklist.md).
+> Σημείωση: η εφαρμογή διανέμεται προς το παρόν ως άμεσο APK (GitHub Releases / γνωστοί γονείς) χωρίς Play Store δημοσίευση ή privacy policy URL. Για έλεγχο `SHA256SUMS.txt`, fingerprint πιστοποιητικού και device QA, ανατρέξτε στα [`docs/release.md`](release.md) και [`docs/qa-checklist.md`](qa-checklist.md).
+
+## 5. Προσχέδιο Snapshot Import (`v1.2.0`) — Κανόνας `breast`/`ml`
+
+Ο μελλοντικός snapshot import validator (`v1.2.0`) πρέπει να εφαρμόζει το ίδιο invariant (`FeedingType.allowsSupplementMl`) με τα `DayOneValidator`, `GoogleSheetsValidationHelpers` και `BackupZipUseCase`:
+
+- **Αυστηρή απόρριψη ή καθαρισμός πριν από την αποθήκευση:** Κάθε εγγραφή `FeedingType.BREAST` με θετικό `amountMl` (`> 0`) απορρίπτεται με `ValidationError.BREAST_FEEDING_ML_NOT_ALLOWED` (ή καθαρίζεται ρητά σε `amountMl = null` μόνο σε explicit migration path), πριν από οποιαδήποτε μεταβολή σε Room ή DataStore.
+- **Συμβατότητα παλαιών snapshots/DB:** Τυχόν τιμές `amountMl = 0` σε `BREAST` εγγραφές κανονικοποιούνται σε `null` μέσω `FeedingSlot.sanitizeForPersistence()`, ενώ το mapping παλαιών γραμμών βάσης (`FeedingSlotEntity.toDomain()`) αποκρύπτει με ασφάλεια τυχόν legacy `ml` χωρίς crash.

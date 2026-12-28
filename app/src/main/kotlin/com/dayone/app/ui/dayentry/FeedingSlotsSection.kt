@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.dayone.app.domain.model.FeedingSlot
+import com.dayone.app.domain.model.effectiveSupplementMl
 import com.dayone.app.ui.components.AutoSizeSingleLineText
 import com.dayone.app.ui.components.CompactIconButton
 import com.dayone.app.ui.components.DayOneSectionCard
@@ -180,14 +181,15 @@ private fun FeedingSlotRow(
                     maxFontSize = 13.5.sp,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (slot.amountMl != null && slot.amountMl > 0) {
+                val displayAmountMl = slot.effectiveSupplementMl
+                if (displayAmountMl > 0) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
                         color = MaterialTheme.dayOneColors.supplementContainer,
                     ) {
-                        val styledAmount = remember(slot.amountMl) {
+                        val styledAmount = remember(displayAmountMl) {
                             buildMetricValueUnit(
-                                value = slot.amountMl.toString(),
+                                value = displayAmountMl.toString(),
                                 unit = "ml",
                                 valueWeight = FontWeight.Bold,
                                 unitWeight = FontWeight.Normal,

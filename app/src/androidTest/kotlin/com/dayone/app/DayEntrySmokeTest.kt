@@ -14,9 +14,14 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -32,6 +37,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.dayone.app.data.local.DayOneDatabase
 import com.dayone.app.data.repository.DayOneRepositoryImpl
+import com.dayone.app.domain.model.FeedingSlot
+import com.dayone.app.domain.model.FeedingType
 import com.dayone.app.domain.model.WeightDisplay
 import com.dayone.app.domain.usecase.ManageFeedingSlotUseCase
 import com.dayone.app.domain.usecase.ResolveWeightCarryForwardUseCase
@@ -480,5 +487,146 @@ class DayEntrySmokeTest {
 
         clearButtonNode.performClick()
         assertEquals(1, clearClicks.get())
+    }
+
+    @Test
+    fun feedingSlotDialog_hidesAndClearsMlOnBreast_andSurvivesStateRestoration() {
+        val testDate = LocalDate.of(2026, 12, 20)
+        val restorationTester = StateRestorationTester(composeRule)
+        var capturedType: FeedingType? = null
+        var capturedAmountRaw: String? = null
+
+        restorationTester.setContent {
+            DayOneTheme {
+                DayEntryScreen(
+                    uiState = DayEntryUiState(
+                        date = testDate,
+                        isSlotDialogOpen = true,
+                        editingSlot = FeedingSlot(
+                            id = 0L,
+                            dayDate = testDate,
+                            timeMinutesOfDay = 9 * 60,
+                            feedingType = FeedingType.SUPPLEMENT,
+                            amountMl = null,
+                        ),
+                    ),
+                    onBack = {},
+                    onSelectDate = {},
+                    onOpenAddSlot = {},
+                    onOpenEditSlot = {},
+                    onDismissSlotDialog = {},
+                    onSaveSlot = { _, type, amountRaw, _ ->
+                        capturedType = type
+                        capturedAmountRaw = amountRaw
+                    },
+                    onDeleteSlot = {},
+                    onToggleUrineChecked = {},
+                    onUrineCountChange = {},
+                    onToggleStoolChecked = {},
+                    onStoolCountChange = {},
+                    onWeightGramsChange = {},
+                    onClearTodayWeight = {},
+                    onSaveRecord = {},
+                    onDismissFeedback = {},
+                    onDismissRecordAlerts = {},
+                )
+            }
+        }
+
+        // SUPPLEMENT shows ml field; enter "60"
+        composeRule.onNodeWithTag("feeding_slot_amount_ml_field")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performTextReplacement("60")
+        composeRule.waitForIdle()
+
+        // Switch to BREAST -> hides ml field and displays notice
+        composeRule.onNodeWithTag("feeding_type_chip_breast")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("feeding_slot_amount_ml_field").assertDoesNotExist()
+        composeRule.onNodeWithTag("feeding_slot_breast_ml_notice")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Η ποσότητα σε ml δεν εφαρμόζεται στον μητρικό θηλασμό.")
+            .assertIsDisplayed()
+
+        // Simulate orientation/state restoration (rememberSaveable)
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("feeding_slot_amount_ml_field").assertDoesNotExist()
+        composeRule.onNodeWithTag("feeding_slot_breast_ml_notice")
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        // Switch back to SUPPLEMENT -> old "60" must NOT resurrect
+        composeRule.onNodeWithTag("feeding_type_chip_supplement")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("feeding_slot_amount_ml_field")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("60").assertDoesNotExist()
+
+        // Switch back to BREAST and save -> passes empty amountRaw
+        composeRule.onNodeWithTag("feeding_type_chip_breast")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNode(
+            hasContentDescription("Αποθήκευση") and hasAnyAncestor(isDialog()),
+        ).performClick()
+        composeRule.waitForIdle()
+        assertEquals(FeedingType.BREAST, capturedType)
+        assertEquals("", capturedAmountRaw)
+    }
+
+    @Test
+    fun feedingSlotsSection_rendersLegacyBreastSlotWithMlSafelyWithoutBadge() {
+        val testDate = LocalDate.of(2026, 12, 20)
+
+        composeRule.setContent {
+            DayOneTheme {
+                DayEntryScreen(
+                    uiState = DayEntryUiState(
+                        date = testDate,
+                        feedingSlots = listOf(
+                            FeedingSlot(
+                                id = 99L,
+                                dayDate = testDate,
+                                timeMinutesOfDay = 8 * 60 + 30,
+                                feedingType = FeedingType.BREAST,
+                                amountMl = 45,
+                                note = "legacy",
+                            ),
+                        ),
+                    ),
+                    onBack = {},
+                    onSelectDate = {},
+                    onOpenAddSlot = {},
+                    onOpenEditSlot = {},
+                    onDismissSlotDialog = {},
+                    onSaveSlot = { _, _, _, _ -> },
+                    onDeleteSlot = {},
+                    onToggleUrineChecked = {},
+                    onUrineCountChange = {},
+                    onToggleStoolChecked = {},
+                    onStoolCountChange = {},
+                    onWeightGramsChange = {},
+                    onClearTodayWeight = {},
+                    onSaveRecord = {},
+                    onDismissFeedback = {},
+                    onDismissRecordAlerts = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("1. Μητρικός")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("45 ml").assertDoesNotExist()
+        composeRule.onNodeWithText("45", substring = true).assertDoesNotExist()
     }
 }

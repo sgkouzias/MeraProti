@@ -4,6 +4,7 @@ import com.dayone.app.domain.formatter.HeightFormatter
 import com.dayone.app.domain.model.DayRecord
 import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.HeightDisplay
+import com.dayone.app.domain.model.allowsSupplementMl
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -18,6 +19,7 @@ enum class ValidationError {
     INVALID_HEIGHT_CM,
     HEIGHT_OUT_OF_RANGE,
     NEGATIVE_SLOT_AMOUNT_ML,
+    BREAST_FEEDING_ML_NOT_ALLOWED,
     SLOT_AMOUNT_ML_TOO_HIGH,
     DAILY_SUPPLEMENT_ML_TOO_HIGH,
     INVALID_TIME_MINUTES,
@@ -92,7 +94,12 @@ class DayOneValidator(
         return ValidationResult.Valid
     }
 
-    /** Validates time-of-day bounds (`0..1439`), non-future timestamp, supplement amount (`0..500 ml`), and note length (`<= 500` chars) on [slot]. */
+    /**
+     * Validates time-of-day bounds (`0..1439`), non-future timestamp, the `breast`/`ml` disallow
+     * rule (positive `ml` rejected for [com.dayone.app.domain.model.FeedingType.BREAST]; `0` is
+     * accepted for legacy compatibility and sanitized to `null` before persistence), supplement
+     * amount (`0..500 ml`), and note length (`<= 500` chars) on [slot].
+     */
     fun validateSlotFields(
         slot: FeedingSlot,
         now: LocalDateTime = currentLocalDateTime(),
@@ -111,6 +118,9 @@ class DayOneValidator(
         if (amount != null) {
             if (amount < MIN_SLOT_AMOUNT_ML) {
                 return ValidationResult.Invalid(ValidationError.NEGATIVE_SLOT_AMOUNT_ML)
+            }
+            if (!slot.feedingType.allowsSupplementMl && amount > 0) {
+                return ValidationResult.Invalid(ValidationError.BREAST_FEEDING_ML_NOT_ALLOWED)
             }
             if (amount > MAX_SLOT_AMOUNT_ML) {
                 return ValidationResult.Invalid(ValidationError.SLOT_AMOUNT_ML_TOO_HIGH)
