@@ -202,6 +202,7 @@ fun DayEntryScreen(
                 onUrineCountChange = onUrineCountChange,
                 onToggleStoolChecked = onToggleStoolChecked,
                 onStoolCountChange = onStoolCountChange,
+                stoolGapWarningMessage = uiState.stoolGapWarningMessage,
             )
 
             WeightSection(

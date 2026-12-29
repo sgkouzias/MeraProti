@@ -309,4 +309,26 @@ class DayOneDaoRepositoryTest {
         val rawEntity = dao.observeDayWithSlots(legacyDate.toString()).first()!!.dayRecord
         assertEquals(0, rawEntity.supplementMl)
     }
+
+    @Test
+    fun observeLatestStoolDateBefore_returnsLatestPositiveStoolStrictlyBeforeTargetDate() = runTest {
+        val d1 = LocalDate.of(2026, 12, 10)
+        val d2 = LocalDate.of(2026, 12, 12)
+        val d3 = LocalDate.of(2026, 12, 14)
+        val d4 = LocalDate.of(2026, 12, 15)
+        val d5 = LocalDate.of(2026, 12, 17)
+
+        repository.saveDayRecord(DayRecord(date = d1, stoolCount = 1))
+        repository.saveDayRecord(DayRecord(date = d2, stoolCount = 0))
+        repository.saveDayRecord(DayRecord(date = d3, stoolCount = 2))
+        repository.saveDayRecord(DayRecord(date = d4, stoolCount = 0))
+        repository.saveDayRecord(DayRecord(date = d5, stoolCount = 3))
+
+        assertNull(repository.observeLatestStoolDateBefore(d1).first())
+        assertEquals(d1, repository.observeLatestStoolDateBefore(d2).first())
+        assertEquals(d1, repository.observeLatestStoolDateBefore(d3).first())
+        assertEquals(d3, repository.observeLatestStoolDateBefore(d4).first())
+        assertEquals(d3, repository.observeLatestStoolDateBefore(d5).first())
+        assertEquals(d5, repository.observeLatestStoolDateBefore(d5.plusDays(1)).first())
+    }
 }

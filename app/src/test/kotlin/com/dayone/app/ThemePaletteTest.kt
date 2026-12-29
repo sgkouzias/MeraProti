@@ -120,6 +120,7 @@ class ThemePaletteTest {
             assertWcagAa("$themeName onHeightContainer", ext.onHeightContainer, ext.heightContainer)
             assertWcagAa("$themeName onUrineContainer", ext.onUrineContainer, ext.urineContainer)
             assertWcagAa("$themeName onStoolContainer", ext.onStoolContainer, ext.stoolContainer)
+            assertWcagAaa("$themeName onWarningContainer", ext.onWarningContainer, ext.warningContainer)
         }
     }
 

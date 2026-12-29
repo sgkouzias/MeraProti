@@ -116,6 +116,10 @@ class DayOneRepositoryImpl(
         dao.observeLatestActualHeightBefore(date.toString())
             .map { it?.toActualHeightDisplay() }
 
+    override fun observeLatestStoolDateBefore(date: LocalDate): Flow<LocalDate?> =
+        dao.observeLatestStoolDateBefore(date.toString())
+            .map { raw -> raw?.let { runCatching { LocalDate.parse(it) }.getOrNull() } }
+
     override suspend fun getAllDayRecords(): List<DayRecord> =
         dao.getAllRecordsWithSlots().map { it.toDomain() }
 

@@ -1,6 +1,7 @@
 package com.dayone.app
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -43,9 +44,12 @@ import com.dayone.app.domain.model.WeightDisplay
 import com.dayone.app.domain.usecase.ManageFeedingSlotUseCase
 import com.dayone.app.domain.usecase.ResolveWeightCarryForwardUseCase
 import com.dayone.app.domain.usecase.SaveDayRecordUseCase
+import com.dayone.app.domain.usecase.StoolGapStatus
 import com.dayone.app.ui.dayentry.DayEntryScreen
 import com.dayone.app.ui.dayentry.DayEntryUiState
 import com.dayone.app.ui.dayentry.DayEntryViewModel
+import com.dayone.app.ui.dayentry.STOOL_GAP_WARNING_BANNER_TAG
+import com.dayone.app.ui.dayentry.STOOL_GAP_WARNING_TEXT_TAG
 import com.dayone.app.ui.theme.DayOneTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -628,5 +632,174 @@ class DayEntrySmokeTest {
             .assertIsDisplayed()
         composeRule.onNodeWithText("45 ml").assertDoesNotExist()
         composeRule.onNodeWithText("45", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun stoolGapWarningBanner_staysSingleLineWithoutOverflow_onNarrowLargeFontAndLandscape() {
+        val testDate = LocalDate.of(2026, 12, 29)
+        var useLandscape by mutableStateOf(false)
+        var useDarkTheme by mutableStateOf(false)
+        var daysSince by mutableStateOf(3)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(
+                    density = baseDensity.density,
+                    fontScale = 1.5f,
+                ),
+            ) {
+                DayOneTheme(darkTheme = useDarkTheme) {
+                    val containerModifier = if (useLandscape) {
+                        Modifier.width(720.dp).height(360.dp)
+                    } else {
+                        Modifier.width(320.dp)
+                    }
+                    Box(modifier = containerModifier) {
+                        DayEntryScreen(
+                            uiState = DayEntryUiState(
+                                date = testDate,
+                                stoolCount = 0,
+                                stoolGapStatus = StoolGapStatus(
+                                    targetDate = testDate,
+                                    referenceDate = testDate.minusDays(daysSince.toLong()),
+                                    daysSince = daysSince,
+                                    isUsingBirthDateFallback = false,
+                                ),
+                            ),
+                            onBack = {},
+                            onSelectDate = {},
+                            onOpenAddSlot = {},
+                            onOpenEditSlot = {},
+                            onDismissSlotDialog = {},
+                            onSaveSlot = { _, _, _, _ -> },
+                            onDeleteSlot = {},
+                            onToggleUrineChecked = {},
+                            onUrineCountChange = {},
+                            onToggleStoolChecked = {},
+                            onStoolCountChange = {},
+                            onWeightGramsChange = {},
+                            onClearTodayWeight = {},
+                            onSaveRecord = {},
+                            onDismissFeedback = {},
+                            onDismissRecordAlerts = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        val scenarios = listOf(
+            Triple(false, false, 3),
+            Triple(false, true, 12),
+            Triple(true, false, 3),
+            Triple(true, true, 12),
+        )
+        for ((landscape, dark, days) in scenarios) {
+            composeRule.runOnIdle {
+                useLandscape = landscape
+                useDarkTheme = dark
+                daysSince = days
+            }
+            composeRule.waitForIdle()
+            val expectedText = "Χωρίς κένωση $days ημέρες"
+            composeRule.onNodeWithTag(STOOL_GAP_WARNING_BANNER_TAG)
+                .performScrollTo()
+                .assertIsDisplayed()
+            val textNode = composeRule.onNodeWithTag(STOOL_GAP_WARNING_TEXT_TAG, useUnmergedTree = true)
+                .assertIsDisplayed()
+            val layouts = mutableListOf<TextLayoutResult>()
+            val layoutActionInvoked = textNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+                .action?.invoke(layouts) == true
+            assertTrue("Expected GetTextLayoutResult to succeed for $expectedText", layoutActionInvoked)
+            assertTrue("Expected TextLayoutResult for $expectedText", layouts.isNotEmpty())
+            val layout = layouts.first()
+            assertEquals(expectedText, layout.layoutInput.text.text)
+            assertEquals(
+                "Expected single-line banner (landscape=$landscape, dark=$dark, days=$days)",
+                1,
+                layout.lineCount,
+            )
+            assertTrue(
+                "Expected no visual overflow (landscape=$landscape, dark=$dark, days=$days, didOverflowWidth=${layout.didOverflowWidth}, didOverflowHeight=${layout.didOverflowHeight})",
+                !layout.hasVisualOverflow,
+            )
+        }
+    }
+
+    @Test
+    fun stoolGapWarningBanner_appearsFromRoom_allowsSave_andDisappearsOnStoolIncrement() {
+        val testDate = LocalDate.of(2026, 12, 20)
+        runBlocking {
+            repository.saveDayRecord(
+                com.dayone.app.domain.model.DayRecord(
+                    date = testDate.minusDays(3),
+                    stoolCount = 1,
+                ),
+            )
+        }
+        val viewModel = ViewModelProvider(
+            viewModelStore,
+            DayEntryViewModel.factory(
+                initialDate = testDate,
+                repository = repository,
+                manageFeedingSlot = ManageFeedingSlotUseCase(repository),
+                saveDayRecord = SaveDayRecordUseCase(repository),
+                resolveWeightCarryForward = ResolveWeightCarryForwardUseCase(),
+                computationDispatcher = Dispatchers.Main.immediate,
+            ),
+        )[DayEntryViewModel::class.java]
+
+        composeRule.setContent {
+            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            DayOneTheme {
+                DayEntryScreen(
+                    uiState = uiState,
+                    onBack = {},
+                    onSelectDate = viewModel::onSelectDate,
+                    onOpenAddSlot = viewModel::onOpenAddSlotDialog,
+                    onOpenEditSlot = viewModel::onOpenEditSlotDialog,
+                    onDismissSlotDialog = viewModel::onDismissSlotDialog,
+                    onSaveSlot = viewModel::onSaveSlot,
+                    onDeleteSlot = viewModel::onDeleteSlot,
+                    onToggleUrineChecked = viewModel::onToggleUrineChecked,
+                    onUrineCountChange = viewModel::onUrineCountChange,
+                    onToggleStoolChecked = viewModel::onToggleStoolChecked,
+                    onStoolCountChange = viewModel::onStoolCountChange,
+                    onWeightGramsChange = viewModel::onWeightGramsChange,
+                    onClearTodayWeight = viewModel::onClearTodayWeight,
+                    onSaveRecord = viewModel::onSaveRecord,
+                    onDismissFeedback = viewModel::onDismissFeedback,
+                    onDismissRecordAlerts = viewModel::onDismissRecordAlerts,
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            viewModel.uiState.value.stoolGapWarningMessage == "Χωρίς κένωση 3 ημέρες"
+        }
+        composeRule.onNodeWithTag(STOOL_GAP_WARNING_BANNER_TAG)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Χωρίς κένωση 3 ημέρες").assertIsDisplayed()
+
+        // Saving with stoolCount == 0 must NOT be blocked
+        composeRule.onNodeWithText("Νέα σημερινή ζύγιση (γραμμάρια)")
+            .performScrollTo()
+            .performTextReplacement("3500")
+        composeRule.onNodeWithContentDescription("Αποθήκευση").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            viewModel.uiState.value.saveFeedbackMessage != null
+        }
+
+        // Incrementing stool count 0 -> 1 must immediately hide the banner
+        composeRule.onNodeWithContentDescription("Αύξηση Κένωση")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            viewModel.uiState.value.stoolGapWarningMessage == null
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(STOOL_GAP_WARNING_BANNER_TAG).assertDoesNotExist()
     }
 }

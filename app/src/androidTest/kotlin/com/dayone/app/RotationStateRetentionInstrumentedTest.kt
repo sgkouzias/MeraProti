@@ -1,21 +1,30 @@
 package com.dayone.app
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.domain.model.BabyProfile
+import com.dayone.app.domain.model.DayRecord
+import com.dayone.app.ui.dayentry.STOOL_GAP_WARNING_BANNER_TAG
+import com.dayone.app.ui.dayentry.STOOL_GAP_WARNING_TEXT_TAG
 import com.dayone.app.ui.util.GreekFormatters
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -132,6 +141,45 @@ class RotationStateRetentionInstrumentedTest {
             }
             composeRule.onNodeWithText("Γράφημα").assertIsDisplayed()
             composeRule.onNodeWithText("Μηνιαίο ημερολόγιο").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun stoolGapWarningBannerSurvivesActivityRecreateOnSingleLine() {
+        val today = LocalDate.now(app.container.clock)
+        runBlocking {
+            app.container.repository.saveDayRecord(DayRecord(date = today.minusDays(3), stoolCount = 1))
+        }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithText("Σημερινή καταγραφή").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("Σημερινή καταγραφή").performClick()
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithTag(STOOL_GAP_WARNING_BANNER_TAG).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag(STOOL_GAP_WARNING_BANNER_TAG)
+                .performScrollTo()
+                .assertIsDisplayed()
+
+            scenario.recreate()
+
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithTag(STOOL_GAP_WARNING_BANNER_TAG).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag(STOOL_GAP_WARNING_BANNER_TAG)
+                .performScrollTo()
+                .assertIsDisplayed()
+            val textNode = composeRule.onNodeWithTag(STOOL_GAP_WARNING_TEXT_TAG, useUnmergedTree = true)
+                .assertIsDisplayed()
+            val layouts = mutableListOf<TextLayoutResult>()
+            assertTrue(
+                textNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+                    .action?.invoke(layouts) == true,
+            )
+            assertTrue(layouts.isNotEmpty())
+            assertEquals(1, layouts.first().lineCount)
+            assertTrue(!layouts.first().hasVisualOverflow)
         }
     }
 }

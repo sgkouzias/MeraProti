@@ -445,6 +445,7 @@ private fun DayOneNavHost(
                                 clock = container.clock,
                                 resolveHeightCarryForward = container.resolveHeightCarryForwardUseCase,
                                 computeHeightDelta = container.computeHeightDeltaUseCase,
+                                computeStoolGap = container.computeStoolGapUseCase,
                             ),
                         )
                         LaunchedEffect(route.sessionId, route.date) {

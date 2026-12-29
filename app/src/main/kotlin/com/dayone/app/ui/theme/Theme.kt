@@ -103,6 +103,9 @@ data class DayOneExtendedColors(
     val stool: Color,
     val stoolContainer: Color,
     val onStoolContainer: Color,
+    val warningContainer: Color,
+    val onWarningContainer: Color,
+    val warningBorder: Color,
 ) {
     fun forMetric(metric: TimeSeriesMetric): Color = when (metric) {
         TimeSeriesMetric.FEEDINGS -> feedings
@@ -137,6 +140,9 @@ internal val DayOneLightExtendedColors = DayOneExtendedColors(
     stool = CategoryStoolLight,
     stoolContainer = CategoryStoolContainerLight,
     onStoolContainer = CategoryStoolOnContainerLight,
+    warningContainer = WarningBannerContainerLight,
+    onWarningContainer = WarningBannerOnContainerLight,
+    warningBorder = WarningBannerBorderLight,
 )
 
 internal val DayOneDarkExtendedColors = DayOneExtendedColors(
@@ -161,6 +167,9 @@ internal val DayOneDarkExtendedColors = DayOneExtendedColors(
     stool = CategoryStoolDark,
     stoolContainer = CategoryStoolContainerDark,
     onStoolContainer = CategoryStoolOnContainerDark,
+    warningContainer = WarningBannerContainerDark,
+    onWarningContainer = WarningBannerOnContainerDark,
+    warningBorder = WarningBannerBorderDark,
 )
 
 val LocalDayOneColors = staticCompositionLocalOf { DayOneLightExtendedColors }

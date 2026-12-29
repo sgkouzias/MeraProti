@@ -131,3 +131,12 @@ val CategoryUrineOnContainerDark = Color(0xFFC4E2F2)
 val CategoryStoolDark = Color(0xFFDEA074)
 val CategoryStoolContainerDark = Color(0xFF39291E)
 val CategoryStoolOnContainerDark = Color(0xFFF2C8A9)
+
+// Non-blocking warning banner tokens (WCAG AAA contrast on Light & Dark)
+val WarningBannerContainerLight = Color(0xFFFBF0D9)
+val WarningBannerOnContainerLight = Color(0xFF5C3A06)
+val WarningBannerBorderLight = Color(0xFFD9A441)
+
+val WarningBannerContainerDark = Color(0xFF3A2D18)
+val WarningBannerOnContainerDark = Color(0xFFFCE2A6)
+val WarningBannerBorderDark = Color(0xFFD9A441)

@@ -20,6 +20,7 @@ import com.dayone.app.domain.usecase.BackupZipUseCase
 import com.dayone.app.domain.usecase.BuildSelectedDatesSummaryUseCase
 import com.dayone.app.domain.usecase.BuildTimeSeriesUseCase
 import com.dayone.app.domain.usecase.ComputeHeightDeltaUseCase
+import com.dayone.app.domain.usecase.ComputeStoolGapUseCase
 import com.dayone.app.domain.usecase.ComputeWeightDeltaUseCase
 import com.dayone.app.domain.usecase.DetectHistoricalRecordsUseCase
 import com.dayone.app.domain.usecase.ManageFeedingSlotUseCase
@@ -75,6 +76,9 @@ class AppContainer(context: Context) {
 
     val computeHeightDeltaUseCase: ComputeHeightDeltaUseCase =
         ComputeHeightDeltaUseCase()
+
+    val computeStoolGapUseCase: ComputeStoolGapUseCase =
+        ComputeStoolGapUseCase()
 
     val buildSelectedDatesSummaryUseCase: BuildSelectedDatesSummaryUseCase =
         BuildSelectedDatesSummaryUseCase(computeWeightDeltaUseCase, computeHeightDeltaUseCase)

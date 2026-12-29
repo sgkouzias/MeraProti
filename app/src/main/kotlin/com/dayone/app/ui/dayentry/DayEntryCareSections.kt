@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -42,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -231,6 +234,9 @@ internal fun MilkAndSupplementSection(
     }
 }
 
+internal const val STOOL_GAP_WARNING_BANNER_TAG = "stool_gap_warning_banner"
+internal const val STOOL_GAP_WARNING_TEXT_TAG = "stool_gap_warning_text"
+
 internal fun diaperCountStateDescription(count: Int): String =
     if (count > 0) "Έγινε αλλαγή ($count)" else "Καμία καταχώρηση"
 
@@ -242,6 +248,7 @@ internal fun DiapersSection(
     onUrineCountChange: (Int) -> Unit,
     onToggleStoolChecked: (Boolean) -> Unit,
     onStoolCountChange: (Int) -> Unit,
+    stoolGapWarningMessage: String? = null,
 ) {
     DayOneSectionCard {
         Column(
@@ -277,6 +284,59 @@ internal fun DiapersSection(
                 onToggleChecked = onToggleStoolChecked,
                 onDecrement = { onStoolCountChange((stoolCount - 1).coerceAtLeast(0)) },
                 onIncrement = { onStoolCountChange(stoolCount + 1) },
+            )
+
+            RetainedAnimatedVisibility(
+                value = stoolGapWarningMessage,
+                enter = fadeIn(DayOneMotion.mediumTween()) + expandVertically(DayOneMotion.mediumTween()),
+                exit = fadeOut(DayOneMotion.exitTween()) + shrinkVertically(DayOneMotion.exitTween()),
+            ) { warningMessage ->
+                StoolGapWarningBanner(message = warningMessage)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun StoolGapWarningBanner(
+    message: String,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.dayOneColors
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = colors.warningContainer,
+        border = BorderStroke(0.75.dp, colors.warningBorder.copy(alpha = 0.55f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag(STOOL_GAP_WARNING_BANNER_TAG),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.WarningAmber,
+                contentDescription = null,
+                tint = colors.onWarningContainer,
+                modifier = Modifier.size(18.dp),
+            )
+            AutoSizeSingleLineText(
+                text = message,
+                style = MaterialTheme.typography.bodySmall.tabularNumbers().copy(
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 1.35.em,
+                ),
+                color = colors.onWarningContainer,
+                minFontSize = 8.5.sp,
+                maxFontSize = 13.sp,
+                stepSize = 0.25.sp,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag(STOOL_GAP_WARNING_TEXT_TAG),
             )
         }
     }

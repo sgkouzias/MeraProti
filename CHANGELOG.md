@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [1.1.15] - 2026-12-29
+
+- **Μονογραμμή προειδοποίηση κενώσεων σε ημερολογιακές ημέρες (`LocalDate`):** Στην οθόνη καταχώρησης εμφανίζεται ήπια, μη-δεσμευτική προειδοποίηση όταν έχουν περάσει `2+` ημερολογιακές ημέρες χωρίς καταγεγραμμένη κένωση (`Χωρίς κένωση N ημέρες`), με fallback στην ημερομηνία γέννησης (`dob`) και ασφάλεια σε backdated καταχωρήσεις (χωρίς ωριαίο υπολογισμό).
+- **Συμπαγές warning banner & αντίθεση light/dark:** Νέα semantic warning tokens υψηλής αντίθεσης (WCAG AAA) και `AutoSizeSingleLineText` (`maxLines = 1`, `softWrap = false`) ώστε το κείμενο να μένει σε μία γραμμή χωρίς clipping σε portrait, `fontScale 1.5f` και landscape, ενώ εξαφανίζεται άμεσα μόλις καταχωρηθεί κένωση `> 0`.
+- **Διατήρηση state & προστατευμένων πόρων:** Πλήρης διατήρηση της προειδοποίησης στην περιστροφή (`SavedStateHandle` / `rememberSaveable`), χωρίς καμία αλλαγή στο Room schema/migrations, στα εικονίδια θηλασμού ή στα security/CI gates.
+- **Έλεγχοι & έκδοση:** Προστέθηκαν unit και instrumented tests (`LocalDate` edge cases, `fontScale 1.5f`, landscape, `ActivityScenario.recreate()`) και αναβαθμίστηκε η έκδοση σε `1.1.15` (`versionCode = 26`).
+
 ## [1.1.14] - 2026-12-28
 
 - **Απαγόρευση `ml` στον μητρικό θηλασμό (`breast`):** Στον διάλογο καταχώρησης/επεξεργασίας το πεδίο `ml` αποκρύπτεται και καθαρίζεται (με `rememberSaveable` προστασία στην περιστροφή) συνοδευόμενο από σύντομη επεξήγηση, ενώ εφαρμόζονται guards και sanitization σε ViewModel, domain validator, use cases, repository και imports.

@@ -3,6 +3,7 @@ package com.dayone.app.ui.util
 import com.dayone.app.domain.formatter.DATE_NUMERIC_FORMATTER
 import com.dayone.app.domain.formatter.DAY_MONTH_SHORT_FORMATTER
 import com.dayone.app.domain.formatter.HeightFormatter
+import com.dayone.app.domain.formatter.StoolGapFormatter
 import com.dayone.app.domain.formatter.SupplementKpiFormatter
 import com.dayone.app.domain.formatter.formatTimeMinutes as formatDomainTimeMinutes
 import com.dayone.app.domain.formatter.formatWeightGramsAndKg as formatDomainWeightGramsAndKg
@@ -97,6 +98,8 @@ object GreekFormatters {
     fun formatHeightSignedDelta(deltaMm: Int): String = HeightFormatter.formatSignedDelta(deltaMm)
 
     fun formatHeightDeltaCompact(delta: HeightDeltaSummary): String = HeightFormatter.formatDeltaCompact(delta)
+
+    fun formatStoolGapWarning(daysSince: Int): String? = StoolGapFormatter.formatDaysWithoutStool(daysSince)
 
     fun formatHeightJumpWarning(warning: HeightJumpWarning): String {
         val signedDelta = HeightFormatter.formatSignedDelta(warning.deltaMm)

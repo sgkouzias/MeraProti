@@ -8,6 +8,7 @@ import com.dayone.app.domain.formatter.BabyAgeFormatter
 import com.dayone.app.domain.formatter.DayShareSummaryInput
 import com.dayone.app.domain.formatter.HeightFormatter
 import com.dayone.app.domain.formatter.HeightInputParseResult
+import com.dayone.app.domain.formatter.StoolGapFormatter
 import com.dayone.app.domain.formatter.SummaryShareFormatter
 import com.dayone.app.domain.formatter.WeightDeltaFormatter
 import com.dayone.app.domain.model.BabyGender
@@ -28,6 +29,7 @@ import com.dayone.app.domain.model.sumSupplementMlInSlots
 import com.dayone.app.domain.repository.DayOneRepository
 import com.dayone.app.domain.repository.observeBabyProfileWithBirthMeasurements
 import com.dayone.app.domain.usecase.ComputeHeightDeltaUseCase
+import com.dayone.app.domain.usecase.ComputeStoolGapUseCase
 import com.dayone.app.domain.usecase.ComputeWeightDeltaUseCase
 import com.dayone.app.domain.usecase.DetectHistoricalRecordsUseCase
 import com.dayone.app.domain.usecase.HistoricalRecordAlert
@@ -37,6 +39,7 @@ import com.dayone.app.domain.usecase.ResolveWeightCarryForwardUseCase
 import com.dayone.app.domain.usecase.SaveDayRecordUseCase
 import com.dayone.app.domain.usecase.SaveRecordResult
 import com.dayone.app.domain.usecase.SlotResult
+import com.dayone.app.domain.usecase.StoolGapStatus
 import com.dayone.app.domain.validation.DayOneValidator
 import com.dayone.app.domain.validation.ValidationError
 import com.dayone.app.domain.validation.ValidationResult
@@ -76,6 +79,7 @@ data class DayEntryUiState(
     val feedingSlots: List<FeedingSlot> = emptyList(),
     val urineCount: Int = 0,
     val stoolCount: Int = 0,
+    val stoolGapStatus: StoolGapStatus? = null,
     val weightGramsText: String = "",
     val isActualWeightSavedToday: Boolean = false,
     val effectiveWeight: WeightDisplay? = null,
@@ -125,6 +129,11 @@ data class DayEntryUiState(
 
     val heightDeltaLabel: String?
         get() = heightDelta?.let(HeightFormatter::formatDeltaCompact)
+
+    val stoolGapWarningMessage: String?
+        get() = StoolGapFormatter.formatWarningBanner(
+            stoolGapStatus?.takeIf { stoolCount == 0 },
+        )
 
     val isBeforeBirthDate: Boolean
         get() = babyBirthDate != null && date.isBefore(babyBirthDate)
@@ -199,6 +208,7 @@ class DayEntryViewModel(
     private val resolveHeightCarryForward: ResolveHeightCarryForwardUseCase = ResolveHeightCarryForwardUseCase(),
     private val computeHeightDelta: ComputeHeightDeltaUseCase = ComputeHeightDeltaUseCase(),
     private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
+    private val computeStoolGap: ComputeStoolGapUseCase = ComputeStoolGapUseCase(),
 ) : ViewModel() {
 
     private val validator = DayOneValidator(clock)
@@ -232,6 +242,8 @@ class DayEntryViewModel(
     private var isSavingSlot = false
     private var latestPersistedRecord: DayRecord? = null
     private var latestPriorActualHeight: HeightDisplay? = null
+    private var latestPriorStoolDate: LocalDate? = null
+    private var hasLoadedStoolHistoryForDate = false
     private val notifiedKeysByDate = mutableMapOf<LocalDate, MutableSet<String>>()
 
     private data class DayEntryMeasurementsPayload(
@@ -239,6 +251,7 @@ class DayEntryViewModel(
         val record: DayRecord?,
         val priorWeight: WeightDisplay?,
         val priorHeight: HeightDisplay?,
+        val latestPriorStoolDate: LocalDate?,
     )
 
     private data class DayEntryResolvedSnapshot(
@@ -256,6 +269,8 @@ class DayEntryViewModel(
         val resolvedHeight: HeightDisplay?,
         val heightDelta: HeightDeltaSummary?,
         val priorHeight: HeightDisplay?,
+        val latestPriorStoolDate: LocalDate?,
+        val stoolGapStatus: StoolGapStatus?,
     )
 
     init {
@@ -266,12 +281,14 @@ class DayEntryViewModel(
                 repository.observeDayRecord(date),
                 repository.observeLatestActualWeightBefore(date),
                 repository.observeLatestActualHeightBefore(date),
-            ) { record, priorWeight, priorHeight ->
+                repository.observeLatestStoolDateBefore(date),
+            ) { record, priorWeight, priorHeight, priorStoolDate ->
                 DayEntryMeasurementsPayload(
                     date = date,
                     record = record,
                     priorWeight = priorWeight,
                     priorHeight = priorHeight,
+                    latestPriorStoolDate = priorStoolDate,
                 )
             }
         }
@@ -297,6 +314,12 @@ class DayEntryViewModel(
                     priorActualHeight = payload.priorHeight,
                     birthActualHeight = birthMeasurements.birthHeight,
                 )
+                val stoolGapStatus = computeStoolGap.compute(
+                    targetDate = date,
+                    currentDayStoolCount = record?.stoolCount ?: 0,
+                    latestPriorStoolDate = payload.latestPriorStoolDate,
+                    birthDate = babyProfile?.birthDate,
+                )
                 DayEntryResolvedSnapshot(
                     date = date,
                     today = LocalDate.now(clock),
@@ -312,6 +335,8 @@ class DayEntryViewModel(
                     resolvedHeight = resolvedHeight,
                     heightDelta = heightDelta,
                     priorHeight = payload.priorHeight,
+                    latestPriorStoolDate = payload.latestPriorStoolDate,
+                    stoolGapStatus = stoolGapStatus,
                 )
             }
                 .flowOn(computationDispatcher)
@@ -323,6 +348,8 @@ class DayEntryViewModel(
 
                     latestPersistedRecord = record
                     latestPriorActualHeight = resolved.priorHeight
+                    latestPriorStoolDate = resolved.latestPriorStoolDate
+                    hasLoadedStoolHistoryForDate = true
                     _uiState.update { prev ->
                         val dateChanged = prev.date != date
                         val nextWeightText = if (dateChanged || !hasUnsavedWeightEdit) {
@@ -351,6 +378,7 @@ class DayEntryViewModel(
                             feedingSlots = record?.feedingSlots ?: emptyList(),
                             urineCount = record?.urineCount ?: 0,
                             stoolCount = record?.stoolCount ?: 0,
+                            stoolGapStatus = resolved.stoolGapStatus,
                             weightGramsText = nextWeightText,
                             isActualWeightSavedToday = isActual,
                             effectiveWeight = resolved.resolvedWeight,
@@ -403,6 +431,8 @@ class DayEntryViewModel(
         if (!sameDate) {
             latestPersistedRecord = null
             latestPriorActualHeight = null
+            latestPriorStoolDate = null
+            hasLoadedStoolHistoryForDate = false
         }
         _uiState.update { prev ->
             if (!sameDate) {
@@ -413,6 +443,7 @@ class DayEntryViewModel(
                     feedingSlots = emptyList(),
                     urineCount = 0,
                     stoolCount = 0,
+                    stoolGapStatus = null,
                     weightGramsText = "",
                     isActualWeightSavedToday = false,
                     effectiveWeight = null,
@@ -444,9 +475,21 @@ class DayEntryViewModel(
                     date = newDate,
                     priorActualHeight = latestPriorActualHeight,
                 )
+                val nextStoolCount = persistedForSameDate?.stoolCount ?: 0
+                val nextStoolGapStatus = if (hasLoadedStoolHistoryForDate) {
+                    computeStoolGap.compute(
+                        targetDate = newDate,
+                        currentDayStoolCount = nextStoolCount,
+                        latestPriorStoolDate = latestPriorStoolDate,
+                        birthDate = prev.babyBirthDate,
+                    )
+                } else {
+                    null
+                }
                 prev.copy(
                     date = newDate,
                     today = today,
+                    stoolGapStatus = nextStoolGapStatus,
                     weightGramsText = persistedForSameDate?.weightGrams
                         ?.takeIf { isActual }
                         ?.roundToInt()
@@ -514,7 +557,18 @@ class DayEntryViewModel(
                     latestPersistedRecord = saved
                     _uiState.update { current ->
                         val updated = updateState(current).copy(validationMessage = null)
+                        val nextStoolGapStatus = if (hasLoadedStoolHistoryForDate) {
+                            computeStoolGap.compute(
+                                targetDate = updated.date,
+                                currentDayStoolCount = updated.stoolCount,
+                                latestPriorStoolDate = latestPriorStoolDate,
+                                birthDate = updated.babyBirthDate,
+                            )
+                        } else {
+                            null
+                        }
                         updated.copy(
+                            stoolGapStatus = nextStoolGapStatus,
                             hasUnsavedChanges = computeDayEntryHasUnsavedChanges(updated, latestPersistedRecord),
                         )
                     }
@@ -525,7 +579,18 @@ class DayEntryViewModel(
                 } else {
                     _uiState.update { current ->
                         val updated = updateState(current)
+                        val nextStoolGapStatus = if (hasLoadedStoolHistoryForDate) {
+                            computeStoolGap.compute(
+                                targetDate = updated.date,
+                                currentDayStoolCount = updated.stoolCount,
+                                latestPriorStoolDate = latestPriorStoolDate,
+                                birthDate = updated.babyBirthDate,
+                            )
+                        } else {
+                            null
+                        }
                         updated.copy(
+                            stoolGapStatus = nextStoolGapStatus,
                             hasUnsavedChanges = computeDayEntryHasUnsavedChanges(updated, latestPersistedRecord),
                         )
                     }
@@ -533,7 +598,18 @@ class DayEntryViewModel(
             } else {
                 _uiState.update { current ->
                     val updated = updateState(current)
+                    val nextStoolGapStatus = if (hasLoadedStoolHistoryForDate) {
+                        computeStoolGap.compute(
+                            targetDate = updated.date,
+                            currentDayStoolCount = updated.stoolCount,
+                            latestPriorStoolDate = latestPriorStoolDate,
+                            birthDate = updated.babyBirthDate,
+                        )
+                    } else {
+                        null
+                    }
                     updated.copy(
+                        stoolGapStatus = nextStoolGapStatus,
                         hasUnsavedChanges = computeDayEntryHasUnsavedChanges(updated, latestPersistedRecord),
                     )
                 }
@@ -975,6 +1051,7 @@ class DayEntryViewModel(
             clock: Clock = Clock.systemDefaultZone(),
             resolveHeightCarryForward: ResolveHeightCarryForwardUseCase = ResolveHeightCarryForwardUseCase(),
             computeHeightDelta: ComputeHeightDeltaUseCase = ComputeHeightDeltaUseCase(),
+            computeStoolGap: ComputeStoolGapUseCase = ComputeStoolGapUseCase(),
         ): ViewModelProvider.Factory = savedStateViewModelFactory { savedStateHandle ->
             DayEntryViewModel(
                 initialDate = initialDate,
@@ -989,6 +1066,7 @@ class DayEntryViewModel(
                 resolveHeightCarryForward = resolveHeightCarryForward,
                 computeHeightDelta = computeHeightDelta,
                 savedStateHandle = savedStateHandle,
+                computeStoolGap = computeStoolGap,
             )
         }
     }

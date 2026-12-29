@@ -45,6 +45,14 @@ open class FakeDayOneRepository : DayOneRepository {
     override fun observeLatestActualHeightBefore(date: LocalDate): Flow<HeightDisplay?> =
         recordsState.map { findLatestActualHeightBefore(it, date) }
 
+    override fun observeLatestStoolDateBefore(date: LocalDate): Flow<LocalDate?> =
+        recordsState.map { map ->
+            map.values
+                .filter { it.date.isBefore(date) && it.stoolCount > 0 }
+                .map { it.date }
+                .maxOrNull()
+        }
+
     override suspend fun getAllDayRecords(): List<DayRecord> =
         recordsState.value.values.sortedBy { it.date }
 
