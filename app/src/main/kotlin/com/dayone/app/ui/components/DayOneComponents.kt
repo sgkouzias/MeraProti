@@ -186,8 +186,8 @@ fun CompactIconButton(
 @Composable
 fun DayOneConfirmIconButton(
     onClick: () -> Unit,
-    contentDescription: String = "Αποθήκευση",
     modifier: Modifier = Modifier,
+    contentDescription: String = "Αποθήκευση",
     enabled: Boolean = true,
     hasUnsavedChanges: Boolean = true,
     iconSize: Dp = 22.dp,

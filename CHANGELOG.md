@@ -4,6 +4,9 @@
 
 ## [Unreleased]
 
+- **Καθαρισμός νεκρού/διπλότυπου κώδικα & lint:** Αφαιρέθηκαν τα αχρησιμοποίητα `countMixedFeedingsInSlots`, `observeBabyProfileWithBirthWeight` και `R.string.app_subtitle`, ενοποιήθηκαν ο κοινός formatter `BACKUP_TIMESTAMP_SECONDS_FORMATTER`, οι βοηθητικές συναρτήσεις scaling/αποθήκευσης JPEG (`AndroidBabyPhotoStore`, με KTX `toUri`/`scale`) και τα κοινά canvas/header helpers των PNG καρτών στο νέο `ShareCardCanvasUtils.kt`, ενώ διορθώθηκε το `ModifierParameter` στο `DayOneConfirmIconButton`.
+- **Συγχρονισμός τεκμηρίωσης & KDoc:** Ενημερώθηκαν τα `docs/qa-checklist.md`, `docs/release.md`, `docs/MIGRATION_AND_RELEASE.md`, `SECURITY.md` και `PRIVACY_POLICY.md` ώστε να αντιστοιχούν πλήρως στο `Room v1→v6`, το `release.yml` (APK + AAB + `connected-tests` gate) και τα τρέχοντα feature guards, και εμπλουτίστηκαν τα KDoc στα `DayEntryViewModel`, `CalendarViewModel` και `DayOneRepositoryImpl`.
+
 ## [1.1.15] - 2026-12-29
 
 - **Μονογραμμή προειδοποίηση κενώσεων σε ημερολογιακές ημέρες (`LocalDate`):** Στην οθόνη καταχώρησης εμφανίζεται ήπια, μη-δεσμευτική προειδοποίηση όταν έχουν περάσει `2+` ημερολογιακές ημέρες χωρίς καταγεγραμμένη κένωση (`Χωρίς κένωση N ημέρες`), με fallback στην ημερομηνία γέννησης (`dob`) και ασφάλεια σε backdated καταχωρήσεις (χωρίς ωριαίο υπολογισμό).

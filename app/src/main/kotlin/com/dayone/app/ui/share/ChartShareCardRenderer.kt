@@ -7,17 +7,13 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.Layout
-import android.text.StaticLayout
 import android.text.TextPaint
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.createBitmap
-import androidx.core.graphics.withClip
-import androidx.core.graphics.withTranslation
 import com.dayone.app.domain.formatter.BabyAgeFormatter
 import com.dayone.app.domain.model.TimeSeriesMetric
 import com.dayone.app.domain.model.TimeSeriesPoint
@@ -25,12 +21,9 @@ import com.dayone.app.domain.model.TimeSeriesRange
 import com.dayone.app.ui.theme.CreamInk
 import com.dayone.app.ui.theme.CreamMutedInk
 import com.dayone.app.ui.theme.CreamOutlineVariant
-import com.dayone.app.ui.theme.CreamSurface
 import com.dayone.app.ui.theme.CreamSurfaceLow
 import com.dayone.app.ui.theme.DayOneLightExtendedColors
 import com.dayone.app.ui.theme.SunAmber
-import com.dayone.app.ui.theme.SunContainer
-import com.dayone.app.ui.theme.SunGold
 import com.dayone.app.ui.theme.SunOnContainer
 import com.dayone.app.ui.timeseries.MetricSummaryStats
 import com.dayone.app.ui.timeseries.computeYBounds
@@ -77,9 +70,6 @@ data class ChartShareCardModel(
  */
 object ChartShareCardRenderer {
 
-    private const val OUTER_MARGIN = 44f
-    private const val CARD_PADDING = 52f
-    private const val CARD_CORNER_RADIUS = 40f
     private const val PLOT_CONTAINER_RADIUS = 26f
     private const val STAT_TILE_RADIUS = 22f
     private const val PLOT_CONTAINER_HEIGHT = 480f
@@ -167,7 +157,7 @@ object ChartShareCardRenderer {
         val model = buildChartShareCardModel(input)
         val width = cardWidthPx.coerceAtLeast(480)
         val logoSpec = SummaryCardLogoLoader.computeSubtleLogoSpec(width)
-        val contentLeft = OUTER_MARGIN + CARD_PADDING
+        val contentLeft = SHARE_CARD_OUTER_MARGIN + SHARE_CARD_PADDING
         val contentWidth = (width - 2f * contentLeft).roundToInt().coerceAtLeast(240)
         val metricColor = DayOneLightExtendedColors.forMetric(input.metric).toArgb()
 
@@ -175,165 +165,85 @@ object ChartShareCardRenderer {
         val mediumTypeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         val boldTypeface = Typeface.create("sans-serif", Typeface.BOLD)
 
-        val brandMeraPaint = textPaint(28f, CreamMutedInk.copy(alpha = 0.90f).toArgb(), mediumTypeface)
-        val brandProtiPaint = textPaint(28f, SunAmber.copy(alpha = 0.88f).toArgb(), boldTypeface)
-        val pillTextPaint = textPaint(25f, SunOnContainer.toArgb(), mediumTypeface)
+        val brandMeraPaint = shareCardTextPaint(28f, CreamMutedInk.copy(alpha = 0.90f).toArgb(), mediumTypeface)
+        val brandProtiPaint = shareCardTextPaint(28f, SunAmber.copy(alpha = 0.88f).toArgb(), boldTypeface)
+        val pillTextPaint = shareCardTextPaint(25f, SunOnContainer.toArgb(), mediumTypeface)
 
-        val titlePaint = textPaint(40f, CreamInk.toArgb(), boldTypeface)
-        val dateRangePaint = textPaint(27f, CreamInk.copy(alpha = 0.82f).toArgb(), mediumTypeface)
-        val subtitleNotePaint = textPaint(24f, CreamMutedInk.toArgb(), regularTypeface)
-        val emptyStatePaint = textPaint(26f, CreamMutedInk.toArgb(), mediumTypeface, Layout.Alignment.ALIGN_CENTER)
+        val titlePaint = shareCardTextPaint(40f, CreamInk.toArgb(), boldTypeface)
+        val dateRangePaint = shareCardTextPaint(27f, CreamInk.copy(alpha = 0.82f).toArgb(), mediumTypeface)
+        val subtitleNotePaint = shareCardTextPaint(24f, CreamMutedInk.toArgb(), regularTypeface)
+        val emptyStatePaint = shareCardTextPaint(26f, CreamMutedInk.toArgb(), mediumTypeface)
 
-        val axisTickPaint = textPaint(21f, CreamMutedInk.toArgb(), mediumTypeface).apply {
+        val axisTickPaint = shareCardTextPaint(21f, CreamMutedInk.toArgb(), mediumTypeface).apply {
             fontFeatureSettings = "tnum"
         }
 
-        val statLabelPaint = textPaint(23f, CreamMutedInk.toArgb(), regularTypeface)
+        val statLabelPaint = shareCardTextPaint(23f, CreamMutedInk.toArgb(), regularTypeface)
 
-        val titleLayout = buildStaticLayout(model.title, titlePaint, contentWidth, 1.15f)
-        val dateRangeLayout = buildStaticLayout(model.dateRangeLabel, dateRangePaint, contentWidth, 1.2f)
+        val titleLayout = buildShareStaticLayout(model.title, titlePaint, contentWidth, 1.15f)
+        val dateRangeLayout = buildShareStaticLayout(model.dateRangeLabel, dateRangePaint, contentWidth, 1.2f)
         val noteDotSpace = 22f
         val noteTextWidth = (contentWidth - noteDotSpace.roundToInt()).coerceAtLeast(160)
-        val subtitleNoteLayout = buildStaticLayout(model.subtitleNote, subtitleNotePaint, noteTextWidth, 1.25f)
+        val subtitleNoteLayout = buildShareStaticLayout(model.subtitleNote, subtitleNotePaint, noteTextWidth, 1.25f)
 
         val badgeDiameter = (logoSpec.sizePx + logoSpec.badgePaddingPx * 2).toFloat()
         val headerRowHeight = maxOf(badgeDiameter, 62f)
         val dividerGapTop = 26f
         val dividerGapBottom = 30f
 
-        val measuredCardHeight = CARD_PADDING +
+        val measuredCardHeight = SHARE_CARD_PADDING +
             headerRowHeight + dividerGapTop + dividerGapBottom +
             titleLayout.height + 10f +
             dateRangeLayout.height + 14f +
             subtitleNoteLayout.height + 30f +
             PLOT_CONTAINER_HEIGHT + 24f +
             STAT_TILE_HEIGHT +
-            CARD_PADDING
+            SHARE_CARD_PADDING
 
-        val totalHeight = (measuredCardHeight + OUTER_MARGIN * 2f).roundToInt().coerceAtLeast(760)
-        val cardHeight = totalHeight - OUTER_MARGIN * 2f
+        val totalHeight = (measuredCardHeight + SHARE_CARD_OUTER_MARGIN * 2f).roundToInt().coerceAtLeast(760)
+        val cardHeight = totalHeight - SHARE_CARD_OUTER_MARGIN * 2f
 
         val bitmap = createBitmap(width, totalHeight)
         val canvas = Canvas(bitmap)
         val logoBitmap = SummaryCardLogoLoader.loadHeaderLogoBitmap(context, logoSpec.sizePx)
 
         try {
-            // Fixed high-contrast light linen backdrop
-            canvas.drawColor(CreamSurfaceLow.toArgb())
-
-            val cardRect = RectF(
-                OUTER_MARGIN,
-                OUTER_MARGIN,
-                width - OUTER_MARGIN,
-                OUTER_MARGIN + cardHeight,
-            )
             val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
             val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
                 strokeWidth = 2f
                 color = CreamOutlineVariant.toArgb()
             }
-            fillPaint.color = CreamSurface.toArgb()
-            canvas.drawRoundRect(cardRect, CARD_CORNER_RADIUS, CARD_CORNER_RADIUS, fillPaint)
-            canvas.drawRoundRect(cardRect, CARD_CORNER_RADIUS, CARD_CORNER_RADIUS, strokePaint)
-
-            var y = OUTER_MARGIN + CARD_PADDING
-            val headerCenterY = y + headerRowHeight / 2f
-
-            // Subtle header badge + app logo
-            val badgeRadius = badgeDiameter / 2f
-            val badgeCenterX = contentLeft + badgeRadius
-            fillPaint.color = SunContainer.copy(alpha = 0.65f).toArgb()
-            canvas.drawCircle(badgeCenterX, headerCenterY, badgeRadius, fillPaint)
-            strokePaint.strokeWidth = 1.5f
-            strokePaint.color = SunGold.copy(alpha = 0.55f).toArgb()
-            canvas.drawCircle(badgeCenterX, headerCenterY, badgeRadius, strokePaint)
-
-            val logoRadius = logoSpec.sizePx / 2f
-            if (logoBitmap != null) {
-                val clipPath = Path().apply {
-                    addCircle(badgeCenterX, headerCenterY, logoRadius, Path.Direction.CW)
-                }
-                val logoPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                    alpha = logoSpec.alpha
-                }
-                val destRect = Rect(
-                    (badgeCenterX - logoRadius).roundToInt(),
-                    (headerCenterY - logoRadius).roundToInt(),
-                    (badgeCenterX + logoRadius).roundToInt(),
-                    (headerCenterY + logoRadius).roundToInt(),
-                )
-                canvas.withClip(clipPath) {
-                    drawBitmap(logoBitmap, null, destRect, logoPaint)
-                }
-            } else {
-                DaySummaryCardRenderer.drawSunSymbol(
-                    canvas = canvas,
-                    centerX = badgeCenterX,
-                    centerY = headerCenterY,
-                    coreRadius = logoRadius * 0.42f,
-                    rayInnerRadius = logoRadius * 0.58f,
-                    rayOuterRadius = logoRadius * 0.80f,
-                    color = SunAmber.copy(alpha = 0.82f).toArgb(),
-                )
-            }
-
-            val brandX = contentLeft + badgeDiameter + 18f
-            val brandBaseline = centeredBaseline(headerCenterY, brandMeraPaint)
-            val meraPart = "Μέρα "
-            canvas.drawText(meraPart, brandX, brandBaseline, brandMeraPaint)
-            canvas.drawText("Πρώτη", brandX + brandMeraPaint.measureText(meraPart), brandBaseline, brandProtiPaint)
-
-            // Right range pill with sun symbol
-            val pillPaddingH = 22f
-            val pillHeight = 52f
-            val sunRadius = 8.5f
-            val sunToTextGap = 14f
-            val pillTextWidth = pillTextPaint.measureText(model.rangeBadgeLabel)
-            val sunVisualWidth = (sunRadius + 6f) * 2f
-            val pillWidth = pillPaddingH * 2f + sunVisualWidth + sunToTextGap + pillTextWidth
-            val pillRect = RectF(
-                contentLeft + contentWidth - pillWidth,
-                headerCenterY - pillHeight / 2f,
-                contentLeft + contentWidth,
-                headerCenterY + pillHeight / 2f,
-            )
-            fillPaint.color = SunContainer.copy(alpha = 0.82f).toArgb()
-            canvas.drawRoundRect(pillRect, pillHeight / 2f, pillHeight / 2f, fillPaint)
-
-            DaySummaryCardRenderer.drawSunSymbol(
+            var y = drawShareCardFrameAndHeader(
                 canvas = canvas,
-                centerX = pillRect.left + pillPaddingH + sunVisualWidth / 2f,
-                centerY = headerCenterY,
-                coreRadius = 6.2f,
-                rayInnerRadius = 9.5f,
-                rayOuterRadius = 13.0f,
-                color = SunAmber.toArgb(),
+                width = width,
+                cardHeight = cardHeight,
+                contentLeft = contentLeft,
+                contentWidth = contentWidth,
+                badgeDiameter = badgeDiameter,
+                headerRowHeight = headerRowHeight,
+                dividerGapTop = dividerGapTop,
+                dividerGapBottom = dividerGapBottom,
+                logoSpec = logoSpec,
+                logoBitmap = logoBitmap,
+                brandMeraPaint = brandMeraPaint,
+                brandProtiPaint = brandProtiPaint,
+                pillTextPaint = pillTextPaint,
+                pillLabel = model.rangeBadgeLabel,
+                fillPaint = fillPaint,
+                strokePaint = strokePaint,
             )
-            canvas.drawText(
-                model.rangeBadgeLabel,
-                pillRect.left + pillPaddingH + sunVisualWidth + sunToTextGap,
-                centeredBaseline(headerCenterY, pillTextPaint),
-                pillTextPaint,
-            )
-
-            // Subtle divider
-            y += headerRowHeight + dividerGapTop
-            strokePaint.strokeWidth = 1.5f
-            strokePaint.color = CreamOutlineVariant.toArgb()
-            canvas.drawLine(contentLeft, y, contentLeft + contentWidth, y, strokePaint)
-            y += dividerGapBottom
 
             // Title, date range & subtitle note
-            drawStaticLayout(canvas, titleLayout, contentLeft, y)
+            drawShareStaticLayout(canvas, titleLayout, contentLeft, y)
             y += titleLayout.height + 10f
-            drawStaticLayout(canvas, dateRangeLayout, contentLeft, y)
+            drawShareStaticLayout(canvas, dateRangeLayout, contentLeft, y)
             y += dateRangeLayout.height + 14f
 
-            val firstLineCenterY = y + lineHeight(subtitleNotePaint) / 2f
+            val firstLineCenterY = y + shareTextLineHeight(subtitleNotePaint) / 2f
             fillPaint.color = metricColor
             canvas.drawCircle(contentLeft + 6f, firstLineCenterY, 6f, fillPaint)
-            drawStaticLayout(canvas, subtitleNoteLayout, contentLeft + noteDotSpace, y)
+            drawShareStaticLayout(canvas, subtitleNoteLayout, contentLeft + noteDotSpace, y)
             y += subtitleNoteLayout.height + 30f
 
             // High-contrast white plot container
@@ -347,7 +257,7 @@ object ChartShareCardRenderer {
             if (!model.hasPlotData) {
                 val emptyText = model.emptyStateMessage.orEmpty()
                 val emptyWidth = (plotRect.width() - 96f).roundToInt().coerceAtLeast(160)
-                val emptyLayout = buildStaticLayout(
+                val emptyLayout = buildShareStaticLayout(
                     text = emptyText,
                     paint = emptyStatePaint,
                     widthPx = emptyWidth,
@@ -356,7 +266,7 @@ object ChartShareCardRenderer {
                 )
                 val emptyX = plotRect.left + (plotRect.width() - emptyWidth) / 2f
                 val emptyY = plotRect.top + (plotRect.height() - emptyLayout.height) / 2f
-                drawStaticLayout(canvas, emptyLayout, emptyX, emptyY)
+                drawShareStaticLayout(canvas, emptyLayout, emptyX, emptyY)
             } else {
                 drawChartPlot(
                     canvas = canvas,
@@ -439,7 +349,7 @@ object ChartShareCardRenderer {
             canvas.drawText(
                 tickText,
                 chartLeft - 14f - tickWidth,
-                centeredBaseline(yPos, axisTickPaint),
+                shareTextCenteredBaseline(yPos, axisTickPaint),
                 axisTickPaint,
             )
         }
@@ -561,7 +471,7 @@ object ChartShareCardRenderer {
         canvas.drawRoundRect(rect, STAT_TILE_RADIUS, STAT_TILE_RADIUS, fillPaint)
 
         val maxValueWidth = (rect.width() - STAT_TILE_PAD_H * 2f).coerceAtLeast(80f)
-        val valuePaint = textPaint(34f, CreamInk.toArgb(), boldTypeface).apply {
+        val valuePaint = shareCardTextPaint(34f, CreamInk.toArgb(), boldTypeface).apply {
             fontFeatureSettings = "tnum"
         }
         var size = 34f
@@ -570,8 +480,8 @@ object ChartShareCardRenderer {
             valuePaint.textSize = size
         }
 
-        val valueHeight = lineHeight(valuePaint)
-        val labelHeight = lineHeight(labelPaint)
+        val valueHeight = shareTextLineHeight(valuePaint)
+        val labelHeight = shareTextLineHeight(labelPaint)
         val gap = 8f
         val blockTop = rect.top + (rect.height() - (valueHeight + gap + labelHeight)) / 2f
 
@@ -579,7 +489,7 @@ object ChartShareCardRenderer {
         canvas.drawText(
             value,
             rect.centerX() - valueWidth / 2f,
-            baselineFromTop(blockTop, valuePaint),
+            shareTextBaselineFromTop(blockTop, valuePaint),
             valuePaint,
         )
 
@@ -587,7 +497,7 @@ object ChartShareCardRenderer {
         canvas.drawText(
             label,
             rect.centerX() - labelWidth / 2f,
-            baselineFromTop(blockTop + valueHeight + gap, labelPaint),
+            shareTextBaselineFromTop(blockTop + valueHeight + gap, labelPaint),
             labelPaint,
         )
     }
@@ -595,51 +505,5 @@ object ChartShareCardRenderer {
     private fun withAlpha(color: Int, alphaFraction: Float): Int {
         val alpha = (alphaFraction.coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255)
         return Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
-    }
-
-    private fun textPaint(
-        sizePx: Float,
-        color: Int,
-        typeface: Typeface,
-        alignment: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL,
-    ): TextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = sizePx
-        this.color = color
-        this.typeface = typeface
-        if (alignment == Layout.Alignment.ALIGN_CENTER) {
-            textAlign = Paint.Align.LEFT
-        }
-    }
-
-    private fun buildStaticLayout(
-        text: String,
-        paint: TextPaint,
-        widthPx: Int,
-        lineSpacingMultiplier: Float,
-        alignment: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL,
-    ): StaticLayout = StaticLayout.Builder
-        .obtain(text, 0, text.length, paint, widthPx.coerceAtLeast(1))
-        .setAlignment(alignment)
-        .setLineSpacing(0f, lineSpacingMultiplier)
-        .setIncludePad(false)
-        .build()
-
-    private fun drawStaticLayout(canvas: Canvas, layout: StaticLayout, x: Float, y: Float) {
-        canvas.withTranslation(x, y) {
-            layout.draw(this)
-        }
-    }
-
-    private fun lineHeight(paint: Paint): Float {
-        val fm = paint.fontMetrics
-        return fm.descent - fm.ascent
-    }
-
-    private fun baselineFromTop(topY: Float, paint: Paint): Float =
-        topY - paint.fontMetrics.ascent
-
-    private fun centeredBaseline(centerY: Float, paint: Paint): Float {
-        val fm = paint.fontMetrics
-        return centerY - (fm.ascent + fm.descent) / 2f
     }
 }

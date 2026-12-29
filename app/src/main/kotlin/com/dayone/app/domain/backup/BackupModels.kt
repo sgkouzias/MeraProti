@@ -25,7 +25,7 @@ const val DEFAULT_SNOOZE_MILLIS = 24L * 60L * 60L * 1000L
 
 val ALLOWED_BACKUP_INTERVAL_DAYS = listOf(7, 14, 30)
 
-private val BACKUP_TIMESTAMP_SECONDS_FORMATTER: DateTimeFormatter =
+internal val BACKUP_TIMESTAMP_SECONDS_FORMATTER: DateTimeFormatter =
     DateTimeFormatter.ofPattern("yyyy-MM-dd_HHmmss", Locale.US)
 
 private val SAFE_SUFFIX_REGEX = Regex("[^a-z0-9]")

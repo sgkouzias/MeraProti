@@ -55,9 +55,12 @@ sha256sum -c SHA256SUMS.txt
 5. Κάντε commit στον κλάδο `main`, περιμένετε πράσινο CI ([`build-apk.yml`](../.github/workflows/build-apk.yml), συμπεριλαμβανομένου του `connected-tests` job).
 6. Δημιουργήστε και στείλτε annotated tag:
    ```bash
-   git tag -a v1.0.6 -m "Μέρα Πρώτη v1.0.6"
-   git push origin v1.0.6
+   git tag -a vX.Y.Z -m "Μέρα Πρώτη vX.Y.Z"
+   git push origin vX.Y.Z
    ```
-7. Επιβεβαιώστε ότι το workflow [`release.yml`](../.github/workflows/release.yml) ολοκληρώθηκε πράσινο (έλεγχος tag–`versionName`, `testDebugUnitTest`, `lintDebug`/`lintRelease`, `assembleRelease`, `apksigner verify`, αυτόματη δημιουργία/έλεγχος/upload του `SHA256SUMS.txt` χωρίς `--clobber`· τα `connectedDebugAndroidTest` καλύπτονται από το `build-apk.yml`). Κατεβάστε τα `app-release.apk` και `SHA256SUMS.txt` από το GitHub Release, τρέξτε `sha256sum -c SHA256SUMS.txt` (`OK`), συγκρίνετε το SHA-256 fingerprint με το keystore σας και δοκιμάστε εγκατάσταση σε συσκευή.
+7. Επιβεβαιώστε ότι το workflow [`release.yml`](../.github/workflows/release.yml) ολοκληρώθηκε πράσινο:
+   - Το gating job `connected-tests` επαληθεύει αντιστοίχιση tag–`versionName`, τρέχει `testDebugUnitTest`, `compileDebugAndroidTestKotlin` και `connectedDebugAndroidTest` σε emulator.
+   - Μόνο εφόσον περάσει, το `release` job τρέχει `testDebugUnitTest`, blocking `lintDebug` και `lintRelease`, `assembleRelease` + `apksigner verify`, `bundleRelease` + `jarsigner -verify` + έλεγχο `mapping.txt`, παράγει/επαληθεύει `SHA256SUMS.txt` για τα `app-release.apk` και `app-release.aab`, και δημοσιεύει το GitHub Release (`gh release create` για νέο release ή `gh release upload --clobber` αν το release υπάρχει ήδη).
+   Κατεβάστε τα `app-release.apk`, `app-release.aab` και `SHA256SUMS.txt` από το GitHub Release, τρέξτε `sha256sum -c SHA256SUMS.txt` (`OK`), συγκρίνετε το SHA-256 fingerprint με το keystore σας και δοκιμάστε εγκατάσταση σε συσκευή.
 
 > Η εφαρμογή διανέμεται προς το παρόν ως άμεσο APK (GitHub Releases / γνωστοί γονείς) χωρίς Play Store privacy policy URL. Για μετανάστευση από `com.dayone.app` ή επίλυση συγκρούσεων υπογραφής (`debug` vs `release`), δείτε [`docs/MIGRATION_AND_RELEASE.md`](MIGRATION_AND_RELEASE.md).

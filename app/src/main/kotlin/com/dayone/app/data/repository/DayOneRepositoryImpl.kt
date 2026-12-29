@@ -23,8 +23,12 @@ import java.time.Clock
 import java.time.LocalDate
 
 /**
- * Room-backed implementation of [DayOneRepository] mapping database entities to domain models
- * and enforcing local `ZoneId` future-timestamp guards on writes.
+ * Room-backed implementation of [DayOneRepository] mapping database entities to domain models.
+ *
+ * Enforces write-time invariants before delegating to [dao]: local `ZoneId` future-date/timestamp
+ * guards, height range validation (`30–150 cm`), rejection of positive `ml` on exclusive
+ * breastfeeding (`FeedingType.BREAST`) via [requireNoBreastFeedingMl], and persistence sanitization.
+ * Triggers [onDataChanged] after committed mutations so backup dirty-tracking stays accurate.
  */
 class DayOneRepositoryImpl(
     private val dao: DayOneDao,

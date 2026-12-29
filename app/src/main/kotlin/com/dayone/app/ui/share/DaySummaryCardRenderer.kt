@@ -4,17 +4,12 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
-import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.createBitmap
-import androidx.core.graphics.withClip
-import androidx.core.graphics.withTranslation
 import com.dayone.app.domain.formatter.BabyTitleFormatter
 import com.dayone.app.domain.formatter.DATE_NUMERIC_FORMATTER
 import com.dayone.app.domain.formatter.DAY_MONTH_SHORT_FORMATTER
@@ -62,14 +57,9 @@ import com.dayone.app.ui.theme.CreamOutlineVariant
 import com.dayone.app.ui.theme.CreamSurface
 import com.dayone.app.ui.theme.CreamSurfaceLow
 import com.dayone.app.ui.theme.SunAmber
-import com.dayone.app.ui.theme.SunContainer
-import com.dayone.app.ui.theme.SunGold
 import com.dayone.app.ui.theme.SunOnContainer
 import com.dayone.app.ui.util.GreekFormatters
-import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 /** Pure-Kotlin presentation model rendered by [DaySummaryCardRenderer] into an offline PNG card. */
 data class DaySummaryCardModel(
@@ -102,9 +92,6 @@ object DaySummaryCardRenderer {
     const val DEFAULT_CARD_WIDTH_PX = 1080
     const val MAX_RENDERED_NOTES = 12
 
-    private const val OUTER_MARGIN = 44f
-    private const val CARD_PADDING = 52f
-    private const val CARD_CORNER_RADIUS = 40f
     private const val TILE_CORNER_RADIUS = 26f
     private const val NOTES_CORNER_RADIUS = 24f
     private const val TILE_GAP = 24f
@@ -453,7 +440,7 @@ object DaySummaryCardRenderer {
         val model = buildSummaryCardModel(payload, privacyOptions)
         val width = cardWidthPx.coerceAtLeast(480)
         val logoSpec = SummaryCardLogoLoader.computeSubtleLogoSpec(width)
-        val contentLeft = OUTER_MARGIN + CARD_PADDING
+        val contentLeft = SHARE_CARD_OUTER_MARGIN + SHARE_CARD_PADDING
         val contentWidth = (width - 2f * contentLeft).roundToInt().coerceAtLeast(240)
         val halfTileWidth = (contentWidth - TILE_GAP) / 2f
 
@@ -461,71 +448,71 @@ object DaySummaryCardRenderer {
         val mediumTypeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         val boldTypeface = Typeface.create("sans-serif", Typeface.BOLD)
 
-        val brandMeraPaint = textPaint(28f, CreamMutedInk.copy(alpha = 0.90f).toArgb(), mediumTypeface)
-        val brandProtiPaint = textPaint(28f, SunAmber.copy(alpha = 0.88f).toArgb(), boldTypeface)
-        val datePillTextPaint = textPaint(25f, SunOnContainer.toArgb(), mediumTypeface)
+        val brandMeraPaint = shareCardTextPaint(28f, CreamMutedInk.copy(alpha = 0.90f).toArgb(), mediumTypeface)
+        val brandProtiPaint = shareCardTextPaint(28f, SunAmber.copy(alpha = 0.88f).toArgb(), boldTypeface)
+        val datePillTextPaint = shareCardTextPaint(25f, SunOnContainer.toArgb(), mediumTypeface)
 
-        val titlePaint = textPaint(44f, CreamInk.toArgb(), boldTypeface)
-        val subtitlePaint = textPaint(28f, CreamMutedInk.toArgb(), regularTypeface)
-        val agePaint = textPaint(26f, SunAmber.toArgb(), mediumTypeface)
+        val titlePaint = shareCardTextPaint(44f, CreamInk.toArgb(), boldTypeface)
+        val subtitlePaint = shareCardTextPaint(28f, CreamMutedInk.toArgb(), regularTypeface)
+        val agePaint = shareCardTextPaint(26f, SunAmber.toArgb(), mediumTypeface)
 
-        val feedingsLabelPaint = textPaint(24f, CategoryFeedingsLight.toArgb(), mediumTypeface)
-        val feedingsValuePaint = textPaint(48f, CategoryFeedingsOnContainerLight.toArgb(), boldTypeface)
-        val feedingsSubPaint = textPaint(22f, CategoryFeedingsLight.toArgb(), regularTypeface)
+        val feedingsLabelPaint = shareCardTextPaint(24f, CategoryFeedingsLight.toArgb(), mediumTypeface)
+        val feedingsValuePaint = shareCardTextPaint(48f, CategoryFeedingsOnContainerLight.toArgb(), boldTypeface)
+        val feedingsSubPaint = shareCardTextPaint(22f, CategoryFeedingsLight.toArgb(), regularTypeface)
 
-        val supplementLabelPaint = textPaint(24f, CategorySupplementLight.toArgb(), mediumTypeface)
-        val supplementValuePaint = textPaint(44f, CategorySupplementOnContainerLight.toArgb(), boldTypeface)
-        val supplementSubPaint = textPaint(22f, CategorySupplementLight.toArgb(), regularTypeface)
+        val supplementLabelPaint = shareCardTextPaint(24f, CategorySupplementLight.toArgb(), mediumTypeface)
+        val supplementValuePaint = shareCardTextPaint(44f, CategorySupplementOnContainerLight.toArgb(), boldTypeface)
+        val supplementSubPaint = shareCardTextPaint(22f, CategorySupplementLight.toArgb(), regularTypeface)
 
-        val urineLabelPaint = textPaint(24f, CategoryUrineLight.toArgb(), mediumTypeface)
-        val urineValuePaint = textPaint(48f, CategoryUrineOnContainerLight.toArgb(), boldTypeface)
+        val urineLabelPaint = shareCardTextPaint(24f, CategoryUrineLight.toArgb(), mediumTypeface)
+        val urineValuePaint = shareCardTextPaint(48f, CategoryUrineOnContainerLight.toArgb(), boldTypeface)
 
-        val stoolLabelPaint = textPaint(24f, CategoryStoolLight.toArgb(), mediumTypeface)
-        val stoolValuePaint = textPaint(48f, CategoryStoolOnContainerLight.toArgb(), boldTypeface)
+        val stoolLabelPaint = shareCardTextPaint(24f, CategoryStoolLight.toArgb(), mediumTypeface)
+        val stoolValuePaint = shareCardTextPaint(48f, CategoryStoolOnContainerLight.toArgb(), boldTypeface)
 
         val weightLabelColor = if (model.hasWeight) CategoryWeightLight else CreamMutedInk
         val weightValueColor = if (model.hasWeight) CategoryWeightOnContainerLight else CreamMutedInk
-        val weightLabelPaint = textPaint(25f, weightLabelColor.toArgb(), mediumTypeface)
-        val weightBadgePaint = textPaint(22f, weightLabelColor.toArgb(), mediumTypeface)
-        val weightValuePaint = textPaint(38f, weightValueColor.toArgb(), boldTypeface)
-        val weightDeltaPaint = textPaint(25f, CategoryWeightLight.toArgb(), mediumTypeface)
+        val weightLabelPaint = shareCardTextPaint(25f, weightLabelColor.toArgb(), mediumTypeface)
+        val weightBadgePaint = shareCardTextPaint(22f, weightLabelColor.toArgb(), mediumTypeface)
+        val weightValuePaint = shareCardTextPaint(38f, weightValueColor.toArgb(), boldTypeface)
+        val weightDeltaPaint = shareCardTextPaint(25f, CategoryWeightLight.toArgb(), mediumTypeface)
 
-        val heightLabelPaint = textPaint(25f, CategoryHeightLight.toArgb(), mediumTypeface)
-        val heightBadgePaint = textPaint(22f, CategoryHeightLight.toArgb(), mediumTypeface)
-        val heightValuePaint = textPaint(38f, CategoryHeightOnContainerLight.toArgb(), boldTypeface)
-        val heightDeltaPaint = textPaint(25f, CategoryHeightLight.toArgb(), mediumTypeface)
+        val heightLabelPaint = shareCardTextPaint(25f, CategoryHeightLight.toArgb(), mediumTypeface)
+        val heightBadgePaint = shareCardTextPaint(22f, CategoryHeightLight.toArgb(), mediumTypeface)
+        val heightValuePaint = shareCardTextPaint(38f, CategoryHeightOnContainerLight.toArgb(), boldTypeface)
+        val heightDeltaPaint = shareCardTextPaint(25f, CategoryHeightLight.toArgb(), mediumTypeface)
 
-        val notesHeaderPaint = textPaint(26f, CreamMutedInk.toArgb(), boldTypeface)
-        val noteTextPaint = textPaint(25f, CreamInk.toArgb(), regularTypeface)
-        val noteOverflowPaint = textPaint(23f, CreamMutedInk.toArgb(), mediumTypeface)
+        val notesHeaderPaint = shareCardTextPaint(26f, CreamMutedInk.toArgb(), boldTypeface)
+        val noteTextPaint = shareCardTextPaint(25f, CreamInk.toArgb(), regularTypeface)
+        val noteOverflowPaint = shareCardTextPaint(23f, CreamMutedInk.toArgb(), mediumTypeface)
 
         // Pre-measure wrapped text blocks so bitmap height matches content exactly.
-        val titleLayout = buildStaticLayout(model.headerTitle, titlePaint, contentWidth, 1.15f)
-        val subtitleLayout = buildStaticLayout(model.fullDateLabel, subtitlePaint, contentWidth, 1.2f)
+        val titleLayout = buildShareStaticLayout(model.headerTitle, titlePaint, contentWidth, 1.15f)
+        val subtitleLayout = buildShareStaticLayout(model.fullDateLabel, subtitlePaint, contentWidth, 1.2f)
         val ageLayout = model.ageLabel?.let {
-            buildStaticLayout(it, agePaint, contentWidth, 1.2f)
+            buildShareStaticLayout(it, agePaint, contentWidth, 1.2f)
         }
 
         val weightInnerWidth = (contentWidth - 2f * TILE_PADDING_H).roundToInt().coerceAtLeast(160)
-        val weightValueLayout = buildStaticLayout(model.weightValue, weightValuePaint, weightInnerWidth, 1.18f)
+        val weightValueLayout = buildShareStaticLayout(model.weightValue, weightValuePaint, weightInnerWidth, 1.18f)
         val weightDeltaLayout = model.weightDeltaLabel?.let {
-            buildStaticLayout(it, weightDeltaPaint, weightInnerWidth, 1.22f)
+            buildShareStaticLayout(it, weightDeltaPaint, weightInnerWidth, 1.22f)
         }
         val heightValueLayout = if (model.hasHeight && model.heightValue != null) {
-            buildStaticLayout(model.heightValue, heightValuePaint, weightInnerWidth, 1.18f)
+            buildShareStaticLayout(model.heightValue, heightValuePaint, weightInnerWidth, 1.18f)
         } else {
             null
         }
         val heightDeltaLayout = if (model.hasHeight) {
             model.heightDeltaLabel?.let {
-                buildStaticLayout(it, heightDeltaPaint, weightInnerWidth, 1.22f)
+                buildShareStaticLayout(it, heightDeltaPaint, weightInnerWidth, 1.22f)
             }
         } else {
             null
         }
 
         val noteInnerWidth = (contentWidth - 2f * TILE_PADDING_H).roundToInt().coerceAtLeast(160)
-        val noteLayouts = model.notes.map { buildStaticLayout(it, noteTextPaint, noteInnerWidth, 1.25f) }
+        val noteLayouts = model.notes.map { buildShareStaticLayout(it, noteTextPaint, noteInnerWidth, 1.25f) }
 
         val badgeDiameter = (logoSpec.sizePx + logoSpec.badgePaddingPx * 2).toFloat()
         val headerRowHeight = maxOf(badgeDiameter, 62f)
@@ -534,22 +521,22 @@ object DaySummaryCardRenderer {
 
         val tileInnerWidth = (halfTileWidth - 2f * TILE_PADDING_H).roundToInt().coerceAtLeast(120)
         val feedingsSubLayout = model.feedingsSubtitle?.let {
-            buildStaticLayout(it, feedingsSubPaint, tileInnerWidth, 1.18f)
+            buildShareStaticLayout(it, feedingsSubPaint, tileInnerWidth, 1.18f)
         }
         val supplementSubLayout = model.supplementSubtitle?.let {
-            buildStaticLayout(it, supplementSubPaint, tileInnerWidth, 1.18f)
+            buildShareStaticLayout(it, supplementSubPaint, tileInnerWidth, 1.18f)
         }
         val row1HasSubtitle = feedingsSubLayout != null || supplementSubLayout != null
         val row1Height = if (row1HasSubtitle) {
             maxOf(
                 computeMetricTileHeight(
-                    labelLineHeight = lineHeight(feedingsLabelPaint),
-                    valueLineHeight = lineHeight(feedingsValuePaint),
+                    labelLineHeight = shareTextLineHeight(feedingsLabelPaint),
+                    valueLineHeight = shareTextLineHeight(feedingsValuePaint),
                     subtitleHeightPx = feedingsSubLayout?.height,
                 ),
                 computeMetricTileHeight(
-                    labelLineHeight = lineHeight(supplementLabelPaint),
-                    valueLineHeight = lineHeight(supplementValuePaint),
+                    labelLineHeight = shareTextLineHeight(supplementLabelPaint),
+                    valueLineHeight = shareTextLineHeight(supplementValuePaint),
                     subtitleHeightPx = supplementSubLayout?.height,
                 ),
             )
@@ -572,13 +559,13 @@ object DaySummaryCardRenderer {
 
         val notesCardHeight = if (noteLayouts.isNotEmpty()) {
             val notesBodyHeight = noteLayouts.sumOf { it.height } + (noteLayouts.size - 1).coerceAtLeast(0) * 14f
-            val overflowHeight = if (model.overflowNotesCount > 0) 14f + lineHeight(noteOverflowPaint) else 0f
-            TILE_PADDING_V * 2f + lineHeight(notesHeaderPaint) + 18f + notesBodyHeight + overflowHeight
+            val overflowHeight = if (model.overflowNotesCount > 0) 14f + shareTextLineHeight(noteOverflowPaint) else 0f
+            TILE_PADDING_V * 2f + shareTextLineHeight(notesHeaderPaint) + 18f + notesBodyHeight + overflowHeight
         } else {
             0f
         }
 
-        var measuredCardHeight = CARD_PADDING +
+        var measuredCardHeight = SHARE_CARD_PADDING +
             headerRowHeight + dividerGapTop + dividerGapBottom +
             titleLayout.height + 10f + subtitleLayout.height +
             (ageLayout?.let { 8f + it.height } ?: 0f) + 34f +
@@ -587,133 +574,51 @@ object DaySummaryCardRenderer {
             weightCardHeight +
             (if (heightCardHeight > 0f) TILE_GAP + heightCardHeight else 0f) +
             (if (notesCardHeight > 0f) SECTION_GAP + notesCardHeight else 0f) +
-            CARD_PADDING
+            SHARE_CARD_PADDING
 
         // Ensure comfortable rounding and bottom margin.
-        val totalHeight = (measuredCardHeight + OUTER_MARGIN * 2f).roundToInt().coerceAtLeast(640)
-        measuredCardHeight = totalHeight - OUTER_MARGIN * 2f
+        val totalHeight = (measuredCardHeight + SHARE_CARD_OUTER_MARGIN * 2f).roundToInt().coerceAtLeast(640)
+        measuredCardHeight = totalHeight - SHARE_CARD_OUTER_MARGIN * 2f
 
         val bitmap = createBitmap(width, totalHeight)
         val canvas = Canvas(bitmap)
         val logoBitmap = SummaryCardLogoLoader.loadHeaderLogoBitmap(context, logoSpec.sizePx)
 
         try {
-            // Backdrop
-            canvas.drawColor(CreamSurfaceLow.toArgb())
-
-            // Outer rounded card with subtle warm border
-            val cardRect = RectF(
-                OUTER_MARGIN,
-                OUTER_MARGIN,
-                width - OUTER_MARGIN,
-                OUTER_MARGIN + measuredCardHeight,
-            )
             val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
             val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
                 strokeWidth = 2f
                 color = CreamOutlineVariant.toArgb()
             }
-            fillPaint.color = CreamSurface.toArgb()
-            canvas.drawRoundRect(cardRect, CARD_CORNER_RADIUS, CARD_CORNER_RADIUS, fillPaint)
-            canvas.drawRoundRect(cardRect, CARD_CORNER_RADIUS, CARD_CORNER_RADIUS, strokePaint)
-
-            var y = OUTER_MARGIN + CARD_PADDING
-            val headerCenterY = y + headerRowHeight / 2f
-
-            // Subtle header badge + app logo
-            val badgeRadius = badgeDiameter / 2f
-            val badgeCenterX = contentLeft + badgeRadius
-            fillPaint.color = SunContainer.copy(alpha = 0.65f).toArgb()
-            canvas.drawCircle(badgeCenterX, headerCenterY, badgeRadius, fillPaint)
-            strokePaint.strokeWidth = 1.5f
-            strokePaint.color = SunGold.copy(alpha = 0.55f).toArgb()
-            canvas.drawCircle(badgeCenterX, headerCenterY, badgeRadius, strokePaint)
-
-            val logoRadius = logoSpec.sizePx / 2f
-            if (logoBitmap != null) {
-                val clipPath = Path().apply {
-                    addCircle(badgeCenterX, headerCenterY, logoRadius, Path.Direction.CW)
-                }
-                val logoPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                    alpha = logoSpec.alpha
-                }
-                val destRect = Rect(
-                    (badgeCenterX - logoRadius).roundToInt(),
-                    (headerCenterY - logoRadius).roundToInt(),
-                    (badgeCenterX + logoRadius).roundToInt(),
-                    (headerCenterY + logoRadius).roundToInt(),
-                )
-                canvas.withClip(clipPath) {
-                    drawBitmap(logoBitmap, null, destRect, logoPaint)
-                }
-            } else {
-                drawSunSymbol(
-                    canvas = canvas,
-                    centerX = badgeCenterX,
-                    centerY = headerCenterY,
-                    coreRadius = logoRadius * 0.42f,
-                    rayInnerRadius = logoRadius * 0.58f,
-                    rayOuterRadius = logoRadius * 0.80f,
-                    color = SunAmber.copy(alpha = 0.82f).toArgb(),
-                )
-            }
-
-            // Subtle "Μέρα Πρώτη" label beside the badge
-            val brandX = contentLeft + badgeDiameter + 18f
-            val brandBaseline = centeredBaseline(headerCenterY, brandMeraPaint)
-            val meraPart = "Μέρα "
-            canvas.drawText(meraPart, brandX, brandBaseline, brandMeraPaint)
-            canvas.drawText("Πρώτη", brandX + brandMeraPaint.measureText(meraPart), brandBaseline, brandProtiPaint)
-
-            // Right date pill with crisp sun symbol
-            val pillPaddingH = 22f
-            val pillHeight = 52f
-            val sunRadius = 8.5f
-            val sunToTextGap = 14f
-            val dateTextWidth = datePillTextPaint.measureText(model.numericDateLabel)
-            val sunVisualWidth = (sunRadius + 6f) * 2f
-            val pillWidth = pillPaddingH * 2f + sunVisualWidth + sunToTextGap + dateTextWidth
-            val pillRect = RectF(
-                contentLeft + contentWidth - pillWidth,
-                headerCenterY - pillHeight / 2f,
-                contentLeft + contentWidth,
-                headerCenterY + pillHeight / 2f,
-            )
-            fillPaint.color = SunContainer.copy(alpha = 0.82f).toArgb()
-            canvas.drawRoundRect(pillRect, pillHeight / 2f, pillHeight / 2f, fillPaint)
-
-            drawSunSymbol(
+            var y = drawShareCardFrameAndHeader(
                 canvas = canvas,
-                centerX = pillRect.left + pillPaddingH + sunVisualWidth / 2f,
-                centerY = headerCenterY,
-                coreRadius = 6.2f,
-                rayInnerRadius = 9.5f,
-                rayOuterRadius = 13.0f,
-                color = SunAmber.toArgb(),
+                width = width,
+                cardHeight = measuredCardHeight,
+                contentLeft = contentLeft,
+                contentWidth = contentWidth,
+                badgeDiameter = badgeDiameter,
+                headerRowHeight = headerRowHeight,
+                dividerGapTop = dividerGapTop,
+                dividerGapBottom = dividerGapBottom,
+                logoSpec = logoSpec,
+                logoBitmap = logoBitmap,
+                brandMeraPaint = brandMeraPaint,
+                brandProtiPaint = brandProtiPaint,
+                pillTextPaint = datePillTextPaint,
+                pillLabel = model.numericDateLabel,
+                fillPaint = fillPaint,
+                strokePaint = strokePaint,
             )
-            canvas.drawText(
-                model.numericDateLabel,
-                pillRect.left + pillPaddingH + sunVisualWidth + sunToTextGap,
-                centeredBaseline(headerCenterY, datePillTextPaint),
-                datePillTextPaint,
-            )
-
-            // Subtle header divider
-            y += headerRowHeight + dividerGapTop
-            strokePaint.strokeWidth = 1.5f
-            strokePaint.color = CreamOutlineVariant.toArgb()
-            canvas.drawLine(contentLeft, y, contentLeft + contentWidth, y, strokePaint)
-            y += dividerGapBottom
 
             // Title block
-            drawStaticLayout(canvas, titleLayout, contentLeft, y)
+            drawShareStaticLayout(canvas, titleLayout, contentLeft, y)
             y += titleLayout.height + 10f
-            drawStaticLayout(canvas, subtitleLayout, contentLeft, y)
+            drawShareStaticLayout(canvas, subtitleLayout, contentLeft, y)
             y += subtitleLayout.height
             ageLayout?.let {
                 y += 8f
-                drawStaticLayout(canvas, it, contentLeft, y)
+                drawShareStaticLayout(canvas, it, contentLeft, y)
                 y += it.height
             }
             y += 34f
@@ -789,7 +694,7 @@ object DaySummaryCardRenderer {
             canvas.drawText(
                 "Βάρος",
                 weightRect.left + TILE_PADDING_H,
-                centeredBaseline(weightHeaderCenterY, weightLabelPaint),
+                shareTextCenteredBaseline(weightHeaderCenterY, weightLabelPaint),
                 weightLabelPaint,
             )
 
@@ -808,17 +713,17 @@ object DaySummaryCardRenderer {
                 canvas.drawText(
                     badgeText,
                     badgeRect.left + badgePadH,
-                    centeredBaseline(weightHeaderCenterY, weightBadgePaint),
+                    shareTextCenteredBaseline(weightHeaderCenterY, weightBadgePaint),
                     weightBadgePaint,
                 )
             }
 
             var wy = weightRect.top + TILE_PADDING_V + weightHeaderHeight + 14f
-            drawStaticLayout(canvas, weightValueLayout, weightRect.left + TILE_PADDING_H, wy)
+            drawShareStaticLayout(canvas, weightValueLayout, weightRect.left + TILE_PADDING_H, wy)
             wy += weightValueLayout.height
             weightDeltaLayout?.let {
                 wy += 12f
-                drawStaticLayout(canvas, it, weightRect.left + TILE_PADDING_H, wy)
+                drawShareStaticLayout(canvas, it, weightRect.left + TILE_PADDING_H, wy)
             }
             y += weightCardHeight
 
@@ -833,7 +738,7 @@ object DaySummaryCardRenderer {
                 canvas.drawText(
                     "Ύψος",
                     heightRect.left + TILE_PADDING_H,
-                    centeredBaseline(heightHeaderCenterY, heightLabelPaint),
+                    shareTextCenteredBaseline(heightHeaderCenterY, heightLabelPaint),
                     heightLabelPaint,
                 )
 
@@ -852,17 +757,17 @@ object DaySummaryCardRenderer {
                     canvas.drawText(
                         badgeText,
                         badgeRect.left + badgePadH,
-                        centeredBaseline(heightHeaderCenterY, heightBadgePaint),
+                        shareTextCenteredBaseline(heightHeaderCenterY, heightBadgePaint),
                         heightBadgePaint,
                     )
                 }
 
                 var hy = heightRect.top + TILE_PADDING_V + weightHeaderHeight + 14f
-                drawStaticLayout(canvas, heightValueLayout, heightRect.left + TILE_PADDING_H, hy)
+                drawShareStaticLayout(canvas, heightValueLayout, heightRect.left + TILE_PADDING_H, hy)
                 hy += heightValueLayout.height
                 heightDeltaLayout?.let {
                     hy += 12f
-                    drawStaticLayout(canvas, it, heightRect.left + TILE_PADDING_H, hy)
+                    drawShareStaticLayout(canvas, it, heightRect.left + TILE_PADDING_H, hy)
                 }
                 y += heightCardHeight
             }
@@ -875,11 +780,11 @@ object DaySummaryCardRenderer {
                 canvas.drawRoundRect(notesRect, NOTES_CORNER_RADIUS, NOTES_CORNER_RADIUS, fillPaint)
 
                 var ny = notesRect.top + TILE_PADDING_V
-                canvas.drawText("Σημειώσεις", notesRect.left + TILE_PADDING_H, baselineFromTop(ny, notesHeaderPaint), notesHeaderPaint)
-                ny += lineHeight(notesHeaderPaint) + 18f
+                canvas.drawText("Σημειώσεις", notesRect.left + TILE_PADDING_H, shareTextBaselineFromTop(ny, notesHeaderPaint), notesHeaderPaint)
+                ny += shareTextLineHeight(notesHeaderPaint) + 18f
 
                 noteLayouts.forEachIndexed { index, layout ->
-                    drawStaticLayout(canvas, layout, notesRect.left + TILE_PADDING_H, ny)
+                    drawShareStaticLayout(canvas, layout, notesRect.left + TILE_PADDING_H, ny)
                     ny += layout.height
                     if (index < noteLayouts.lastIndex) {
                         ny += 14f
@@ -892,7 +797,7 @@ object DaySummaryCardRenderer {
                     } else {
                         "+${model.overflowNotesCount} ακόμη σημειώσεις"
                     }
-                    canvas.drawText(moreText, notesRect.left + TILE_PADDING_H, baselineFromTop(ny, noteOverflowPaint), noteOverflowPaint)
+                    canvas.drawText(moreText, notesRect.left + TILE_PADDING_H, shareTextBaselineFromTop(ny, noteOverflowPaint), noteOverflowPaint)
                 }
             }
         } finally {
@@ -922,84 +827,12 @@ object DaySummaryCardRenderer {
 
         val x = rect.left + TILE_PADDING_H
         var y = rect.top + TILE_PADDING_V
-        canvas.drawText(label, x, baselineFromTop(y, labelPaint), labelPaint)
-        y += lineHeight(labelPaint) + 10f
-        canvas.drawText(value, x, baselineFromTop(y, valuePaint), valuePaint)
+        canvas.drawText(label, x, shareTextBaselineFromTop(y, labelPaint), labelPaint)
+        y += shareTextLineHeight(labelPaint) + 10f
+        canvas.drawText(value, x, shareTextBaselineFromTop(y, valuePaint), valuePaint)
         if (subtitleLayout != null) {
-            y += lineHeight(valuePaint) + 8f
-            drawStaticLayout(canvas, subtitleLayout, x, y)
+            y += shareTextLineHeight(valuePaint) + 8f
+            drawShareStaticLayout(canvas, subtitleLayout, x, y)
         }
-    }
-
-    internal fun drawSunSymbol(
-        canvas: Canvas,
-        centerX: Float,
-        centerY: Float,
-        coreRadius: Float,
-        rayInnerRadius: Float,
-        rayOuterRadius: Float,
-        color: Int,
-    ) {
-        val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            this.color = color
-        }
-        val rayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 2.6f
-            strokeCap = Paint.Cap.ROUND
-            this.color = color
-        }
-        canvas.drawCircle(centerX, centerY, coreRadius, corePaint)
-        for (i in 0 until 8) {
-            val angle = i * (PI / 4.0)
-            val cosA = cos(angle).toFloat()
-            val sinA = sin(angle).toFloat()
-            canvas.drawLine(
-                centerX + cosA * rayInnerRadius,
-                centerY + sinA * rayInnerRadius,
-                centerX + cosA * rayOuterRadius,
-                centerY + sinA * rayOuterRadius,
-                rayPaint,
-            )
-        }
-    }
-
-    private fun textPaint(sizePx: Float, color: Int, typeface: Typeface): TextPaint =
-        TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = sizePx
-            this.color = color
-            this.typeface = typeface
-        }
-
-    private fun buildStaticLayout(
-        text: String,
-        paint: TextPaint,
-        widthPx: Int,
-        lineSpacingMultiplier: Float,
-    ): StaticLayout = StaticLayout.Builder
-        .obtain(text, 0, text.length, paint, widthPx.coerceAtLeast(1))
-        .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-        .setLineSpacing(0f, lineSpacingMultiplier)
-        .setIncludePad(false)
-        .build()
-
-    private fun drawStaticLayout(canvas: Canvas, layout: StaticLayout, x: Float, y: Float) {
-        canvas.withTranslation(x, y) {
-            layout.draw(this)
-        }
-    }
-
-    private fun lineHeight(paint: Paint): Float {
-        val fm = paint.fontMetrics
-        return fm.descent - fm.ascent
-    }
-
-    private fun baselineFromTop(topY: Float, paint: Paint): Float =
-        topY - paint.fontMetrics.ascent
-
-    private fun centeredBaseline(centerY: Float, paint: Paint): Float {
-        val fm = paint.fontMetrics
-        return centerY - (fm.ascent + fm.descent) / 2f
     }
 }

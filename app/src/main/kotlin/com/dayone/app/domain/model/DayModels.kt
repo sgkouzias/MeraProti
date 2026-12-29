@@ -219,10 +219,6 @@ fun computeSupplementPerFeedingMl(totalSupplementMl: Int, feedingCount: Int): Fl
 fun hasBreastMilkInSlots(feedingSlots: Iterable<FeedingSlot>): Boolean =
     feedingSlots.any { it.feedingType == FeedingType.BREAST || it.feedingType == FeedingType.MIXED }
 
-/** Counts feeding slots with [FeedingType.MIXED] (single source of truth across calendar & summaries). */
-fun countMixedFeedingsInSlots(feedingSlots: Iterable<FeedingSlot>): Int =
-    FeedingBreakdown.fromSlots(feedingSlots).mixed
-
 /** Chronological feeding note prepared for summary sharing. */
 data class SummaryNoteEntry(
     val date: LocalDate,

@@ -241,7 +241,10 @@ private data class SelectionSnapshot(
  *
  * Uses [SharingStarted.Lazily] so returning from [DayEntryScreen] serves live-updated monthly
  * state immediately without waiting for Room re-subscription, and offloads heavy state assembly
- * to [computationDispatcher] (`Dispatchers.Default` in production).
+ * to [computationDispatcher] (`Dispatchers.Default` in production). Persists
+ * `KEY_DISPLAYED_MONTH`, `KEY_SELECTION_MODE`, and `KEY_SELECTED_DATES` in [savedStateHandle] for
+ * rotation/process-death survival, and enforces pre-birth month navigation clamping via
+ * [resolveMinNavigableMonth] and [clampNavigableMonth].
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CalendarViewModel(

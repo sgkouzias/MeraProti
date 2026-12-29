@@ -189,10 +189,14 @@ data class DayEntryUiState(
 }
 
 /**
- * Manages daily feeding slots, care toggles, weight entry, and record alerts for a single day.
+ * Manages daily feeding slots, care toggles, weight/height entry, stool-gap warnings, and record
+ * alerts for a single day.
  *
  * Reused across visits via [openSession] so Room observers stay active without leaking per-date
- * ViewModels, while offloading weight carry-forward and delta calculations to [computationDispatcher].
+ * ViewModels, while offloading weight/height carry-forward and delta calculations to
+ * [computationDispatcher]. Persists `KEY_DATE` and `KEY_SESSION_ID` in [savedStateHandle] to survive
+ * configuration changes (clamping future restored dates to `today`), and evaluates non-blocking
+ * calendar-day stool-gap warnings via [computeStoolGap] strictly using `LocalDate`.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class DayEntryViewModel(

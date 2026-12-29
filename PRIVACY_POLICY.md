@@ -1,6 +1,6 @@
 # Πολιτική Απορρήτου — Μέρα Πρώτη (`gr.meraproti.app`)
 
-**Τελευταία ενημέρωση:** 22 Δεκεμβρίου 2026 (`2026-12-22`)
+**Τελευταία ενημέρωση:** 29 Δεκεμβρίου 2026 (`2026-12-29`)
 
 Η εφαρμογή **«Μέρα Πρώτη»** (`gr.meraproti.app`) έχει σχεδιαστεί με αρχιτεκτονική **100% offline-first** και με απόλυτο σεβασμό στην ιδιωτικότητα των γονέων και των παιδιών τους. Δεν λειτουργεί με λογαριασμούς χρήστη, δεν επικοινωνεί με servers του δημιουργού ή τρίτων, και δεν περιλαμβάνει διαφημίσεις, εργαλεία ανάλυσης (analytics), trackers ή SDKs αναφοράς σφαλμάτων (crash reporting).
 
@@ -8,7 +8,7 @@
 
 - **Μηδενική αποστολή δεδομένων:** Η εφαρμογή δεν συλλέγει, δεν μεταδίδει και δεν αποθηκεύει προσωπικά δεδομένα σε διακομιστές του δημιουργού ή τρίτων.
 - **Αποκλειστικά τοπική αποθήκευση:** Όλα τα δεδομένα που καταχωρείτε αποθηκεύονται αποκλειστικά στη συσκευή σας, στον ιδιωτικό αποθηκευτικό χώρο της εφαρμογής:
-  - Ημερήσιες καταγραφές (θηλασμοί, συμπλήρωμα, πάνες, βάρος, σημειώσεις) και προφίλ νεογνού σε τοπική βάση δεδομένων **Room** (`dayone.db`).
+  - Ημερήσιες καταγραφές (θηλασμοί, συμπλήρωμα, πάνες, βάρος, ύψος/μήκος, σημειώσεις) και προφίλ νεογνού σε τοπική βάση δεδομένων **Room** (`dayone.db`).
   - Ρυθμίσεις εφαρμογής και προτιμήσεις αντιγράφων ασφαλείας σε **DataStore Preferences** (`backup_settings.preferences_pb`).
   - Προαιρετική φωτογραφία προφίλ (επιλέγεται από τον χρήστη μέσω του συστημικού Android Photo Picker / `PickVisualMedia`) στον ιδιωτικό φάκελο `baby_photos`.
 - **Απενεργοποιημένο αυτόματο cloud backup του Android:** Το manifest ορίζει `android:allowBackup="false"`, ενώ οι κανόνες [`backup_rules.xml`](app/src/main/res/xml/backup_rules.xml) και [`data_extraction_rules.xml`](app/src/main/res/xml/data_extraction_rules.xml) εξαιρούν ρητά τη βάση δεδομένων, τις φωτογραφίες, τις εξαγωγές, το `datastore/backup_settings.preferences_pb` και τα `sharedpref` από αυτόματο Android cloud backup και μεταφορά συσκευής.
@@ -64,7 +64,7 @@
 
 ## English Summary (for Google Play Console Review)
 
-**Last updated:** December 22, 2026 (`2026-12-22`)
+**Last updated:** December 29, 2026 (`2026-12-29`)
 
 - **Offline-first & zero data collection:** **Mera Proti** (`gr.meraproti.app`) operates strictly offline. It does not transmit data to developer or third-party servers, requires no account, and contains no ads, analytics, trackers, or crash-reporting SDKs.
 - **Local-only storage:** All logs, notes, settings, and the optional profile photo (selected via Android Photo Picker / `PickVisualMedia`) are stored exclusively on the user's device in a local **Room** database (`dayone.db`), **DataStore Preferences** (`backup_settings.preferences_pb`), and private app storage (`baby_photos`). Android automatic backup is disabled (`android:allowBackup="false"` with explicit rules in `backup_rules.xml` and `data_extraction_rules.xml`).

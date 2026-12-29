@@ -90,29 +90,3 @@ fun DayOneRepository.observeBabyProfileWithBirthMeasurements(): Flow<Pair<BabyPr
             }
         }
         .distinctUntilChanged()
-
-/**
- * Observes the baby's profile paired with the actual weight recorded on the baby's birth date.
- *
- * Subscribes to [DayOneRepository.observeBabyProfile] once and only re-queries the birth-date
- * record when [BabyProfile.birthDate] changes, preventing duplicate upstream subscriptions across
- * ViewModels.
- *
- * @return A [Flow] emitting the latest `(BabyProfile?, WeightDisplay?)` pair.
- */
-@OptIn(ExperimentalCoroutinesApi::class)
-fun DayOneRepository.observeBabyProfileWithBirthWeight(): Flow<Pair<BabyProfile?, WeightDisplay?>> =
-    observeBabyProfile()
-        .distinctUntilChanged()
-        .flatMapLatest { profile ->
-            val birthDate = profile?.birthDate
-            if (birthDate == null) {
-                flowOf(profile to null)
-            } else {
-                observeDayRecord(birthDate)
-                    .map { it?.actualWeightDisplay }
-                    .distinctUntilChanged()
-                    .map { birthWeight -> profile to birthWeight }
-            }
-        }
-        .distinctUntilChanged()

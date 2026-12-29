@@ -39,7 +39,7 @@
 Αν λείπουν, το `./gradlew assembleRelease` παράγει ανυπόγραφο minified APK για έλεγχο R8/ProGuard.
 
 ### GitHub Secrets για [`.github/workflows/release.yml`](../.github/workflows/release.yml)
-Σε push tag `v*.*.*` (ή `workflow_dispatch`), το workflow ελέγχει αντιστοίχιση tag–`versionName` (στα tags), τρέχει `testDebugUnitTest` + blocking `lintDebug` και `lintRelease`, υπογράφει το `app-release.apk`, εκτελεί έλεγχο ακεραιότητας υπογραφής με `apksigner verify`, παράγει και επαληθεύει το `SHA256SUMS.txt` (`sha256sum -c`), ανεβάζει το artifact `meraproti-release-apk` (APK + `SHA256SUMS.txt`) και δημοσιεύει GitHub Release (στα tags `v*.*.*`, χωρίς `--clobber`) χρησιμοποιώντας τα εξής secrets:
+Σε push tag `v*.*.*` (ή `workflow_dispatch`), το workflow εκτελεί πρώτα το gating job `connected-tests` (έλεγχος αντιστοίχισης tag–`versionName` στα tags, `testDebugUnitTest`, `compileDebugAndroidTestKotlin` και `connectedDebugAndroidTest` σε emulator). Μόνο εφόσον περάσει, το `release` job τρέχει `testDebugUnitTest` + blocking `lintDebug` και `lintRelease`, υπογράφει το `app-release.apk` (`apksigner verify`), χτίζει και επαληθεύει το `app-release.aab` (`bundleRelease`, `jarsigner -verify`, `mapping.txt`), παράγει και επαληθεύει `SHA256SUMS.txt` (`sha256sum -c`) για APK και AAB, ανεβάζει τα release artifacts και δημοσιεύει GitHub Release (στα tags `v*.*.*`, με `gh release create` για νέο release ή `gh release upload --clobber` αν το release υπάρχει ήδη) χρησιμοποιώντας τα εξής secrets:
 - `RELEASE_KEYSTORE_BASE64`
 - `RELEASE_STORE_PASSWORD`
 - `RELEASE_KEY_ALIAS`

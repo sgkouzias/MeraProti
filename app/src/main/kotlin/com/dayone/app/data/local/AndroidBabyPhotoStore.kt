@@ -8,6 +8,8 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
+import androidx.core.graphics.scale
+import androidx.core.net.toUri
 import com.dayone.app.domain.backup.BackupZipCodec
 import com.dayone.app.domain.backup.runCatchingExceptCancellation
 import com.dayone.app.domain.storage.BabyPhotoStore
@@ -34,26 +36,11 @@ class AndroidBabyPhotoStore(
 
     override suspend fun importPhoto(sourceUriString: String): Result<String> = withContext(Dispatchers.IO) {
         runCatchingExceptCancellation {
-            val uri = Uri.parse(sourceUriString)
+            val uri = sourceUriString.toUri()
             val bitmap = decodeDownscaledBitmap(uri)
                 ?: error("Δεν ήταν δυνατή η αποκωδικοποίηση της εικόνας.")
 
-            try {
-                photosDir.mkdirs()
-                val fileName = "baby_photo_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(8)}.jpg"
-                val outFile = File(photosDir, fileName)
-                FileOutputStream(outFile).use { output ->
-                    if (!bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, output)) {
-                        error("Αποτυχία αποθήκευσης εικόνας.")
-                    }
-                    output.flush()
-                }
-                outFile.absolutePath
-            } finally {
-                if (!bitmap.isRecycled) {
-                    bitmap.recycle()
-                }
-            }
+            saveBitmapAsJpeg(bitmap, "Αποτυχία αποθήκευσης εικόνας.")
         }
     }
 
@@ -183,36 +170,8 @@ class AndroidBabyPhotoStore(
                 decoded.recycle()
             }
 
-            val maxDim = maxOf(oriented.width, oriented.height)
-            val bitmapToSave = if (maxDim > MAX_DIMENSION_PX) {
-                val scale = MAX_DIMENSION_PX.toFloat() / maxDim.toFloat()
-                val targetW = (oriented.width * scale).roundToInt().coerceAtLeast(1)
-                val targetH = (oriented.height * scale).roundToInt().coerceAtLeast(1)
-                Bitmap.createScaledBitmap(oriented, targetW, targetH, true).also { scaled ->
-                    if (scaled !== oriented && !oriented.isRecycled) {
-                        oriented.recycle()
-                    }
-                }
-            } else {
-                oriented
-            }
-
-            try {
-                photosDir.mkdirs()
-                val fileName = "baby_photo_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(8)}.jpg"
-                val outFile = File(photosDir, fileName)
-                FileOutputStream(outFile).use { output ->
-                    if (!bitmapToSave.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, output)) {
-                        error("Αποτυχία αποθήκευσης εικόνας προφίλ.")
-                    }
-                    output.flush()
-                }
-                outFile.absolutePath
-            } finally {
-                if (!bitmapToSave.isRecycled) {
-                    bitmapToSave.recycle()
-                }
-            }
+            val bitmapToSave = scaleDownIfNeeded(oriented)
+            saveBitmapAsJpeg(bitmapToSave, "Αποτυχία αποθήκευσης εικόνας προφίλ.")
         }
     }
 
@@ -282,19 +241,39 @@ class AndroidBabyPhotoStore(
             decoded.recycle()
         }
 
+        return scaleDownIfNeeded(oriented)
+    }
+
+    private fun scaleDownIfNeeded(oriented: Bitmap): Bitmap {
         val maxDim = maxOf(oriented.width, oriented.height)
         if (maxDim <= MAX_DIMENSION_PX) {
             return oriented
         }
-
         val scale = MAX_DIMENSION_PX.toFloat() / maxDim.toFloat()
         val targetW = (oriented.width * scale).roundToInt().coerceAtLeast(1)
         val targetH = (oriented.height * scale).roundToInt().coerceAtLeast(1)
-        val scaled = Bitmap.createScaledBitmap(oriented, targetW, targetH, true)
-        if (scaled !== oriented && !oriented.isRecycled) {
-            oriented.recycle()
+        return oriented.scale(targetW, targetH).also { scaled ->
+            if (scaled !== oriented && !oriented.isRecycled) {
+                oriented.recycle()
+            }
         }
-        return scaled
+    }
+
+    private fun saveBitmapAsJpeg(bitmap: Bitmap, errorMessage: String): String = try {
+        photosDir.mkdirs()
+        val fileName = "baby_photo_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(8)}.jpg"
+        val outFile = File(photosDir, fileName)
+        FileOutputStream(outFile).use { output ->
+            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, output)) {
+                error(errorMessage)
+            }
+            output.flush()
+        }
+        outFile.absolutePath
+    } finally {
+        if (!bitmap.isRecycled) {
+            bitmap.recycle()
+        }
     }
 
     private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {

@@ -2,8 +2,6 @@ package com.dayone.app.domain.backup
 
 import java.time.LocalDateTime
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /**
  * Pure domain rules governing in-app backup reminder eligibility, auto-backup dirty checks,
@@ -40,8 +38,6 @@ object BackupReminderPolicy {
     private val AUTO_BACKUP_TEMP_REGEX = Regex(
         "^meraproti_autobackup_(\\d{4}-\\d{2}-\\d{2}_\\d{6})(?:_([a-z0-9]{1,12}))?(?:_(\\d+))?(?: \\((\\d{1,3})\\))?\\.tmp$",
     )
-    private val AUTO_BACKUP_TIMESTAMP_FORMATTER: DateTimeFormatter =
-        DateTimeFormatter.ofPattern("yyyy-MM-dd_HHmmss", Locale.US)
 
     private data class AutoBackupSortKey(
         val timestamp: String,
@@ -81,7 +77,7 @@ object BackupReminderPolicy {
             ?: return null
         val timestampPart = match.groupValues[1]
         return runCatching {
-            LocalDateTime.parse(timestampPart, AUTO_BACKUP_TIMESTAMP_FORMATTER)
+            LocalDateTime.parse(timestampPart, BACKUP_TIMESTAMP_SECONDS_FORMATTER)
                 .atZone(zoneId)
                 .toInstant()
                 .toEpochMilli()
