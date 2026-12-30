@@ -87,8 +87,8 @@ class StoolGapWarningTest {
         assertFalse(status.isUsingBirthDateFallback)
         assertFalse(status.shouldShowWarning)
         assertNull(StoolGapFormatter.formatWarningBanner(status))
-        assertEquals("Χωρίς κένωση 1 ημέρα", StoolGapFormatter.formatDaysWithoutStool(1))
-        assertEquals("Χωρίς κένωση 1 ημέρα", GreekFormatters.formatStoolGapWarning(1))
+        assertEquals("Χωρίς καταγραφή κένωσης: 1 ημέρα", StoolGapFormatter.formatDaysWithoutStool(1))
+        assertEquals("Χωρίς καταγραφή κένωσης: 1 ημέρα", GreekFormatters.formatStoolGapWarning(1))
     }
 
     @Test
@@ -102,7 +102,7 @@ class StoolGapWarningTest {
         assertNotNull(status)
         assertEquals(2, status!!.daysSince)
         assertTrue(status.shouldShowWarning)
-        assertEquals("Χωρίς κένωση 2 ημέρες", StoolGapFormatter.formatWarningBanner(status))
+        assertEquals("Χωρίς καταγραφή κένωσης: 2 ημέρες", StoolGapFormatter.formatWarningBanner(status))
     }
 
     @Test
@@ -117,7 +117,7 @@ class StoolGapWarningTest {
             assertNotNull(status)
             assertEquals(days, status!!.daysSince)
             assertTrue(status.shouldShowWarning)
-            assertEquals("Χωρίς κένωση $days ημέρες", StoolGapFormatter.formatWarningBanner(status))
+            assertEquals("Χωρίς καταγραφή κένωσης: $days ημέρες", StoolGapFormatter.formatWarningBanner(status))
         }
     }
 
@@ -156,7 +156,7 @@ class StoolGapWarningTest {
         assertEquals(birthDate, dobPlus2.referenceDate)
         assertTrue(dobPlus2.isUsingBirthDateFallback)
         assertTrue(dobPlus2.shouldShowWarning)
-        assertEquals("Χωρίς κένωση 2 ημέρες", StoolGapFormatter.formatWarningBanner(dobPlus2))
+        assertEquals("Χωρίς καταγραφή κένωσης: 2 ημέρες", StoolGapFormatter.formatWarningBanner(dobPlus2))
 
         val dobPlus4 = useCase.compute(
             targetDate = birthDate.plusDays(4),
@@ -164,7 +164,7 @@ class StoolGapWarningTest {
             latestPriorStoolDate = null,
             birthDate = birthDate,
         )
-        assertEquals("Χωρίς κένωση 4 ημέρες", StoolGapFormatter.formatWarningBanner(dobPlus4))
+        assertEquals("Χωρίς καταγραφή κένωσης: 4 ημέρες", StoolGapFormatter.formatWarningBanner(dobPlus4))
 
         assertNull(
             useCase.compute(
@@ -202,7 +202,7 @@ class StoolGapWarningTest {
         assertEquals(birthDate.plusDays(2), backdated!!.referenceDate)
         assertEquals(4, backdated.daysSince)
         assertFalse(backdated.isUsingBirthDateFallback)
-        assertEquals("Χωρίς κένωση 4 ημέρες", StoolGapFormatter.formatWarningBanner(backdated))
+        assertEquals("Χωρίς καταγραφή κένωσης: 4 ημέρες", StoolGapFormatter.formatWarningBanner(backdated))
 
         // Evaluating birthDate + 2 (has stool = 1) -> 0 days
         val dayWithStool = useCase.computeFromRecords(
@@ -247,14 +247,14 @@ class StoolGapWarningTest {
         repo.saveDayRecord(DayRecord(date = today.minusDays(3), stoolCount = 2))
 
         val vm = createViewModel(repo, today)
-        assertEquals("Χωρίς κένωση 3 ημέρες", vm.uiState.value.stoolGapWarningMessage)
+        assertEquals("Χωρίς καταγραφή κένωσης: 3 ημέρες", vm.uiState.value.stoolGapWarningMessage)
 
         // Saving with stoolCount == 0 must succeed (non-blocking)
         vm.onWeightGramsChange("3600")
         vm.onSaveRecord()
         assertNull(vm.uiState.value.validationMessage)
         assertNotNull(vm.uiState.value.saveFeedbackMessage)
-        assertEquals("Χωρίς κένωση 3 ημέρες", vm.uiState.value.stoolGapWarningMessage)
+        assertEquals("Χωρίς καταγραφή κένωσης: 3 ημέρες", vm.uiState.value.stoolGapWarningMessage)
 
         // Changing stoolCount from 0 -> 1 immediately hides warning
         vm.onStoolCountChange(1)
@@ -264,13 +264,13 @@ class StoolGapWarningTest {
         // Changing stoolCount from 1 -> 0 immediately restores warning
         vm.onStoolCountChange(0)
         assertEquals(0, vm.uiState.value.stoolCount)
-        assertEquals("Χωρίς κένωση 3 ημέρες", vm.uiState.value.stoolGapWarningMessage)
+        assertEquals("Χωρίς καταγραφή κένωσης: 3 ημέρες", vm.uiState.value.stoolGapWarningMessage)
 
         // Checkbox toggle works identically
         vm.onToggleStoolChecked(true)
         assertNull(vm.uiState.value.stoolGapWarningMessage)
         vm.onToggleStoolChecked(false)
-        assertEquals("Χωρίς κένωση 3 ημέρες", vm.uiState.value.stoolGapWarningMessage)
+        assertEquals("Χωρίς καταγραφή κένωσης: 3 ημέρες", vm.uiState.value.stoolGapWarningMessage)
     }
 
     @Test
@@ -290,13 +290,13 @@ class StoolGapWarningTest {
         val backdatedTarget = birthDate.plusDays(5) // 4 days after birthDate + 1, ignoring +8
         val vm = createViewModel(repo, today)
         vm.onSelectDate(backdatedTarget)
-        assertEquals("Χωρίς κένωση 4 ημέρες", vm.uiState.value.stoolGapWarningMessage)
+        assertEquals("Χωρίς καταγραφή κένωσης: 4 ημέρες", vm.uiState.value.stoolGapWarningMessage)
 
         // Restore into a new ViewModel with SavedStateHandle holding the backdated date
         val savedStateHandle = SavedStateHandle(mapOf(DayEntryViewModel.KEY_DATE to backdatedTarget.toString()))
         val restoredVm = createViewModel(repo, today, savedStateHandle)
         assertEquals(backdatedTarget, restoredVm.uiState.value.date)
-        assertEquals("Χωρίς κένωση 4 ημέρες", restoredVm.uiState.value.stoolGapWarningMessage)
+        assertEquals("Χωρίς καταγραφή κένωσης: 4 ημέρες", restoredVm.uiState.value.stoolGapWarningMessage)
     }
 
     private fun createViewModel(

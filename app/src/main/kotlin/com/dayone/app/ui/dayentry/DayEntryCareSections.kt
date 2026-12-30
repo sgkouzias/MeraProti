@@ -331,7 +331,7 @@ internal fun StoolGapWarningBanner(
                     lineHeight = 1.35.em,
                 ),
                 color = colors.onWarningContainer,
-                minFontSize = 8.5.sp,
+                minFontSize = 7.sp,
                 maxFontSize = 13.sp,
                 stepSize = 0.25.sp,
                 modifier = Modifier

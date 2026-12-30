@@ -45,7 +45,7 @@
 - `RELEASE_KEY_ALIAS`
 - `RELEASE_KEY_PASSWORD`
 
-> Σημείωση: η εφαρμογή διανέμεται προς το παρόν ως άμεσο APK (GitHub Releases / γνωστοί γονείς) χωρίς Play Store δημοσίευση ή privacy policy URL. Για έλεγχο `SHA256SUMS.txt`, fingerprint πιστοποιητικού και device QA, ανατρέξτε στα [`docs/release.md`](release.md) και [`docs/qa-checklist.md`](qa-checklist.md).
+> Σημείωση: η εφαρμογή διανέμεται ως υπογεγραμμένο APK (GitHub Releases) και ως Android App Bundle (`app-release.aab`) έτοιμο για Google Play, με δημόσια πολιτική απορρήτου στο [`PRIVACY_POLICY.md`](../PRIVACY_POLICY.md). Για έλεγχο `SHA256SUMS.txt`, fingerprint πιστοποιητικού και device QA, ανατρέξτε στα [`docs/release.md`](release.md) και [`docs/qa-checklist.md`](qa-checklist.md).
 
 ## 5. Προσχέδιο Snapshot Import (`v1.2.0`) — Κανόνας `breast`/`ml`
 

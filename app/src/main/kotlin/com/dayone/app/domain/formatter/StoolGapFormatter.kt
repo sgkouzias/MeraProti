@@ -3,19 +3,20 @@ package com.dayone.app.domain.formatter
 import com.dayone.app.domain.usecase.StoolGapStatus
 
 /**
- * Formats non-blocking calendar-day stool gap warnings in natural Greek with proper singular/plural
- * inflection.
+ * Formats gentle, non-medical, log-based calendar-day stool gap indicators in natural Greek with
+ * proper singular/plural inflection. This indicator reflects logged entries only and is not medical
+ * advice or a diagnosis.
  */
 object StoolGapFormatter {
 
     /**
-     * Returns Greek copy for [daysSince] calendar days without a recorded stool, or `null` when
-     * `daysSince <= 0`.
+     * Returns Greek log-based indicator copy for [daysSince] calendar days without a recorded
+     * stool, or `null` when `daysSince <= 0`.
      */
     fun formatDaysWithoutStool(daysSince: Int): String? = when {
         daysSince <= 0 -> null
-        daysSince == 1 -> "Χωρίς κένωση 1 ημέρα"
-        else -> "Χωρίς κένωση $daysSince ημέρες"
+        daysSince == 1 -> "Χωρίς καταγραφή κένωσης: 1 ημέρα"
+        else -> "Χωρίς καταγραφή κένωσης: $daysSince ημέρες"
     }
 
     /**

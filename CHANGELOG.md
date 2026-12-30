@@ -4,8 +4,12 @@
 
 ## [Unreleased]
 
-- **Καθαρισμός νεκρού/διπλότυπου κώδικα & lint:** Αφαιρέθηκαν τα αχρησιμοποίητα `countMixedFeedingsInSlots`, `observeBabyProfileWithBirthWeight` και `R.string.app_subtitle`, ενοποιήθηκαν ο κοινός formatter `BACKUP_TIMESTAMP_SECONDS_FORMATTER`, οι βοηθητικές συναρτήσεις scaling/αποθήκευσης JPEG (`AndroidBabyPhotoStore`, με KTX `toUri`/`scale`) και τα κοινά canvas/header helpers των PNG καρτών στο νέο `ShareCardCanvasUtils.kt`, ενώ διορθώθηκε το `ModifierParameter` στο `DayOneConfirmIconButton`.
-- **Συγχρονισμός τεκμηρίωσης & KDoc:** Ενημερώθηκαν τα `docs/qa-checklist.md`, `docs/release.md`, `docs/MIGRATION_AND_RELEASE.md`, `SECURITY.md` και `PRIVACY_POLICY.md` ώστε να αντιστοιχούν πλήρως στο `Room v1→v6`, το `release.yml` (APK + AAB + `connected-tests` gate) και τα τρέχοντα feature guards, και εμπλουτίστηκαν τα KDoc στα `DayEntryViewModel`, `CalendarViewModel` και `DayOneRepositoryImpl`.
+## [1.1.16] - 2026-12-30
+
+- **Καθαρισμός κώδικα & ενοποίηση helpers:** Αφαιρέθηκε νεκρός κώδικας (`countMixedFeedingsInSlots`, `observeBabyProfileWithBirthWeight`, `R.string.app_subtitle`), ενοποιήθηκαν ο formatter `BACKUP_TIMESTAMP_SECONDS_FORMATTER`, το scaling/JPEG store (`AndroidBabyPhotoStore`) και τα κοινά canvas/header helpers των καρτών PNG (`ShareCardCanvasUtils.kt`), και διορθώθηκε το lint `ModifierParameter` στο `DayOneConfirmIconButton`.
+- **Σαφέστερη διατύπωση ένδειξης κενώσεων:** Η μονογραμμή, μη-δεσμευτική ένδειξη κενώσεων (`LocalDate`) διατυπώνεται πλέον ως *«Χωρίς καταγραφή κένωσης: N ημέρες»* (ενικός *«1 ημέρα»*), αποτυπώνοντας ξεκάθαρα ότι βασίζεται αποκλειστικά στις καταγραφές και δεν αποτελεί ιατρική συμβουλή ή διάγνωση.
+- **Ευθυγράμμιση τεκμηρίωσης & ετοιμότητας Play:** Ενημερώθηκαν τα `README.md` (νέο Local Data feature graphic, διατύπωση «offline-first», σημείωση μη-ιατρικής φύσης), `docs/release.md`, `docs/MIGRATION_AND_RELEASE.md`, `SECURITY.md` (με παραπομπή στο δημόσιο `PRIVACY_POLICY.md` και `app-release.aab`) και `docs/qa-checklist.md` (ρητή σήμανση ως επαναχρησιμοποιήσιμο πρότυπο αναφοράς).
+- **Έλεγχοι & έκδοση `1.1.16`:** Επαληθεύτηκαν unit/lint/instrumented tests (photo store, share cards, `CalendarCellMixedFeedingsUiTest`, `ActivityScenario.recreate()`, ένδειξη κενώσεων σε `fontScale 1.5f` και landscape), διατηρήθηκαν ανέπαφα Room schema/migrations και `res/drawable*`, και αναβαθμίστηκε η έκδοση σε `1.1.16` (`versionCode = 27`).
 
 ## [1.1.15] - 2026-12-29
 

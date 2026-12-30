@@ -702,7 +702,7 @@ class DayEntrySmokeTest {
                 daysSince = days
             }
             composeRule.waitForIdle()
-            val expectedText = "Χωρίς κένωση $days ημέρες"
+            val expectedText = "Χωρίς καταγραφή κένωσης: $days ημέρες"
             composeRule.onNodeWithTag(STOOL_GAP_WARNING_BANNER_TAG)
                 .performScrollTo()
                 .assertIsDisplayed()
@@ -776,12 +776,12 @@ class DayEntrySmokeTest {
         }
 
         composeRule.waitUntil(timeoutMillis = 5_000L) {
-            viewModel.uiState.value.stoolGapWarningMessage == "Χωρίς κένωση 3 ημέρες"
+            viewModel.uiState.value.stoolGapWarningMessage == "Χωρίς καταγραφή κένωσης: 3 ημέρες"
         }
         composeRule.onNodeWithTag(STOOL_GAP_WARNING_BANNER_TAG)
             .performScrollTo()
             .assertIsDisplayed()
-        composeRule.onNodeWithText("Χωρίς κένωση 3 ημέρες").assertIsDisplayed()
+        composeRule.onNodeWithText("Χωρίς καταγραφή κένωσης: 3 ημέρες").assertIsDisplayed()
 
         // Saving with stoolCount == 0 must NOT be blocked
         composeRule.onNodeWithText("Νέα σημερινή ζύγιση (γραμμάρια)")
