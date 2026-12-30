@@ -1,9 +1,22 @@
 package com.dayone.app
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -13,13 +26,24 @@ import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.domain.model.BabyProfile
 import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
+import com.dayone.app.domain.sync.DriveSyncSettings
 import com.dayone.app.domain.sync.ProfileConflictPrompt
+import com.dayone.app.domain.sync.SYNC_FILE_DEFAULT_NAME
 import com.dayone.app.domain.sync.SyncFeedingRecord
 import com.dayone.app.domain.sync.SyncInfantRecord
 import com.dayone.app.domain.sync.SyncRecordMeta
-import com.dayone.app.domain.sync.SyncSnapshot
 import com.dayone.app.domain.sync.SyncUuidGenerator
 import com.dayone.app.domain.sync.TOMBSTONE_RETENTION_MS
+import com.dayone.app.ui.sheets.DRIVE_SYNC_CANCEL_BUTTON_TAG
+import com.dayone.app.ui.sheets.DRIVE_SYNC_CREATE_BUTTON_TEXT_TAG
+import com.dayone.app.ui.sheets.DRIVE_SYNC_EXISTING_BUTTON_TEXT_TAG
+import com.dayone.app.ui.sheets.DRIVE_SYNC_NOW_BUTTON_TEXT_TAG
+import com.dayone.app.ui.sheets.DRIVE_SYNC_OPT_IN_DIALOG_TAG
+import com.dayone.app.ui.sheets.DRIVE_SYNC_PICK_BUTTON_TEXT_TAG
+import com.dayone.app.ui.sheets.DRIVE_SYNC_SUBTITLE_TAG
+import com.dayone.app.ui.sheets.DRIVE_SYNC_TITLE_TAG
+import com.dayone.app.ui.sheets.DriveSyncCard
+import com.dayone.app.ui.sheets.DriveSyncOptInDialog
 import com.dayone.app.ui.sheets.PROFILE_CONFLICT_DIALOG_TAG
 import com.dayone.app.ui.sheets.ProfileConflictDialog
 import com.dayone.app.ui.theme.DayOneTheme
@@ -27,6 +51,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -39,8 +64,9 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * Instrumented Room & Compose UI tests for `v1.2.0` Drive SAF record-level sync: transactional
- * merges, soft-delete tombstones, 90-day pruning, local photo preservation, and profile conflict UI.
+ * Instrumented Room & Compose UI tests for `v1.2.0`/`v1.2.1` Drive SAF record-level sync:
+ * transactional merges, soft-delete tombstones, 90-day pruning, local photo preservation,
+ * profile conflict UI, and zero text truncation on narrow `fontScale 1.5f` and landscape viewports.
  */
 @RunWith(AndroidJUnit4::class)
 class DriveSyncInstrumentedTest {
@@ -174,5 +200,139 @@ class DriveSyncInstrumentedTest {
         composeRule.onNodeWithText("Ποιο προφίλ κρατάμε;").assertIsDisplayed()
         composeRule.onNodeWithText("Τοπικό προφίλ").assertIsDisplayed()
         composeRule.onNodeWithText("Προφίλ αρχείου (Drive)").assertIsDisplayed()
+    }
+
+    @Test
+    fun driveSyncCard_hasNoTextTruncationOrOverflow_onNarrowLargeFontAndLandscape() {
+        var useLandscape by mutableStateOf(false)
+        var useDarkTheme by mutableStateOf(false)
+        var settings by mutableStateOf(DriveSyncSettings())
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(
+                    density = baseDensity.density,
+                    fontScale = 1.5f,
+                ),
+            ) {
+                DayOneTheme(darkTheme = useDarkTheme) {
+                    val modifier = if (useLandscape) {
+                        Modifier.width(720.dp).height(360.dp)
+                    } else {
+                        Modifier.width(320.dp)
+                    }
+                    Box(modifier = modifier) {
+                        DriveSyncCard(
+                            settings = settings,
+                            isWorking = false,
+                            isSyncing = false,
+                            onToggleSync = {},
+                            onCreateOrPickFile = {},
+                            onSyncNow = {},
+                            onDismissError = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        val disabledSettings = DriveSyncSettings(syncEnabled = false)
+        val enabledSettings = DriveSyncSettings(
+            syncEnabled = true,
+            syncFileUri = "content://example/$SYNC_FILE_DEFAULT_NAME",
+            syncFileDisplayName = SYNC_FILE_DEFAULT_NAME,
+            lastSyncSuccessEpochMs = fixedInstant.toEpochMilli(),
+        )
+        val scenarios = listOf(
+            Triple(false, false, disabledSettings),
+            Triple(false, true, enabledSettings),
+            Triple(true, false, disabledSettings),
+            Triple(true, true, enabledSettings),
+        )
+        for ((landscape, dark, s) in scenarios) {
+            composeRule.runOnIdle {
+                useLandscape = landscape
+                useDarkTheme = dark
+                settings = s
+            }
+            composeRule.waitForIdle()
+            val ctx = "landscape=$landscape, dark=$dark, enabled=${s.syncEnabled}"
+            assertNoTextOverflow(DRIVE_SYNC_TITLE_TAG, ctx, maxLines = 2)
+            assertNoTextOverflow(DRIVE_SYNC_SUBTITLE_TAG, ctx, maxLines = 2)
+            assertNoTextOverflow(DRIVE_SYNC_PICK_BUTTON_TEXT_TAG, ctx, maxLines = 2)
+            assertNoTextOverflow(DRIVE_SYNC_NOW_BUTTON_TEXT_TAG, ctx, maxLines = 2)
+        }
+    }
+
+    @Test
+    fun driveSyncOptInDialog_hasNoTextTruncation_andCancelVisible_onLargeFontAndLandscape() {
+        var useLandscape by mutableStateOf(false)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(
+                    density = baseDensity.density,
+                    fontScale = 1.5f,
+                ),
+            ) {
+                DayOneTheme {
+                    val modifier = if (useLandscape) {
+                        Modifier.width(720.dp).height(360.dp)
+                    } else {
+                        Modifier.width(320.dp)
+                    }
+                    Box(modifier = modifier) {
+                        DriveSyncOptInDialog(
+                            onCreateNewFile = {},
+                            onPickExistingFile = {},
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        for (landscape in listOf(false, true)) {
+            composeRule.runOnIdle { useLandscape = landscape }
+            composeRule.waitForIdle()
+            val ctx = "dialog landscape=$landscape"
+            composeRule.onNodeWithTag(DRIVE_SYNC_OPT_IN_DIALOG_TAG).assertIsDisplayed()
+            assertNoTextOverflow(DRIVE_SYNC_CREATE_BUTTON_TEXT_TAG, ctx, maxLines = 2)
+            assertNoTextOverflow(DRIVE_SYNC_EXISTING_BUTTON_TEXT_TAG, ctx, maxLines = 2)
+            composeRule.onNodeWithTag(DRIVE_SYNC_CANCEL_BUTTON_TAG).assertIsDisplayed()
+        }
+    }
+
+    private fun assertNoTextOverflow(tag: String, context: String, maxLines: Int) {
+        val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true).assertIsDisplayed()
+        val layouts = mutableListOf<TextLayoutResult>()
+        val ok = node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+            .action?.invoke(layouts) == true
+        assertTrue("Expected GetTextLayoutResult for $tag ($context)", ok)
+        assertTrue("Expected non-empty layout for $tag ($context)", layouts.isNotEmpty())
+        val layout = layouts.first()
+        val maxW = layout.layoutInput.constraints.maxWidth.toFloat()
+        val boxW = layout.size.width.toFloat()
+        val lineInfo = (0 until layout.lineCount).joinToString(";") { idx ->
+            "L$idx=[${layout.getLineLeft(idx)}..${layout.getLineRight(idx)}],ell=${layout.isLineEllipsized(idx)}"
+        }
+        val metrics = "lines=${layout.lineCount}, size=${layout.size}, maxW=$maxW, $lineInfo, " +
+            "didOverflowW=${layout.didOverflowWidth}, didOverflowH=${layout.didOverflowHeight}, " +
+            "hasVisualOverflow=${layout.hasVisualOverflow}, text='${layout.layoutInput.text.text}'"
+        assertTrue("Expected lineCount <= $maxLines for $tag ($context): $metrics", layout.lineCount <= maxLines)
+        assertFalse("Expected no height overflow for $tag ($context): $metrics", layout.didOverflowHeight)
+        for (idx in 0 until layout.lineCount) {
+            assertFalse("Expected line $idx not ellipsized for $tag ($context): $metrics", layout.isLineEllipsized(idx))
+            assertTrue(
+                "Expected line $idx within constraints.maxWidth for $tag ($context): $metrics",
+                layout.getLineRight(idx) <= maxW + 1f,
+            )
+            assertTrue(
+                "Expected line $idx within layout box width for $tag ($context): $metrics",
+                layout.getLineRight(idx) <= boxW + 1f,
+            )
+        }
     }
 }

@@ -3,16 +3,19 @@ package com.dayone.app.ui.sheets
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
@@ -33,9 +36,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dayone.app.domain.model.BabyGender
@@ -60,11 +64,23 @@ private val LAST_SYNC_FORMATTER: DateTimeFormatter =
 
 internal const val PROFILE_CONFLICT_DIALOG_TAG = "profile_conflict_dialog"
 internal const val DRIVE_SYNC_WARNING_BANNER_TAG = "drive_sync_warning_banner"
+internal const val DRIVE_SYNC_TITLE_TAG = "drive_sync_title"
+internal const val DRIVE_SYNC_SUBTITLE_TAG = "drive_sync_subtitle"
+internal const val DRIVE_SYNC_PICK_BUTTON_TEXT_TAG = "drive_sync_pick_button_text"
+internal const val DRIVE_SYNC_NOW_BUTTON_TEXT_TAG = "drive_sync_now_button_text"
+internal const val DRIVE_SYNC_OPT_IN_DIALOG_TAG = "drive_sync_opt_in_dialog"
+internal const val DRIVE_SYNC_CREATE_BUTTON_TEXT_TAG = "drive_sync_create_button_text"
+internal const val DRIVE_SYNC_EXISTING_BUTTON_TEXT_TAG = "drive_sync_existing_button_text"
+internal const val DRIVE_SYNC_CANCEL_BUTTON_TAG = "drive_sync_cancel_button"
 
 /**
  * Configuration card for opt-in record-level synchronization via a shared `meraproti-sync.json`
  * document in the user's own Google Drive (SAF). Strictly separate from auto-backup `.zip` files
  * and excludes profile photos.
+ *
+ * Uses adaptive wrapping and responsive button stacking (`BoxWithConstraints`) so titles,
+ * status labels, and buttons never truncate at narrow widths (`320.dp`), large font scales
+ * (`1.5f`), or landscape viewports.
  */
 @Composable
 internal fun DriveSyncCard(
@@ -84,9 +100,9 @@ internal fun DriveSyncCard(
             val formatted = Instant.ofEpochMilli(settings.lastSyncSuccessEpochMs)
                 .atZone(ZoneId.systemDefault())
                 .format(LAST_SYNC_FORMATTER)
-            "Τελευταίος συγχρονισμός: $formatted"
+            "Τελευταίος: $formatted"
         }
-        else -> "Ενεργός — αναμένει πρώτο συγχρονισμό"
+        else -> "Ενεργός — αναμένει συγχρονισμό"
     }
 
     val statusIcon = when {
@@ -99,6 +115,9 @@ internal fun DriveSyncCard(
     val fileLabel = settings.syncFileDisplayName
         ?: settings.syncFileUri?.let { SYNC_FILE_DEFAULT_NAME }
         ?: "Κανένα"
+
+    val pickButtonLabel = if (settings.syncFileUri == null) "Ενεργοποίηση" else "Αλλαγή αρχείου"
+    val syncNowLabel = if (isSyncing) "Συγχρονισμός…" else "Συγχρονισμός τώρα"
 
     DayOneSectionCard {
         Column(
@@ -118,14 +137,17 @@ internal fun DriveSyncCard(
                         MaterialTheme.colorScheme.primary
                     },
                 )
-                Column(modifier = Modifier.weight(1f)) {
-                    AutoSizeSingleLineText(
-                        text = "Συγχρονισμός γονέων (Google Drive)",
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = "Συγχρονισμός γονέων",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        minFontSize = 12.sp,
-                        maxFontSize = 16.sp,
-                        overflow = TextOverflow.Ellipsis,
+                        maxLines = 2,
+                        softWrap = true,
+                        modifier = Modifier.testTag(DRIVE_SYNC_TITLE_TAG),
                     )
                     Text(
                         text = subtitle,
@@ -135,9 +157,9 @@ internal fun DriveSyncCard(
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
+                        maxLines = 3,
+                        softWrap = true,
+                        modifier = Modifier.testTag(DRIVE_SYNC_SUBTITLE_TAG),
                     )
                 }
                 Switch(
@@ -182,56 +204,52 @@ internal fun DriveSyncCard(
                         text = "Αρχείο: $fileLabel",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
+                        maxLines = 2,
+                        softWrap = true,
                         modifier = Modifier.weight(1f),
                     )
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                OutlinedButton(
-                    onClick = onCreateOrPickFile,
-                    enabled = !busy,
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(46.dp),
-                ) {
-                    AutoSizeSingleLineText(
-                        text = if (settings.syncFileUri == null) "Ενεργοποίηση" else "Αλλαγή αρχείου",
-                        style = MaterialTheme.typography.labelLarge,
-                        minFontSize = 10.sp,
-                        maxFontSize = 13.sp,
-                    )
-                }
-
-                Button(
-                    onClick = onSyncNow,
-                    enabled = !busy && settings.syncEnabled && !settings.syncFileUri.isNullOrBlank(),
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(46.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Sync,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    AutoSizeSingleLineText(
-                        text = if (isSyncing) "Συγχρονισμός…" else "Συγχρονισμός τώρα",
-                        style = MaterialTheme.typography.labelLarge,
-                        minFontSize = 9.5.sp,
-                        maxFontSize = 13.sp,
-                    )
+            val fontScale = LocalDensity.current.fontScale
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val useSideBySideButtons = maxWidth >= 340.dp && fontScale <= 1.15f
+                if (useSideBySideButtons) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        DriveSyncPickButton(
+                            label = pickButtonLabel,
+                            enabled = !busy,
+                            onClick = onCreateOrPickFile,
+                            modifier = Modifier.weight(1f),
+                        )
+                        DriveSyncNowButton(
+                            label = syncNowLabel,
+                            enabled = !busy && settings.syncEnabled && !settings.syncFileUri.isNullOrBlank(),
+                            onClick = onSyncNow,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        DriveSyncPickButton(
+                            label = pickButtonLabel,
+                            enabled = !busy,
+                            onClick = onCreateOrPickFile,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        DriveSyncNowButton(
+                            label = syncNowLabel,
+                            enabled = !busy && settings.syncEnabled && !settings.syncFileUri.isNullOrBlank(),
+                            onClick = onSyncNow,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
 
@@ -241,6 +259,63 @@ internal fun DriveSyncCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+@Composable
+private fun DriveSyncPickButton(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(14.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        modifier = modifier.heightIn(min = 48.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            softWrap = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(DRIVE_SYNC_PICK_BUTTON_TEXT_TAG),
+        )
+    }
+}
+
+@Composable
+private fun DriveSyncNowButton(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(14.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        modifier = modifier.heightIn(min = 48.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Sync,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 2,
+            softWrap = true,
+            modifier = Modifier.testTag(DRIVE_SYNC_NOW_BUTTON_TEXT_TAG),
+        )
     }
 }
 
@@ -258,9 +333,13 @@ internal fun DriveSyncOptInDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(24.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.testTag(DRIVE_SYNC_OPT_IN_DIALOG_TAG),
         title = { Text("Προαιρετικός συγχρονισμός γονέων") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Text(
                     text = "Η Μέρα Πρώτη παραμένει offline-first (χωρίς server και χωρίς λογαριασμό). Αν ενεργοποιήσετε τον συγχρονισμό:",
                     style = MaterialTheme.typography.bodyMedium,
@@ -279,29 +358,45 @@ internal fun DriveSyncOptInDialog(
             ) {
                 Button(
                     onClick = onCreateNewFile,
-                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
                 ) {
                     Text(
-                        text = "Δημιουργία νέου ($SYNC_FILE_DEFAULT_NAME)",
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
+                        text = "Δημιουργία νέου αρχείου",
+                        style = MaterialTheme.typography.labelLarge,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        softWrap = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag(DRIVE_SYNC_CREATE_BUTTON_TEXT_TAG),
                     )
                 }
                 OutlinedButton(
                     onClick = onPickExistingFile,
-                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
                 ) {
                     Text(
                         text = "Επιλογή υπάρχοντος αρχείου",
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelLarge,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        softWrap = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag(DRIVE_SYNC_EXISTING_BUTTON_TEXT_TAG),
                     )
                 }
                 TextButton(
                     onClick = onDismiss,
-                    modifier = Modifier.align(Alignment.End),
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .testTag(DRIVE_SYNC_CANCEL_BUTTON_TAG),
                 ) {
                     Text("Άκυρο")
                 }
@@ -327,7 +422,10 @@ internal fun ProfileConflictDialog(
         modifier = Modifier.testTag(PROFILE_CONFLICT_DIALOG_TAG),
         title = { Text("Ποιο προφίλ κρατάμε;") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Text(
                     text = "Και οι δύο συσκευές έχουν διαφορετικό προφίλ μωρού πριν τον πρώτο συγχρονισμό. Επιλέξτε ποιο να διατηρηθεί (η τοπική φωτογραφία παραμένει στη συσκευή).",
                     style = MaterialTheme.typography.bodySmall,

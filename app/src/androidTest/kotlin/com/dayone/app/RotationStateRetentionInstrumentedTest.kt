@@ -20,6 +20,9 @@ import com.dayone.app.domain.model.BabyProfile
 import com.dayone.app.domain.model.DayRecord
 import com.dayone.app.ui.dayentry.STOOL_GAP_WARNING_BANNER_TAG
 import com.dayone.app.ui.dayentry.STOOL_GAP_WARNING_TEXT_TAG
+import com.dayone.app.ui.sheets.DRIVE_SYNC_CREATE_BUTTON_TEXT_TAG
+import com.dayone.app.ui.sheets.DRIVE_SYNC_OPT_IN_DIALOG_TAG
+import com.dayone.app.ui.sheets.DRIVE_SYNC_PICK_BUTTON_TEXT_TAG
 import com.dayone.app.ui.util.GreekFormatters
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -179,6 +182,49 @@ class RotationStateRetentionInstrumentedTest {
             )
             assertTrue(layouts.isNotEmpty())
             assertEquals(1, layouts.first().lineCount)
+            assertTrue(!layouts.first().hasVisualOverflow)
+        }
+    }
+
+    @Test
+    fun driveSyncOptInDialogSurvivesActivityRecreateWithoutOverflow() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithText("Στοιχεία νεογνού").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("Στοιχεία νεογνού").performClick()
+
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithText("Εξαγωγή & Ενημέρωση ιστορικού").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("Εξαγωγή & Ενημέρωση ιστορικού")
+                .performScrollTo()
+                .performClick()
+
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithTag(DRIVE_SYNC_PICK_BUTTON_TEXT_TAG, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag(DRIVE_SYNC_PICK_BUTTON_TEXT_TAG, useUnmergedTree = true)
+                .performScrollTo()
+                .performClick()
+
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithTag(DRIVE_SYNC_OPT_IN_DIALOG_TAG).fetchSemanticsNodes().isNotEmpty()
+            }
+
+            scenario.recreate()
+
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithTag(DRIVE_SYNC_OPT_IN_DIALOG_TAG).fetchSemanticsNodes().isNotEmpty()
+            }
+            val createNode = composeRule.onNodeWithTag(DRIVE_SYNC_CREATE_BUTTON_TEXT_TAG, useUnmergedTree = true)
+                .assertIsDisplayed()
+            val layouts = mutableListOf<TextLayoutResult>()
+            assertTrue(
+                createNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+                    .action?.invoke(layouts) == true,
+            )
+            assertTrue(layouts.isNotEmpty())
             assertTrue(!layouts.first().hasVisualOverflow)
         }
     }
