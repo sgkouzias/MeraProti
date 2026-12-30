@@ -18,7 +18,7 @@ import androidx.room.PrimaryKey
             onDelete = ForeignKey.CASCADE,
         ),
     ],
-    indices = [Index(value = ["dayDate"])],
+    indices = [Index(value = ["dayDate"]), Index(value = ["syncUuid"])],
 )
 data class FeedingSlotEntity(
     @PrimaryKey(autoGenerate = true)
@@ -29,4 +29,8 @@ data class FeedingSlotEntity(
     val amountMl: Int? = null,
     val note: String = "",
     val orderIndex: Int = 0,
+    val syncUuid: String = "",
+    val syncRevision: Long = 0L,
+    val syncDeviceId: String = "",
+    val deletedAtEpochMs: Long? = null,
 )

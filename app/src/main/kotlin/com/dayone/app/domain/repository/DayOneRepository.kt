@@ -6,6 +6,7 @@ import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.HeightDisplay
 import com.dayone.app.domain.model.WeightDisplay
 import com.dayone.app.domain.sheets.ImportStrategy
+import com.dayone.app.domain.sync.SyncSnapshot
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -30,6 +31,10 @@ interface DayOneRepository {
     /** Reads all day records and the baby profile inside a single consistent snapshot. */
     suspend fun getBackupDatabaseSnapshot(): Pair<List<DayRecord>, BabyProfile?> =
         getAllDayRecords() to getBabyProfile()
+    /** Reads the complete record-level sync snapshot including soft-deleted tombstones (no photos). */
+    suspend fun getSyncDatabaseSnapshot(localDeviceId: String): SyncSnapshot = SyncSnapshot.EMPTY
+    /** Atomically commits a merged [SyncSnapshot] in one transaction without triggering local sync loops. */
+    suspend fun applyMergedSyncSnapshot(snapshot: SyncSnapshot, tombstoneCutoffEpochMs: Long) {}
     suspend fun importDayRecords(records: List<DayRecord>, strategy: ImportStrategy)
     /**
      * Atomically commits restored records and optional baby profile in a single transaction.

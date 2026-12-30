@@ -43,6 +43,7 @@ import com.dayone.app.ui.profile.BabyProfileViewModel
 import com.dayone.app.ui.share.SummaryClipboardHelper
 import com.dayone.app.ui.sheets.GoogleSheetsSyncScreen
 import com.dayone.app.ui.sheets.GoogleSheetsSyncViewModel
+import com.dayone.app.ui.sheets.ProfileConflictDialog
 import com.dayone.app.ui.theme.DayOneMotion
 import com.dayone.app.ui.theme.DayOneTheme
 import com.dayone.app.ui.timeseries.TimeSeriesScreen
@@ -50,6 +51,7 @@ import com.dayone.app.ui.timeseries.TimeSeriesViewModel
 import com.dayone.app.ui.welcome.WelcomeScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 private sealed interface ProfileLoadState {
@@ -82,6 +84,12 @@ fun DayOneApp(container: AppContainer) {
     val profileLoadState by profileStateFlow.collectAsStateWithLifecycle(
         initialValue = ProfileLoadState.Loading,
     )
+    val syncRuntimeState by container.driveSyncCoordinator.state.collectAsStateWithLifecycle()
+    val appCoroutineScope = androidx.compose.runtime.rememberCoroutineScope()
+
+    LaunchedEffect(container) {
+        container.driveSyncCoordinator.triggerEntrySyncIfEligible()
+    }
 
     DayOneTheme(darkTheme = isDarkTheme) {
         when (val loadedState = profileLoadState) {
@@ -102,6 +110,20 @@ fun DayOneApp(container: AppContainer) {
                     onToggleTheme = { darkThemeOverride = !isDarkTheme },
                 )
             }
+        }
+
+        val currentConflict = syncRuntimeState.pendingProfileConflict
+        val isSyncScreenVisible = savedBackStack.lastOrNull() is DayOneRoute.GoogleSheetsSync
+        if (currentConflict != null && !isSyncScreenVisible) {
+            ProfileConflictDialog(
+                conflict = currentConflict,
+                onResolve = { resolution ->
+                    appCoroutineScope.launch {
+                        val _ = container.driveSyncCoordinator.syncNow(profileResolution = resolution)
+                    }
+                },
+                onDismiss = { container.driveSyncCoordinator.dismissProfileConflict() },
+            )
         }
     }
 }
@@ -224,6 +246,7 @@ private fun DayOneNavHost(
                     backupSettingsStore = container.backupSettingsStore,
                     resolveHeightCarryForward = container.resolveHeightCarryForwardUseCase,
                     computeHeightDelta = container.computeHeightDeltaUseCase,
+                    syncSettingsStore = container.syncSettingsStore,
                 ),
             )
             val uiState by vm.uiState.collectAsStateWithLifecycle()
@@ -374,6 +397,9 @@ private fun DayOneNavHost(
                                 autoBackupExecutor = container.autoBackupExecutor,
                                 backupScheduler = container.backupScheduler,
                                 backupMutex = container.backupMutex,
+                                driveSyncCoordinator = container.driveSyncCoordinator,
+                                syncSettingsStore = container.syncSettingsStore,
+                                safSyncFileStorage = container.safSyncFileStorage,
                             ),
                         )
                         val uiState by vm.uiState.collectAsStateWithLifecycle()
@@ -428,6 +454,11 @@ private fun DayOneNavHost(
                                     onContinue = completeResetNavigation,
                                 )
                             },
+                            onDriveSyncFileSelected = vm::onDriveSyncFileSelected,
+                            onToggleDriveSync = vm::onToggleDriveSync,
+                            onRunDriveSyncNow = vm::onRunDriveSyncNow,
+                            onDismissDriveSyncError = vm::onDismissDriveSyncError,
+                            onDismissProfileConflict = vm::onDismissProfileConflict,
                         )
                     }
 

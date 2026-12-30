@@ -14,21 +14,31 @@ import com.dayone.app.domain.model.WeightDisplay
 import com.dayone.app.domain.model.allowsSupplementMl
 import java.time.LocalDate
 
-/** Maps a joined [DayRecordWithSlots] database relation to a sorted domain [DayRecord]. */
+/** Maps a joined [DayRecordWithSlots] database relation to a sorted domain [DayRecord], excluding soft-deleted slots. */
 fun DayRecordWithSlots.toDomain(): DayRecord {
     val sortedSlots = slots
+        .asSequence()
+        .filter { it.deletedAtEpochMs == null }
         .map { it.toDomain() }
         .sortedWith(compareBy<FeedingSlot> { it.timeMinutesOfDay }.thenBy { it.orderIndex }.thenBy { it.id })
+        .toList()
+
+    val hasLiveWeight = dayRecord.isActualWeightMeasurement &&
+        dayRecord.weightGrams != null &&
+        dayRecord.weightDeletedAtEpochMs == null
+    val hasLiveHeight = dayRecord.isActualHeightMeasurement &&
+        dayRecord.heightMm != null &&
+        dayRecord.heightDeletedAtEpochMs == null
 
     return DayRecord(
         date = LocalDate.parse(dayRecord.date),
-        urineCount = dayRecord.urineCount,
-        stoolCount = dayRecord.stoolCount,
-        weightGrams = dayRecord.weightGrams,
-        isActualWeightMeasurement = dayRecord.isActualWeightMeasurement,
+        urineCount = if (dayRecord.deletedAtEpochMs == null) dayRecord.urineCount else 0,
+        stoolCount = if (dayRecord.deletedAtEpochMs == null) dayRecord.stoolCount else 0,
+        weightGrams = if (hasLiveWeight) dayRecord.weightGrams else null,
+        isActualWeightMeasurement = hasLiveWeight,
         feedingSlots = sortedSlots,
-        heightMm = dayRecord.heightMm,
-        isActualHeightMeasurement = dayRecord.isActualHeightMeasurement,
+        heightMm = if (hasLiveHeight) dayRecord.heightMm else null,
+        isActualHeightMeasurement = hasLiveHeight,
     )
 }
 
@@ -76,7 +86,7 @@ fun FeedingSlot.toEntity(): FeedingSlotEntity = FeedingSlotEntity(
 
 fun DayRecordEntity.toActualWeightDisplay(): WeightDisplay? {
     val grams = weightGrams
-    return if (isActualWeightMeasurement && grams != null) {
+    return if (isActualWeightMeasurement && grams != null && weightDeletedAtEpochMs == null) {
         WeightDisplay(
             grams = grams,
             isActual = true,
@@ -89,7 +99,7 @@ fun DayRecordEntity.toActualWeightDisplay(): WeightDisplay? {
 
 fun DayRecordEntity.toActualHeightDisplay(): HeightDisplay? {
     val mm = heightMm
-    return if (isActualHeightMeasurement && mm != null) {
+    return if (isActualHeightMeasurement && mm != null && heightDeletedAtEpochMs == null) {
         HeightDisplay(
             heightMm = mm,
             isActual = true,

@@ -1,8 +1,8 @@
 # Πολιτική Απορρήτου — Μέρα Πρώτη (`gr.meraproti.app`)
 
-**Τελευταία ενημέρωση:** 29 Δεκεμβρίου 2026 (`2026-12-29`)
+**Τελευταία ενημέρωση:** 30 Δεκεμβρίου 2026 (`2026-12-30`)
 
-Η εφαρμογή **«Μέρα Πρώτη»** (`gr.meraproti.app`) έχει σχεδιαστεί με αρχιτεκτονική **100% offline-first** και με απόλυτο σεβασμό στην ιδιωτικότητα των γονέων και των παιδιών τους. Δεν λειτουργεί με λογαριασμούς χρήστη, δεν επικοινωνεί με servers του δημιουργού ή τρίτων, και δεν περιλαμβάνει διαφημίσεις, εργαλεία ανάλυσης (analytics), trackers ή SDKs αναφοράς σφαλμάτων (crash reporting).
+Η εφαρμογή **«Μέρα Πρώτη»** (`gr.meraproti.app`) έχει σχεδιαστεί με αρχιτεκτονική **offline-first**, με προαιρετικό (opt-in) συγχρονισμό στο δικό σας Google Drive (SAF), και με απόλυτο σεβασμό στην ιδιωτικότητα των γονέων και των παιδιών τους. Δεν λειτουργεί με λογαριασμούς χρήστη, δεν επικοινωνεί με servers του δημιουργού ή τρίτων, και δεν περιλαμβάνει διαφημίσεις, εργαλεία ανάλυσης (analytics), trackers ή SDKs αναφοράς σφαλμάτων (crash reporting).
 
 ## 1. Συλλογή και αποθήκευση δεδομένων
 
@@ -11,7 +11,14 @@
   - Ημερήσιες καταγραφές (θηλασμοί, συμπλήρωμα, πάνες, βάρος, ύψος/μήκος, σημειώσεις) και προφίλ νεογνού σε τοπική βάση δεδομένων **Room** (`dayone.db`).
   - Ρυθμίσεις εφαρμογής και προτιμήσεις αντιγράφων ασφαλείας σε **DataStore Preferences** (`backup_settings.preferences_pb`).
   - Προαιρετική φωτογραφία προφίλ (επιλέγεται από τον χρήστη μέσω του συστημικού Android Photo Picker / `PickVisualMedia`) στον ιδιωτικό φάκελο `baby_photos`.
-- **Απενεργοποιημένο αυτόματο cloud backup του Android:** Το manifest ορίζει `android:allowBackup="false"`, ενώ οι κανόνες [`backup_rules.xml`](app/src/main/res/xml/backup_rules.xml) και [`data_extraction_rules.xml`](app/src/main/res/xml/data_extraction_rules.xml) εξαιρούν ρητά τη βάση δεδομένων, τις φωτογραφίες, τις εξαγωγές, το `datastore/backup_settings.preferences_pb` και τα `sharedpref` από αυτόματο Android cloud backup και μεταφορά συσκευής.
+- **Απενεργοποιημένο αυτόματο cloud backup του Android:** Το manifest ορίζει `android:allowBackup="false"`, ενώ οι κανόνες [`backup_rules.xml`](app/src/main/res/xml/backup_rules.xml) και [`data_extraction_rules.xml`](app/src/main/res/xml/data_extraction_rules.xml) εξαιρούν ρητά τη βάση δεδομένων, τις φωτογραφίες, τις εξαγωγές, το `datastore/backup_settings.preferences_pb`, το `datastore/drive_sync_settings.preferences_pb` και τα `sharedpref` από αυτόματο Android cloud backup και μεταφορά συσκευής.
+
+## 2β. Προαιρετικός συγχρονισμός γονέων μέσω Google Drive (SAF)
+
+- **Ενεργοποίηση μόνο κατ' επιλογή (default OFF):** Η εφαρμογή προσφέρει προαιρετικό συγχρονισμό ανά καταχώριση μέσω κοινόχρηστου αρχείου **`meraproti-sync.json`** που επιλέγει ο χρήστης μέσω του Android Storage Access Framework (SAF) στο δικό του Google Drive — χωρίς server και χωρίς λογαριασμό στην εφαρμογή.
+- **Τι φεύγει από τη συσκευή:** Μόνο δομημένα δεδομένα φροντίδας (`infant`/ημερομηνία γέννησης, θηλασμοί, βάρος, ύψος σε `mm`, πάνες, σημειώσεις) με μεταδεδομένα συγχρονισμού (`UUID`, `revision`, `deviceId`, `deletedAt`). **Οι φωτογραφίες προφίλ εξαιρούνται** από τον συγχρονισμό (`v1.2.0`) και παραμένουν αποκλειστικά τοπικά (και στο ZIP backup).
+- **Απλό κείμενο & αυστηρός διαχωρισμός:** Το `meraproti-sync.json` αποθηκεύεται ως **μη κρυπτογραφημένο απλό κείμενο (plaintext)** και είναι εντελώς ξεχωριστό από τα αυτόματα/χειροκίνητα backup `.zip`. Πρέπει να μοιράζεται μόνο με τον άλλο γονέα (με δικαίωμα επεξεργασίας).
+- **Πριν την πρώτη συγχώνευση & απενεργοποίηση:** Πριν το πρώτο merge λαμβάνεται αυτόματα τοπικό αντίγραφο `.zip` στον ιδιωτικό φάκελο `filesDir/exports/`. Η απενεργοποίηση του συγχρονισμού ή το reset της εφαρμογής **δεν** τροποποιεί και **δεν** διαγράφει το αρχείο στο Google Drive.
 
 ## 2. Αντίγραφα ασφαλείας (Backups), SAF και εξαγωγές
 
@@ -64,10 +71,10 @@
 
 ## English Summary (for Google Play Console Review)
 
-**Last updated:** December 29, 2026 (`2026-12-29`)
+**Last updated:** December 30, 2026 (`2026-12-30`)
 
-- **Offline-first & zero data collection:** **Mera Proti** (`gr.meraproti.app`) operates strictly offline. It does not transmit data to developer or third-party servers, requires no account, and contains no ads, analytics, trackers, or crash-reporting SDKs.
-- **Local-only storage:** All logs, notes, settings, and the optional profile photo (selected via Android Photo Picker / `PickVisualMedia`) are stored exclusively on the user's device in a local **Room** database (`dayone.db`), **DataStore Preferences** (`backup_settings.preferences_pb`), and private app storage (`baby_photos`). Android automatic backup is disabled (`android:allowBackup="false"` with explicit rules in `backup_rules.xml` and `data_extraction_rules.xml`).
+- **Offline-first with optional user-owned Google Drive SAF sync:** **Mera Proti** (`gr.meraproti.app`) operates offline-first with no developer or third-party servers, no user accounts, and no ads, analytics, trackers, or crash-reporting SDKs. Users may optionally enable (opt-in, default OFF) record-level sync via a shared plaintext file (`meraproti-sync.json`) chosen through Android SAF in their own Google Drive; profile photos are excluded from sync, and disabling sync or resetting the app never modifies or deletes the Drive file.
+- **Local-only storage:** All logs, notes, settings, and the optional profile photo (selected via Android Photo Picker / `PickVisualMedia`) are stored exclusively on the user's device in a local **Room** database (`dayone.db`), **DataStore Preferences** (`backup_settings.preferences_pb`, `drive_sync_settings.preferences_pb`), and private app storage (`baby_photos`). Android automatic backup is disabled (`android:allowBackup="false"` with explicit rules in `backup_rules.xml` and `data_extraction_rules.xml`).
 - **Backups & sharing:** Manual exports (`.xlsx`, `.csv`) and manual or optional scheduled backups (`.zip` via SAF and WorkManager, disabled by default) run strictly upon user choice/action and produce **plaintext (unencrypted)** files saved only where the user chooses. If the user selects a SAF folder synced to their own cloud provider (e.g., Google Drive), any upload/storage is performed by the user's system/provider — not by app servers — and is governed by that provider's privacy policy. Sharing exports, summaries (text/PNG), and charts (PNG) uses a non-exported `FileProvider` (`gr.meraproti.app.fileprovider`, `filesDir/exports/` and `cacheDir/share/`), only after explicit user action/confirmation, with optional exclusion of baby name and notes. Clipboard copies are marked sensitive (`EXTRA_IS_SENSITIVE`) with best-effort auto-clearing after 60 seconds.
 - **Permissions:** The app manifest declares **no user permissions** (no `INTERNET`, `POST_NOTIFICATIONS`, camera, location, or broad storage access). The merged release manifest only includes standard AndroidX WorkManager/Core permissions (`WAKE_LOCK`, `ACCESS_NETWORK_STATE`, `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE`, and signature-level `gr.meraproti.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`) for local scheduling of optional SAF backups. Without `INTERNET`, no network requests can occur.
 - **Data deletion:** Users can permanently delete all local data (and optionally external `meraproti_autobackup_*.zip` files in the selected SAF folder) via **Profile → Data & History Management → Export & Update History → "Διαγραφή όλων"** (double confirmation), or by clearing app storage / uninstalling the app. Files already exported or shared externally must be deleted by the user.

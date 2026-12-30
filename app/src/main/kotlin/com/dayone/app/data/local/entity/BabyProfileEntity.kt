@@ -16,6 +16,10 @@ data class BabyProfileEntity(
     val isOnboardingCompleted: Boolean = false,
     val photoPath: String? = null,
     val recordAlertsEnabled: Boolean = true,
+    val syncUuid: String = "",
+    val syncRevision: Long = 0L,
+    val syncDeviceId: String = "",
+    val deletedAtEpochMs: Long? = null,
 ) {
     companion object {
         const val SINGLETON_ID = 1

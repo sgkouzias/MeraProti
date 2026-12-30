@@ -70,6 +70,8 @@ import com.dayone.app.data.local.ExportedSheetsFile
 import com.dayone.app.domain.backup.formatBackupZipFileName
 import com.dayone.app.domain.sheets.ImportStrategy
 import com.dayone.app.domain.sheets.SheetsFileFormat
+import com.dayone.app.domain.sync.ProfileConflictResolution
+import com.dayone.app.domain.sync.SYNC_FILE_DEFAULT_NAME
 import com.dayone.app.ui.components.AutoSizeSingleLineText
 import com.dayone.app.ui.components.BackupReminderBanner
 import com.dayone.app.ui.components.DayOneFeedbackBanner
@@ -112,6 +114,11 @@ fun GoogleSheetsSyncScreen(
     onResetAllData: (deleteExternalAutoBackups: Boolean) -> Unit,
     onRetryExternalBackupCleanup: () -> Unit = {},
     onAcknowledgeExternalBackupCleanupWarning: () -> Unit = {},
+    onDriveSyncFileSelected: (Uri) -> Unit = {},
+    onToggleDriveSync: (Boolean) -> Unit = {},
+    onRunDriveSyncNow: (ProfileConflictResolution?) -> Unit = {},
+    onDismissDriveSyncError: () -> Unit = {},
+    onDismissProfileConflict: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -121,6 +128,23 @@ fun GoogleSheetsSyncScreen(
     var resetAcknowledged by rememberSaveable { mutableStateOf(false) }
     var deleteExternalAutoBackups by rememberSaveable { mutableStateOf(false) }
     var pendingEnableAutoBackupAfterPick by rememberSaveable { mutableStateOf(false) }
+    var showDriveSyncOptInDialog by rememberSaveable { mutableStateOf(false) }
+
+    val createDriveSyncFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) {
+            onDriveSyncFileSelected(uri)
+        }
+    }
+
+    val openDriveSyncFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            onDriveSyncFileSelected(uri)
+        }
+    }
 
     val openDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -389,6 +413,30 @@ fun GoogleSheetsSyncScreen(
                         }
                     }
                 }
+            }
+
+            // Opt-in Google Drive SAF Record-Level Sync Section
+            item(key = "drive_sync_section") {
+                DriveSyncCard(
+                    settings = uiState.driveSyncSettings,
+                    isWorking = uiState.isWorking,
+                    isSyncing = uiState.isDriveSyncing,
+                    onToggleSync = { enabled ->
+                        if (enabled && uiState.driveSyncSettings.syncFileUri.isNullOrBlank()) {
+                            showDriveSyncOptInDialog = true
+                        } else {
+                            onToggleDriveSync(enabled)
+                        }
+                    },
+                    onCreateOrPickFile = {
+                        showDriveSyncOptInDialog = true
+                    },
+                    onSyncNow = {
+                        haptic.performConfirm()
+                        onRunDriveSyncNow(null)
+                    },
+                    onDismissError = onDismissDriveSyncError,
+                )
             }
 
             // In-App Backup Reminder & SAF Auto-Backup Section
@@ -797,6 +845,29 @@ fun GoogleSheetsSyncScreen(
             } else {
                 null
             },
+        )
+    }
+
+    if (showDriveSyncOptInDialog) {
+        DriveSyncOptInDialog(
+            onCreateNewFile = {
+                showDriveSyncOptInDialog = false
+                createDriveSyncFileLauncher.launch(SYNC_FILE_DEFAULT_NAME)
+            },
+            onPickExistingFile = {
+                showDriveSyncOptInDialog = false
+                openDriveSyncFileLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+            },
+            onDismiss = { showDriveSyncOptInDialog = false },
+        )
+    }
+
+    val pendingConflict = uiState.pendingProfileConflict
+    if (pendingConflict != null) {
+        ProfileConflictDialog(
+            conflict = pendingConflict,
+            onResolve = { resolution -> onRunDriveSyncNow(resolution) },
+            onDismiss = onDismissProfileConflict,
         )
     }
 }

@@ -10,12 +10,16 @@ import com.dayone.app.data.local.AndroidBabyPhotoStore
 import com.dayone.app.data.local.DayOneDatabase
 import com.dayone.app.data.local.GoogleSheetsFileManager
 import com.dayone.app.data.repository.DayOneRepositoryImpl
+import com.dayone.app.data.sync.DataStoreSyncSettingsStore
+import com.dayone.app.data.sync.SafSyncFileStorage
 import com.dayone.app.domain.backup.BackupScheduler
 import com.dayone.app.domain.backup.BackupSettingsStore
 import com.dayone.app.domain.backup.BackupZipCodec
 import com.dayone.app.domain.repository.DayOneRepository
 import com.dayone.app.domain.sheets.GoogleSheetsCodec
 import com.dayone.app.domain.storage.BabyPhotoStore
+import com.dayone.app.domain.sync.DriveSyncCoordinator
+import com.dayone.app.domain.sync.SyncSettingsStore
 import com.dayone.app.domain.usecase.BackupZipUseCase
 import com.dayone.app.domain.usecase.BuildSelectedDatesSummaryUseCase
 import com.dayone.app.domain.usecase.BuildTimeSeriesUseCase
@@ -30,7 +34,11 @@ import com.dayone.app.domain.usecase.ResetAllDataUseCase
 import com.dayone.app.domain.usecase.SaveDayRecordUseCase
 import com.dayone.app.domain.usecase.SyncGoogleSheetsUseCase
 import com.dayone.app.domain.validation.DayOneValidator
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.Clock
 
 /**
@@ -43,6 +51,8 @@ class AppContainer(context: Context) {
 
     val clock: Clock = Clock.systemDefaultZone()
 
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     private val database: DayOneDatabase by lazy {
         DayOneDatabase.getInstance(appContext)
     }
@@ -51,10 +61,37 @@ class AppContainer(context: Context) {
         DataStoreBackupSettingsStore(appContext)
     }
 
+    val syncSettingsStore: SyncSettingsStore by lazy {
+        DataStoreSyncSettingsStore(appContext)
+    }
+
+    val safSyncFileStorage: SafSyncFileStorage by lazy {
+        SafSyncFileStorage(appContext)
+    }
+
     val repository: DayOneRepository by lazy {
         DayOneRepositoryImpl(
             dao = database.dayOneDao(),
             onDataChanged = { backupSettingsStore.recordDataChanged() },
+            clock = clock,
+            deviceIdProvider = { syncSettingsStore.getOrCreateDeviceId() },
+            onLocalDataMutatedForSync = { driveSyncCoordinator.onLocalDataMutated() },
+        )
+    }
+
+    val driveSyncCoordinator: DriveSyncCoordinator by lazy {
+        DriveSyncCoordinator(
+            repository = repository,
+            settingsStore = syncSettingsStore,
+            fileGateway = safSyncFileStorage,
+            createPreSyncLocalBackup = { fileName ->
+                val zipBytes = backupMutex.withLock {
+                    backupZipUseCase.createBackupZip()
+                }
+                googleSheetsFileManager.writeBackupZipFile(bytes = zipBytes, fileName = fileName)
+                    .map { it.displayName }
+            },
+            scope = appScope,
             clock = clock,
         )
     }

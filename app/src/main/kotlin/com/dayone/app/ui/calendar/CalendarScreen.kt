@@ -233,6 +233,12 @@ fun CalendarScreen(
 
                 MonthlySummaryCard(uiState = uiState, isDarkTheme = isDarkTheme)
 
+                if (uiState.showDriveSyncWarning) {
+                    com.dayone.app.ui.sheets.DriveSyncWarningBanner(
+                        onOpenSettings = onOpenGoogleSheetsSync,
+                    )
+                }
+
                 if (uiState.showBackupReminder) {
                     BackupReminderBanner(
                         daysSinceLastBackup = uiState.daysSinceLastBackup,

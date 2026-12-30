@@ -29,6 +29,7 @@ import com.dayone.app.domain.model.WeightDisplay
 import com.dayone.app.domain.model.collectSummaryNotesFromRecords
 import com.dayone.app.domain.repository.DayOneRepository
 import com.dayone.app.domain.repository.observeBabyProfileWithBirthMeasurements
+import com.dayone.app.domain.sync.SyncSettingsStore
 import com.dayone.app.domain.usecase.BuildSelectedDatesSummaryUseCase
 import com.dayone.app.domain.usecase.ComputeHeightDeltaUseCase
 import com.dayone.app.domain.usecase.ComputeWeightDeltaUseCase
@@ -116,6 +117,7 @@ data class CalendarUiState(
     val selectedDatesSummary: SelectedDatesSummary? = null,
     val showBackupReminder: Boolean = false,
     val daysSinceLastBackup: Int? = null,
+    val showDriveSyncWarning: Boolean = false,
 ) {
     val isCurrentMonth: Boolean
         get() = displayedMonth == YearMonth.from(today)
@@ -260,6 +262,7 @@ class CalendarViewModel(
     private val nowEpochMsProvider: () -> Long = { System.currentTimeMillis() },
     private val resolveHeightCarryForward: ResolveHeightCarryForwardUseCase = ResolveHeightCarryForwardUseCase(),
     private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
+    private val syncSettingsStore: SyncSettingsStore? = null,
 ) : ViewModel() {
 
     private val displayedMonth = MutableStateFlow(
@@ -409,11 +412,20 @@ class CalendarViewModel(
         ?.distinctUntilChanged()
         ?: flowOf(false to null)
 
+    private val driveSyncWarningFlow = syncSettingsStore
+        ?.observeSettings()
+        ?.map { settings ->
+            settings.syncEnabled && (settings.lastSyncError != null || settings.isPermissionRevoked)
+        }
+        ?.distinctUntilChanged()
+        ?: flowOf(false)
+
     val uiState: StateFlow<CalendarUiState> = combine(
         monthUiStateFlow,
         selectionSnapshotFlow,
         backupReminderFlow,
-    ) { monthState, snapshot, (showReminder, daysSince) ->
+        driveSyncWarningFlow,
+    ) { monthState, snapshot, (showReminder, daysSince), showSyncWarning ->
         val withSelection = if (
             snapshot.selectedDates.isEmpty() &&
             !snapshot.isSelectionMode &&
@@ -435,12 +447,17 @@ class CalendarViewModel(
                 selectedDatesSummary = snapshot.summary,
             )
         }
-        if (withSelection.showBackupReminder == showReminder && withSelection.daysSinceLastBackup == daysSince) {
+        if (
+            withSelection.showBackupReminder == showReminder &&
+            withSelection.daysSinceLastBackup == daysSince &&
+            withSelection.showDriveSyncWarning == showSyncWarning
+        ) {
             withSelection
         } else {
             withSelection.copy(
                 showBackupReminder = showReminder,
                 daysSinceLastBackup = daysSince,
+                showDriveSyncWarning = showSyncWarning,
             )
         }
     }
@@ -549,6 +566,7 @@ class CalendarViewModel(
             backupSettingsStore: BackupSettingsStore? = null,
             resolveHeightCarryForward: ResolveHeightCarryForwardUseCase = ResolveHeightCarryForwardUseCase(),
             computeHeightDelta: ComputeHeightDeltaUseCase = ComputeHeightDeltaUseCase(),
+            syncSettingsStore: SyncSettingsStore? = null,
         ): ViewModelProvider.Factory = savedStateViewModelFactory { savedStateHandle ->
             CalendarViewModel(
                 repository = repository,
@@ -561,6 +579,7 @@ class CalendarViewModel(
                 backupSettingsStore = backupSettingsStore,
                 resolveHeightCarryForward = resolveHeightCarryForward,
                 savedStateHandle = savedStateHandle,
+                syncSettingsStore = syncSettingsStore,
             )
         }
     }

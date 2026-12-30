@@ -12,7 +12,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Verifies Room schema migrations from version 1 through version 6 using exported JSON schemas
+ * Verifies Room schema migrations from version 1 through version 7 using exported JSON schemas
  * and [MigrationTestHelper].
  */
 @RunWith(AndroidJUnit4::class)
@@ -169,7 +169,65 @@ class DayOneMigrationTest {
     }
 
     @Test
-    fun migrateAll_1To6_preservesDataAndOpensWithRoom() {
+    fun migrate6To7_backfillsSyncMetadataAndPreservesData() {
+        helper.createDatabase(TEST_DB_NAME, 6).apply {
+            execSQL(
+                """
+                INSERT INTO `baby_profile`
+                (`id`, `name`, `gender`, `birthDate`, `isOnboardingCompleted`, `photoPath`, `recordAlertsEnabled`)
+                VALUES (1, 'Ελένη', 'GIRL', '2026-12-01', 1, '/local/photo.jpg', 1)
+                """.trimIndent(),
+            )
+            execSQL(
+                """
+                INSERT INTO `day_records`
+                (`date`, `hasBreastMilk`, `supplementMl`, `supplementPerFeedingMl`, `urineCount`, `stoolCount`, `weightGrams`, `isActualWeightMeasurement`, `heightMm`, `isActualHeightMeasurement`)
+                VALUES ('2026-12-16', 1, 90, 45.0, 4, 2, 3500.0, 1, 520, 1)
+                """.trimIndent(),
+            )
+            execSQL(
+                """
+                INSERT INTO `feeding_slots`
+                (`dayDate`, `timeMinutesOfDay`, `feedingType`, `amountMl`, `note`, `orderIndex`)
+                VALUES
+                    ('2026-12-16', 480, 'BREAST', NULL, 'πρωί', 0),
+                    ('2026-12-16', 600, 'SUPPLEMENT', 90, 'δεύτερο', 1)
+                """.trimIndent(),
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(TEST_DB_NAME, 7, true, DayOneDatabase.MIGRATION_6_7)
+        db.query("SELECT name, photoPath, syncUuid, syncRevision FROM baby_profile WHERE id = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("Ελένη", c.getString(0))
+            assertEquals("/local/photo.jpg", c.getString(1))
+            assertTrue(c.getString(2).length == 36)
+            assertEquals(1L, c.getLong(3))
+        }
+        db.query("SELECT syncUuid, syncRevision, weightSyncUuid, weightSyncRevision, heightSyncUuid, heightSyncRevision FROM day_records WHERE date = '2026-12-16'").use { c ->
+            assertTrue(c.moveToFirst())
+            assertTrue(c.getString(0).length == 36)
+            assertEquals(1L, c.getLong(1))
+            assertTrue(c.getString(2).length == 36)
+            assertEquals(1L, c.getLong(3))
+            assertTrue(c.getString(4).length == 36)
+            assertEquals(1L, c.getLong(5))
+        }
+        val uuids = mutableSetOf<String>()
+        db.query("SELECT syncUuid, syncRevision, deletedAtEpochMs FROM feeding_slots ORDER BY id ASC").use { c ->
+            while (c.moveToNext()) {
+                uuids.add(c.getString(0))
+                assertEquals(1L, c.getLong(1))
+                assertTrue(c.isNull(2))
+            }
+        }
+        assertEquals(2, uuids.size)
+        db.close()
+    }
+
+    @Test
+    fun migrateAll_1To7_preservesDataAndOpensWithRoom() {
         helper.createDatabase(TEST_DB_NAME_ALL, 1).apply {
             execSQL(
                 """
@@ -201,11 +259,12 @@ class DayOneMigrationTest {
                 DayOneDatabase.MIGRATION_3_4,
                 DayOneDatabase.MIGRATION_4_5,
                 DayOneDatabase.MIGRATION_5_6,
+                DayOneDatabase.MIGRATION_6_7,
             )
             .build()
             .apply {
                 openHelper.writableDatabase.query(
-                    "SELECT date, supplementMl, supplementPerFeedingMl, heightMm, isActualHeightMeasurement FROM day_records WHERE date = '2026-12-12'",
+                    "SELECT date, supplementMl, supplementPerFeedingMl, heightMm, isActualHeightMeasurement, syncUuid, weightSyncRevision FROM day_records WHERE date = '2026-12-12'",
                 ).use { cursor ->
                     assertTrue(cursor.moveToFirst())
                     assertEquals("2026-12-12", cursor.getString(0))
@@ -213,6 +272,8 @@ class DayOneMigrationTest {
                     assertEquals(60.0, cursor.getDouble(2), 0.01)
                     assertTrue(cursor.isNull(3))
                     assertEquals(0, cursor.getInt(4))
+                    assertTrue(cursor.getString(5).length == 36)
+                    assertEquals(1L, cursor.getLong(6))
                 }
                 close()
             }

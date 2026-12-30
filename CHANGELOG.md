@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-30
+
+- **Προαιρετικός συγχρονισμός γονέων (Google Drive SAF):** Προστέθηκε opt-in συγχρονισμός ανά καταχώριση μέσω κοινόχρηστου `meraproti-sync.json` (default OFF, χωρίς server/λογαριασμό, εντελώς ξεχωριστό από το `.zip` backup και χωρίς φωτογραφίες), με `SyncSnapshotCodec` (αυστηρή επικύρωση JSON & καθαρισμός `ml` σε εγγραφές `breast`), ντετερμινιστικό merge `(UUID, revision, deviceId)` και tombstones 90 ημερών.
+- **Ασφαλής κύκλος συγχρονισμού & Room `v6 → v7`:** Προστέθηκε ρητό migration `MIGRATION_6_7` (χωρίς destructive fallback), **optimistic re-read (SHA-256)** πριν από κάθε εγγραφή στο Drive, αυτόματο τοπικό `.zip` backup πριν το πρώτο merge, διάλογος σύγκρουσης *«Ποιο προφίλ κρατάμε;»* ανθεκτικός στην περιστροφή, cooldown εισόδου (60″) και debounce μεταβολών (15″).
+- **Ορατότητα, ανάκτηση σφαλμάτων & ιδιωτικότητα:** Νέα κάρτα ρυθμίσεων συγχρονισμού, διάλογος ενημέρωσης plaintext αποθήκευσης, διακριτική ένδειξη *«Δεν συγχρονίστηκε»* στο ημερολόγιο σε offline/ανάκληση άδειας/φθαρμένο αρχείο (χωρίς απώλεια τοπικών δεδομένων), και ενημερωμένα `README.md`, `PRIVACY_POLICY.md`, `SECURITY.md` και `docs/`.
+- **Έλεγχοι & έκδοση `1.2.0`:** Προστέθηκαν unit & instrumented tests (σενάρια Α/Β, ταυτόχρονη εγγραφή, tombstones, corrupt file, ανάκληση άδειας, σύγκρουση προφίλ, Room `v6 → v7`), διατηρήθηκαν ανέπαφα `res/drawable*` και όλοι οι κανόνες, και αναβαθμίστηκε η έκδοση σε `1.2.0` (`versionCode = 28`).
+
 ## [1.1.16] - 2026-12-30
 
 - **Καθαρισμός κώδικα & ενοποίηση helpers:** Αφαιρέθηκε νεκρός κώδικας (`countMixedFeedingsInSlots`, `observeBabyProfileWithBirthWeight`, `R.string.app_subtitle`), ενοποιήθηκαν ο formatter `BACKUP_TIMESTAMP_SECONDS_FORMATTER`, το scaling/JPEG store (`AndroidBabyPhotoStore`) και τα κοινά canvas/header helpers των καρτών PNG (`ShareCardCanvasUtils.kt`), και διορθώθηκε το lint `ModifierParameter` στο `DayOneConfirmIconButton`.

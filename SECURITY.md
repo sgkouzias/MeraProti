@@ -4,7 +4,7 @@
 
 | Έκδοση | Κατάσταση υποστήριξης |
 | --- | --- |
-| `1.1.x` (τρέχουσα `1.1.16`, `main`) | Ενεργή υποστήριξη ασφάλειας |
+| `1.2.x` (τρέχουσα `1.2.0`, `main`) | Ενεργή υποστήριξη ασφάλειας |
 | Παλαιότερα builds (`com.dayone.app`) | Μη υποστηριζόμενα — συνιστάται μετάβαση σε `gr.meraproti.app` |
 
 ## Αναφορά ευπάθειας
@@ -17,7 +17,8 @@
 
 ## Μοντέλο ασφάλειας & ιδιωτικότητας
 
-- **100% Offline**: το manifest δεν δηλώνει άδεια `INTERNET` ή `POST_NOTIFICATIONS`. Επίσης ισχύει `android:allowBackup="false"` με ρητή εξαίρεση του `datastore/backup_settings.preferences_pb` στα `backup_rules.xml` και `data_extraction_rules.xml`.
+- **Offline-first (μηδενικό `INTERNET` permission)**: το manifest δεν δηλώνει άδεια `INTERNET` ή `POST_NOTIFICATIONS`. Επίσης ισχύει `android:allowBackup="false"` με ρητή εξαίρεση των `datastore/backup_settings.preferences_pb` και `datastore/drive_sync_settings.preferences_pb` στα `backup_rules.xml` και `data_extraction_rules.xml`.
+- **Προαιρετικός συγχρονισμός γονέων (Google Drive SAF, `v1.2.0`)**: default OFF, χρησιμοποιεί ξεχωριστό αρχείο `meraproti-sync.json` (ποτέ ωμά `*.db`/`-wal`/`-shm` και ποτέ φωτογραφίες), σκληρό recursive-descent parser (`SyncSnapshotCodec`: αυστηρό UTF-8, όρια μεγέθους/βάθους/πλήθους, allowlists κλειδιών, καθαρισμός `ml` σε εγγραφές `breast`), ντετερμινιστικό merge `(revision, deviceId)` με tombstones 90 ημερών, αυτόματο τοπικό backup `.zip` πριν το πρώτο merge και **optimistic re-read (SHA-256)** πριν από κάθε εγγραφή.
 - **Plaintext-first backups (χωρίς κρυπτογράφηση)**: τα αρχεία `.zip`, `.xlsx` και `.csv` αποθηκεύονται συνειδητά **μη κρυπτογραφημένα** για διαφάνεια, διαλειτουργικότητα και ανάκτηση χωρίς κωδικό. Αν επιλέξετε φάκελο SAF που συγχρονίζεται σε cloud πάροχο (π.χ. Google Drive / Nextcloud), τα plaintext `.zip` ενδέχεται να ανέβουν εκτός συσκευής.
 - **Αντιγραφή στο πρόχειρο**: τα κείμενα σύνοψης επισημαίνονται ως ευαίσθητα (`EXTRA_IS_SENSITIVE` σε API 33+ / compat extra σε παλαιότερες εκδόσεις) με best-effort αυτόματη εκκαθάριση μετά από 60″ (και κατά το reset) **μόνο** εφόσον το περιεχόμενο ταυτίζεται με αυτό που αντέγραψε η εφαρμογή.
 - **`FileProvider` & κοινοποίηση PNG**: το `gr.meraproti.app.fileprovider` είναι `android:exported="false"`, `grantUriPermissions="true"` και περιορισμένο αυστηρά στους φακέλους `filesDir/exports/` και `cacheDir/share/` (`file_paths.xml`). Παράγονται μοναδικά ονόματα PNG (`timestamp` + `nonce`), τα share choosers μεταδίδουν read-only `FLAG_GRANT_READ_URI_PERMISSION` + `ClipData`, υποστηρίζεται προαιρετική εξαίρεση ονόματος και σημειώσεων (κείμενο, αντιγραφή & PNG), **exact προεπισκόπηση/επιβεβαίωση τόσο για summary όσο και για chart PNG** (χωρίς εγγραφή στο δίσκο σε ακύρωση) και ξεχωριστή διατήρηση/εκκαθάριση για `summary_*` και `chart_*` PNGs.

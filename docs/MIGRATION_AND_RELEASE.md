@@ -4,9 +4,9 @@
 
 ## 1. Αυτόματη τοπική αναβάθμιση (Room Migrations)
 
-Όταν εγκαθίσταται νεότερη έκδοση με το ίδιο `applicationId` (`gr.meraproti.app`) και το **ίδιο κλειδί υπογραφής**, η βάση `dayone.db` αναβαθμίζεται αυτόματα επί τόπου μέσω των Room migrations (`v1 → v6`: `MIGRATION_1_2`, `MIGRATION_2_3`, `MIGRATION_3_4`, `MIGRATION_4_5`, `MIGRATION_5_6`), διατηρώντας όλες τις καταγραφές, τα διαστήματα ταΐσματος και το προφίλ νεογνού.
+Όταν εγκαθίσταται νεότερη έκδοση με το ίδιο `applicationId` (`gr.meraproti.app`) και το **ίδιο κλειδί υπογραφής**, η βάση `dayone.db` αναβαθμίζεται αυτόματα επί τόπου μέσω των Room migrations (`v1 → v7`: `MIGRATION_1_2`, `MIGRATION_2_3`, `MIGRATION_3_4`, `MIGRATION_4_5`, `MIGRATION_5_6`, `MIGRATION_6_7`), διατηρώντας όλες τις καταγραφές, τα διαστήματα ταΐσματος και το προφίλ νεογνού.
 
-> Το εσωτερικό Kotlin `namespace` παραμένει `com.dayone.app` για συμβατότητα με τα εξαγόμενα Room schemas (`1.json`–`6.json`).
+> Το εσωτερικό Kotlin `namespace` παραμένει `com.dayone.app` για συμβατότητα με τα εξαγόμενα Room schemas (`1.json`–`7.json`).
 
 ## 2. Χειροκίνητη μετανάστευση (αλλαγή `applicationId`, συσκευής ή keystore)
 
@@ -47,9 +47,9 @@
 
 > Σημείωση: η εφαρμογή διανέμεται ως υπογεγραμμένο APK (GitHub Releases) και ως Android App Bundle (`app-release.aab`) έτοιμο για Google Play, με δημόσια πολιτική απορρήτου στο [`PRIVACY_POLICY.md`](../PRIVACY_POLICY.md). Για έλεγχο `SHA256SUMS.txt`, fingerprint πιστοποιητικού και device QA, ανατρέξτε στα [`docs/release.md`](release.md) και [`docs/qa-checklist.md`](qa-checklist.md).
 
-## 5. Προσχέδιο Snapshot Import (`v1.2.0`) — Κανόνας `breast`/`ml`
+## 5. Snapshot Import & Sync (`v1.2.0`) — Κανόνας `breast`/`ml`
 
-Ο μελλοντικός snapshot import validator (`v1.2.0`) πρέπει να εφαρμόζει το ίδιο invariant (`FeedingType.allowsSupplementMl`) με τα `DayOneValidator`, `GoogleSheetsValidationHelpers` και `BackupZipUseCase`:
+Ο `SyncSnapshotCodec` (`v1.2.0`) εφαρμόζει το ίδιο invariant (`FeedingType.allowsSupplementMl`) με τα `DayOneValidator`, `GoogleSheetsValidationHelpers` και `BackupZipUseCase`:
 
-- **Αυστηρή απόρριψη ή καθαρισμός πριν από την αποθήκευση:** Κάθε εγγραφή `FeedingType.BREAST` με θετικό `amountMl` (`> 0`) απορρίπτεται με `ValidationError.BREAST_FEEDING_ML_NOT_ALLOWED` (ή καθαρίζεται ρητά σε `amountMl = null` μόνο σε explicit migration path), πριν από οποιαδήποτε μεταβολή σε Room ή DataStore.
+- **Καθαρισμός πριν την αποθήκευση/merge:** Κάθε εγγραφή `FeedingType.BREAST` με θετικό `amountMl` (`> 0`) στο `meraproti-sync.json` καθαρίζεται ρητά σε `amountMl = null` (με καταμέτρηση `sanitizedBreastMlCount`), ενώ στις τοπικές εγγραφές/imports απορρίπτεται αυστηρά με `ValidationError.BREAST_FEEDING_ML_NOT_ALLOWED`.
 - **Συμβατότητα παλαιών snapshots/DB:** Τυχόν τιμές `amountMl = 0` σε `BREAST` εγγραφές κανονικοποιούνται σε `null` μέσω `FeedingSlot.sanitizeForPersistence()`, ενώ το mapping παλαιών γραμμών βάσης (`FeedingSlotEntity.toDomain()`) αποκρύπτει με ασφάλεια τυχόν legacy `ml` χωρίς crash.

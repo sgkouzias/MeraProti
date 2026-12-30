@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.dayone.app.data.backup.AutoBackupExecutor
 import com.dayone.app.data.local.ExportedSheetsFile
+import com.dayone.app.data.sync.SafSyncFileStorage
 import com.dayone.app.domain.backup.AutoBackupRunResult
 import com.dayone.app.domain.backup.BackupReminderPolicy
 import com.dayone.app.domain.backup.BackupScheduler
@@ -25,6 +26,12 @@ import com.dayone.app.domain.sheets.ImportStrategy
 import com.dayone.app.domain.sheets.ParsedSheetsImport
 import com.dayone.app.domain.sheets.SheetsFileFormat
 import com.dayone.app.domain.sheets.SheetsParseResult
+import com.dayone.app.domain.sync.DriveSyncCoordinator
+import com.dayone.app.domain.sync.DriveSyncSettings
+import com.dayone.app.domain.sync.ProfileConflictPrompt
+import com.dayone.app.domain.sync.ProfileConflictResolution
+import com.dayone.app.domain.sync.SyncRunResult
+import com.dayone.app.domain.sync.SyncSettingsStore
 import com.dayone.app.domain.usecase.BackupZipUseCase
 import com.dayone.app.domain.usecase.ResetAllDataUseCase
 import com.dayone.app.domain.usecase.SyncGoogleSheetsUseCase
@@ -54,11 +61,14 @@ data class GoogleSheetsSyncUiState(
     val errorMessage: String? = null,
     val externalBackupCleanupWarning: String? = null,
     val pendingExternalBackupCleanupTreeUri: String? = null,
+    val driveSyncSettings: DriveSyncSettings = DriveSyncSettings(),
+    val isDriveSyncing: Boolean = false,
+    val pendingProfileConflict: ProfileConflictPrompt? = null,
 )
 
 /**
  * Coordinates `.xlsx`/`.csv`/`.zip` export, file import parsing, merge/replace confirmation flows,
- * in-app backup reminders, and SAF auto-backup scheduling.
+ * in-app backup reminders, SAF auto-backup scheduling, and opt-in Google Drive SAF record sync.
  */
 class GoogleSheetsSyncViewModel(
     private val syncUseCase: SyncGoogleSheetsUseCase,
@@ -71,6 +81,9 @@ class GoogleSheetsSyncViewModel(
     private val backupScheduler: BackupScheduler,
     private val backupMutex: Mutex = Mutex(),
     private val nowEpochMsProvider: () -> Long = { System.currentTimeMillis() },
+    private val driveSyncCoordinator: DriveSyncCoordinator? = null,
+    private val syncSettingsStore: SyncSettingsStore? = null,
+    private val safSyncFileStorage: SafSyncFileStorage? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(GoogleSheetsSyncUiState())
@@ -90,6 +103,25 @@ class GoogleSheetsSyncViewModel(
                             now,
                         ),
                     )
+                }
+            }
+        }
+        if (syncSettingsStore != null) {
+            viewModelScope.launch {
+                syncSettingsStore.observeSettings().collect { syncSettings ->
+                    _uiState.update { it.copy(driveSyncSettings = syncSettings) }
+                }
+            }
+        }
+        if (driveSyncCoordinator != null) {
+            viewModelScope.launch {
+                driveSyncCoordinator.state.collect { runtime ->
+                    _uiState.update {
+                        it.copy(
+                            isDriveSyncing = runtime.isSyncing,
+                            pendingProfileConflict = runtime.pendingProfileConflict,
+                        )
+                    }
                 }
             }
         }
@@ -669,6 +701,7 @@ class GoogleSheetsSyncViewModel(
                 val coreResetResult = runCatchingExceptCancellation {
                     resetAllDataUseCase()
                     backupSettingsStore.onAllDataReset()
+                    driveSyncCoordinator?.resetLocalSyncState()
                 }
                 if (coreResetResult.isFailure) {
                     val err = coreResetResult.exceptionOrNull()
@@ -817,6 +850,93 @@ class GoogleSheetsSyncViewModel(
         _uiState.update { it.copy(statusMessage = null, errorMessage = null) }
     }
 
+    fun onDriveSyncFileSelected(uri: Uri) {
+        val storage = safSyncFileStorage ?: return
+        val store = syncSettingsStore ?: return
+        val coordinator = driveSyncCoordinator ?: return
+        viewModelScope.launch {
+            val previousUri = runCatchingExceptCancellation { store.getSettings().syncFileUri }.getOrNull()
+            storage.takePersistableDocumentPermission(uri).fold(
+                onSuccess = { displayName ->
+                    val newUriString = uri.toString()
+                    store.setLinkedFile(newUriString, displayName, enableSync = true)
+                    if (!previousUri.isNullOrBlank() && previousUri != newUriString) {
+                        storage.releasePersistableDocumentPermission(previousUri)
+                    }
+                    when (val result = coordinator.syncNow()) {
+                        is SyncRunResult.Success -> {
+                            refreshSummary()
+                            val extra = if (result.createdPreSyncBackup) " (λήφθηκε τοπικό backup .zip)" else ""
+                            _uiState.update {
+                                it.copy(
+                                    statusMessage = "Ο συγχρονισμός ολοκληρώθηκε$extra.",
+                                    errorMessage = null,
+                                )
+                            }
+                        }
+                        is SyncRunResult.ProfileConflict -> Unit
+                        is SyncRunResult.PermissionRevoked -> _uiState.update { it.copy(errorMessage = result.message) }
+                        is SyncRunResult.Error -> _uiState.update { it.copy(errorMessage = result.message) }
+                        is SyncRunResult.Skipped -> Unit
+                    }
+                },
+                onFailure = { err ->
+                    err.rethrowIfCancellation()
+                    val msg = "Δεν ήταν δυνατή η αποθήκευση άδειας αρχείου Google Drive: ${err.message ?: "άγνωστο σφάλμα"}."
+                    store.recordSyncFailure(nowEpochMsProvider(), msg, permissionRevoked = true)
+                    _uiState.update { it.copy(errorMessage = msg) }
+                },
+            )
+        }
+    }
+
+    fun onToggleDriveSync(enabled: Boolean) {
+        val coordinator = driveSyncCoordinator ?: return
+        val store = syncSettingsStore ?: return
+        viewModelScope.launch {
+            if (!enabled) {
+                coordinator.disableSync()
+                _uiState.update {
+                    it.copy(statusMessage = "Ο συγχρονισμός απενεργοποιήθηκε. Το αρχείο στο Drive παρέμεινε ως έχει.")
+                }
+            } else {
+                store.setSyncEnabled(true)
+                onRunDriveSyncNow()
+            }
+        }
+    }
+
+    fun onRunDriveSyncNow(profileResolution: ProfileConflictResolution? = null) {
+        val coordinator = driveSyncCoordinator ?: return
+        viewModelScope.launch {
+            when (val result = coordinator.syncNow(profileResolution)) {
+                is SyncRunResult.Success -> {
+                    refreshSummary()
+                    val extra = if (result.createdPreSyncBackup) " (λήφθηκε τοπικό backup .zip)" else ""
+                    _uiState.update {
+                        it.copy(
+                            statusMessage = "Ο συγχρονισμός ολοκληρώθηκε$extra.",
+                            errorMessage = null,
+                        )
+                    }
+                }
+                is SyncRunResult.ProfileConflict -> Unit
+                is SyncRunResult.PermissionRevoked -> _uiState.update { it.copy(errorMessage = result.message) }
+                is SyncRunResult.Error -> _uiState.update { it.copy(errorMessage = result.message) }
+                is SyncRunResult.Skipped -> _uiState.update { it.copy(statusMessage = result.reason) }
+            }
+        }
+    }
+
+    fun onDismissDriveSyncError() {
+        val store = syncSettingsStore ?: return
+        viewModelScope.launch { store.clearSyncError() }
+    }
+
+    fun onDismissProfileConflict() {
+        driveSyncCoordinator?.dismissProfileConflict()
+    }
+
     companion object {
         fun factory(
             syncUseCase: SyncGoogleSheetsUseCase,
@@ -828,6 +948,9 @@ class GoogleSheetsSyncViewModel(
             autoBackupExecutor: AutoBackupExecutor,
             backupScheduler: BackupScheduler,
             backupMutex: Mutex = Mutex(),
+            driveSyncCoordinator: DriveSyncCoordinator? = null,
+            syncSettingsStore: SyncSettingsStore? = null,
+            safSyncFileStorage: SafSyncFileStorage? = null,
         ): ViewModelProvider.Factory = singleViewModelFactory {
             GoogleSheetsSyncViewModel(
                 syncUseCase = syncUseCase,
@@ -839,6 +962,9 @@ class GoogleSheetsSyncViewModel(
                 autoBackupExecutor = autoBackupExecutor,
                 backupScheduler = backupScheduler,
                 backupMutex = backupMutex,
+                driveSyncCoordinator = driveSyncCoordinator,
+                syncSettingsStore = syncSettingsStore,
+                safSyncFileStorage = safSyncFileStorage,
             )
         }
     }

@@ -1,0 +1,334 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 7,
+    "identityHash": "56430966811a301abbf82411edde2c05",
+    "entities": [
+      {
+        "tableName": "day_records",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`date` TEXT NOT NULL, `hasBreastMilk` INTEGER NOT NULL, `supplementMl` INTEGER NOT NULL, `supplementPerFeedingMl` REAL, `urineCount` INTEGER NOT NULL, `stoolCount` INTEGER NOT NULL, `weightGrams` REAL, `isActualWeightMeasurement` INTEGER NOT NULL, `heightMm` INTEGER, `isActualHeightMeasurement` INTEGER NOT NULL, `syncUuid` TEXT NOT NULL, `syncRevision` INTEGER NOT NULL, `syncDeviceId` TEXT NOT NULL, `deletedAtEpochMs` INTEGER, `weightSyncUuid` TEXT NOT NULL, `weightSyncRevision` INTEGER NOT NULL, `weightSyncDeviceId` TEXT NOT NULL, `weightDeletedAtEpochMs` INTEGER, `heightSyncUuid` TEXT NOT NULL, `heightSyncRevision` INTEGER NOT NULL, `heightSyncDeviceId` TEXT NOT NULL, `heightDeletedAtEpochMs` INTEGER, PRIMARY KEY(`date`))",
+        "fields": [
+          {
+            "fieldPath": "date",
+            "columnName": "date",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hasBreastMilk",
+            "columnName": "hasBreastMilk",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "supplementMl",
+            "columnName": "supplementMl",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "supplementPerFeedingMl",
+            "columnName": "supplementPerFeedingMl",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "urineCount",
+            "columnName": "urineCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stoolCount",
+            "columnName": "stoolCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "weightGrams",
+            "columnName": "weightGrams",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "isActualWeightMeasurement",
+            "columnName": "isActualWeightMeasurement",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "heightMm",
+            "columnName": "heightMm",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "isActualHeightMeasurement",
+            "columnName": "isActualHeightMeasurement",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "syncUuid",
+            "columnName": "syncUuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "syncRevision",
+            "columnName": "syncRevision",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "syncDeviceId",
+            "columnName": "syncDeviceId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deletedAtEpochMs",
+            "columnName": "deletedAtEpochMs",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "weightSyncUuid",
+            "columnName": "weightSyncUuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "weightSyncRevision",
+            "columnName": "weightSyncRevision",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "weightSyncDeviceId",
+            "columnName": "weightSyncDeviceId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "weightDeletedAtEpochMs",
+            "columnName": "weightDeletedAtEpochMs",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "heightSyncUuid",
+            "columnName": "heightSyncUuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "heightSyncRevision",
+            "columnName": "heightSyncRevision",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "heightSyncDeviceId",
+            "columnName": "heightSyncDeviceId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "heightDeletedAtEpochMs",
+            "columnName": "heightDeletedAtEpochMs",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "date"
+          ]
+        }
+      },
+      {
+        "tableName": "feeding_slots",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `dayDate` TEXT NOT NULL, `timeMinutesOfDay` INTEGER NOT NULL, `feedingType` TEXT NOT NULL, `amountMl` INTEGER, `note` TEXT NOT NULL, `orderIndex` INTEGER NOT NULL, `syncUuid` TEXT NOT NULL, `syncRevision` INTEGER NOT NULL, `syncDeviceId` TEXT NOT NULL, `deletedAtEpochMs` INTEGER, FOREIGN KEY(`dayDate`) REFERENCES `day_records`(`date`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dayDate",
+            "columnName": "dayDate",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timeMinutesOfDay",
+            "columnName": "timeMinutesOfDay",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "feedingType",
+            "columnName": "feedingType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "amountMl",
+            "columnName": "amountMl",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "note",
+            "columnName": "note",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "orderIndex",
+            "columnName": "orderIndex",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "syncUuid",
+            "columnName": "syncUuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "syncRevision",
+            "columnName": "syncRevision",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "syncDeviceId",
+            "columnName": "syncDeviceId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deletedAtEpochMs",
+            "columnName": "deletedAtEpochMs",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_feeding_slots_dayDate",
+            "unique": false,
+            "columnNames": [
+              "dayDate"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_feeding_slots_dayDate` ON `${TABLE_NAME}` (`dayDate`)"
+          },
+          {
+            "name": "index_feeding_slots_syncUuid",
+            "unique": false,
+            "columnNames": [
+              "syncUuid"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_feeding_slots_syncUuid` ON `${TABLE_NAME}` (`syncUuid`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "day_records",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "dayDate"
+            ],
+            "referencedColumns": [
+              "date"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "baby_profile",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `name` TEXT NOT NULL, `gender` TEXT, `birthDate` TEXT, `isOnboardingCompleted` INTEGER NOT NULL, `photoPath` TEXT, `recordAlertsEnabled` INTEGER NOT NULL, `syncUuid` TEXT NOT NULL, `syncRevision` INTEGER NOT NULL, `syncDeviceId` TEXT NOT NULL, `deletedAtEpochMs` INTEGER, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "gender",
+            "columnName": "gender",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "birthDate",
+            "columnName": "birthDate",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "isOnboardingCompleted",
+            "columnName": "isOnboardingCompleted",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "photoPath",
+            "columnName": "photoPath",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "recordAlertsEnabled",
+            "columnName": "recordAlertsEnabled",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "syncUuid",
+            "columnName": "syncUuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "syncRevision",
+            "columnName": "syncRevision",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "syncDeviceId",
+            "columnName": "syncDeviceId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deletedAtEpochMs",
+            "columnName": "deletedAtEpochMs",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '56430966811a301abbf82411edde2c05')"
+    ]
+  }
+}
