@@ -208,7 +208,7 @@ fun GoogleSheetsSyncScreen(
                 },
                 title = {
                     AutoSizeSingleLineText(
-                        text = "Εξαγωγή & Ενημέρωση ιστορικού",
+                        text = "Διαχείριση Δεδομένων",
                         style = MaterialTheme.typography.titleLarge,
                         minFontSize = 14.sp,
                         maxFontSize = 20.sp,

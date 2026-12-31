@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -49,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -66,9 +68,12 @@ import com.dayone.app.ui.theme.NightBackground
 import com.dayone.app.ui.theme.NightSurfaceHigh
 import com.dayone.app.ui.theme.SunGold
 
+internal const val WELCOME_BABY_PROFILE_BUTTON_TAG = "welcome_baby_profile_button"
+internal const val WELCOME_DATA_MANAGEMENT_BUTTON_TAG = "welcome_data_management_button"
+
 /**
  * Initial landing screen showcasing the Μέρα Πρώτη logo artwork and primary entry actions for the
- * monthly calendar, today's daily record, and baby profile settings.
+ * monthly calendar, today's daily record, baby profile settings, and Data Management.
  */
 @Composable
 fun WelcomeScreen(
@@ -77,6 +82,7 @@ fun WelcomeScreen(
     onOpenCalendar: () -> Unit,
     onOpenTodayEntry: () -> Unit,
     onOpenBabyProfile: () -> Unit,
+    onOpenDataManagement: () -> Unit = {},
 ) {
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -250,22 +256,46 @@ fun WelcomeScreen(
                     }
                 }
 
-                TextButton(
-                    onClick = onOpenBabyProfile,
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Icon(
-                        imageVector = ComicBabyFaceIcon,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Στοιχεία νεογνού",
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    TextButton(
+                        onClick = onOpenBabyProfile,
+                        modifier = Modifier.testTag(WELCOME_BABY_PROFILE_BUTTON_TAG),
+                    ) {
+                        Icon(
+                            imageVector = ComicBabyFaceIcon,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        AutoSizeSingleLineText(
+                            text = "Στοιχεία νεογνού",
+                            style = MaterialTheme.typography.labelLarge,
+                            minFontSize = 10.sp,
+                            maxFontSize = 14.sp,
+                        )
+                    }
+
+                    TextButton(
+                        onClick = onOpenDataManagement,
+                        modifier = Modifier.testTag(WELCOME_DATA_MANAGEMENT_BUTTON_TAG),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.FolderZip,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        AutoSizeSingleLineText(
+                            text = "Διαχείριση Δεδομένων",
+                            style = MaterialTheme.typography.labelLarge,
+                            minFontSize = 10.sp,
+                            maxFontSize = 14.sp,
+                        )
+                    }
                 }
             }
         }

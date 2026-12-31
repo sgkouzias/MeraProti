@@ -3,6 +3,9 @@ package com.dayone.app
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
@@ -23,6 +26,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.then
 import androidx.compose.ui.text.TextLayoutResult
@@ -37,6 +41,12 @@ import com.dayone.app.domain.model.DayRecord
 import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
 import com.dayone.app.domain.usecase.ResolveWeightCarryForwardUseCase
+import com.dayone.app.ui.calendar.CALENDAR_BRAND_SUBTITLE_TAG
+import com.dayone.app.ui.calendar.CALENDAR_BRAND_TITLE_TAG
+import com.dayone.app.ui.calendar.CALENDAR_TOP_BAR_CHARTS_TAG
+import com.dayone.app.ui.calendar.CALENDAR_TOP_BAR_DATA_MANAGEMENT_TAG
+import com.dayone.app.ui.calendar.CALENDAR_TOP_BAR_PROFILE_TAG
+import com.dayone.app.ui.calendar.CALENDAR_TOP_BAR_THEME_TAG
 import com.dayone.app.ui.calendar.CalendarAdaptiveBounds
 import com.dayone.app.ui.calendar.CalendarScreen
 import com.dayone.app.ui.calendar.CalendarUiState
@@ -1282,5 +1292,122 @@ class CalendarCellMixedFeedingsUiTest {
         renderCalendar(uiState = birthMonthState)
         composeRule.onNodeWithTag("calendar_previous_month_button").assertIsNotEnabled()
         composeRule.onNodeWithTag("calendar_next_month_button").assertIsEnabled()
+    }
+
+    @Test
+    fun calendarTopBar_fourIconsAndTitleSubtitle_noTruncationAtFontScale15fAndLandscape() {
+        val profile = BabyProfile(
+            name = "Ιωάννα",
+            gender = BabyGender.GIRL,
+            birthDate = LocalDate.of(2026, 12, 1),
+            isOnboardingCompleted = true,
+        )
+        val uiState = buildCalendarUiState(
+            month = YearMonth.of(2026, 12),
+            today = LocalDate.of(2026, 12, 31),
+            records = emptyList(),
+            priorWeight = null,
+            babyProfile = profile,
+            resolveWeightCarryForward = resolveWeight,
+        )
+        var dataClicks = 0
+        var activeSize by mutableStateOf(DpSize(320.dp, 720.dp))
+        var activeDarkTheme by mutableStateOf(false)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f),
+            ) {
+                DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(activeSize)) {
+                    DayOneTheme(darkTheme = activeDarkTheme) {
+                        CalendarScreen(
+                            uiState = uiState,
+                            isDarkTheme = activeDarkTheme,
+                            onToggleTheme = {},
+                            onPreviousMonth = {},
+                            onNextMonth = {},
+                            onGoToToday = {},
+                            onDayClick = {},
+                            onToggleSelectionMode = {},
+                            onStartSelectionWithDate = {},
+                            onToggleDateSelection = {},
+                            onSetDateSelected = { _, _ -> },
+                            onClearSelection = {},
+                            onOpenTimeSeries = {},
+                            onOpenBabyProfile = {},
+                            onOpenGoogleSheetsSync = { dataClicks++ },
+                        )
+                    }
+                }
+            }
+        }
+
+        val scenarios = listOf(
+            DpSize(320.dp, 720.dp) to false,
+            DpSize(320.dp, 720.dp) to true,
+            DpSize(360.dp, 780.dp) to false,
+            DpSize(720.dp, 360.dp) to false,
+        )
+        for ((size, dark) in scenarios) {
+            composeRule.runOnIdle {
+                activeSize = size
+                activeDarkTheme = dark
+            }
+            composeRule.waitForIdle()
+            val ctx = "size=$size, dark=$dark"
+
+            val profileBtn = composeRule.onNodeWithContentDescription("Στοιχεία νεογνού").assertIsDisplayed()
+            composeRule.onNodeWithContentDescription("Διαχείριση δεδομένων").assertIsDisplayed()
+            composeRule.onNodeWithContentDescription("Εναλλαγή φωτεινού/νυχτερινού θέματος").assertIsDisplayed()
+            composeRule.onNodeWithContentDescription("Γράφημα").assertIsDisplayed()
+
+            composeRule.onNodeWithTag(CALENDAR_TOP_BAR_PROFILE_TAG).assertIsDisplayed()
+            composeRule.onNodeWithTag(CALENDAR_TOP_BAR_DATA_MANAGEMENT_TAG).assertIsDisplayed()
+            composeRule.onNodeWithTag(CALENDAR_TOP_BAR_THEME_TAG).assertIsDisplayed()
+            composeRule.onNodeWithTag(CALENDAR_TOP_BAR_CHARTS_TAG).assertIsDisplayed()
+
+            val titleNode = composeRule.onNodeWithTag(CALENDAR_BRAND_TITLE_TAG, useUnmergedTree = true).assertIsDisplayed()
+            val subtitleNode = composeRule.onNodeWithTag(CALENDAR_BRAND_SUBTITLE_TAG, useUnmergedTree = true).assertIsDisplayed()
+
+            val titleLayout = getTextLayoutResult(titleNode, "Μέρα Πρώτη ($ctx)")
+            assertEquals("Μέρα Πρώτη", titleLayout.layoutInput.text.text)
+            assertEquals("Expected single line title ($ctx)", 1, titleLayout.lineCount)
+            assertTrue("Expected title not ellipsized ($ctx)", !titleLayout.isLineEllipsized(0))
+            assertTrue("Expected title no width overflow ($ctx)", !titleLayout.didOverflowWidth)
+            assertTrue("Expected title no height overflow ($ctx)", !titleLayout.didOverflowHeight)
+            assertTrue("Expected title no visual overflow ($ctx)", !titleLayout.hasVisualOverflow)
+            assertTrue(
+                "Expected title within maxWidth ($ctx)",
+                titleLayout.getLineRight(0) <= titleLayout.layoutInput.constraints.maxWidth + 1f,
+            )
+
+            val subtitleLayout = getTextLayoutResult(subtitleNode, "Ημερολόγιο της Ιωάννας ($ctx)")
+            assertEquals("Ημερολόγιο της Ιωάννας", subtitleLayout.layoutInput.text.text)
+            assertEquals("Expected single line subtitle ($ctx)", 1, subtitleLayout.lineCount)
+            assertTrue("Expected subtitle not ellipsized ($ctx)", !subtitleLayout.isLineEllipsized(0))
+            assertTrue("Expected subtitle no width overflow ($ctx)", !subtitleLayout.didOverflowWidth)
+            assertTrue("Expected subtitle no height overflow ($ctx)", !subtitleLayout.didOverflowHeight)
+            assertTrue("Expected subtitle no visual overflow ($ctx)", !subtitleLayout.hasVisualOverflow)
+            assertTrue(
+                "Expected subtitle within maxWidth ($ctx)",
+                subtitleLayout.getLineRight(0) <= subtitleLayout.layoutInput.constraints.maxWidth + 1f,
+            )
+
+            val firstIconBounds = profileBtn.getUnclippedBoundsInRoot()
+            val titleBounds = titleNode.getUnclippedBoundsInRoot()
+            val subtitleBounds = subtitleNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected title not overlapping first icon ($ctx): title=$titleBounds, icon=$firstIconBounds",
+                titleBounds.right <= firstIconBounds.left + 0.5.dp,
+            )
+            assertTrue(
+                "Expected subtitle not overlapping first icon ($ctx): subtitle=$subtitleBounds, icon=$firstIconBounds",
+                subtitleBounds.right <= firstIconBounds.left + 0.5.dp,
+            )
+        }
+
+        composeRule.onNodeWithContentDescription("Διαχείριση δεδομένων").performClick()
+        assertEquals(1, dataClicks)
     }
 }

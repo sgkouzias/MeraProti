@@ -634,7 +634,7 @@ internal fun HistoryDataManagementSection(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
-                        text = "Εξαγωγή & Ενημέρωση ιστορικού",
+                        text = "Διαχείριση Δεδομένων",
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontSize = 15.sp,
                             lineHeight = 1.3.em,

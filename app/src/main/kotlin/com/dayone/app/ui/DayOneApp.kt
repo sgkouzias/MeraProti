@@ -356,6 +356,9 @@ private fun DayOneNavHost(
                             onOpenBabyProfile = {
                                 pushRoute(DayOneRoute.BabyProfile(isOnboarding = false))
                             },
+                            onOpenDataManagement = {
+                                pushRoute(DayOneRoute.GoogleSheetsSync)
+                            },
                         )
                     }
 

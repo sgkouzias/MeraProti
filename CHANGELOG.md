@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-31
+
+- **`ON_RESUME` συγχρονισμός γονέων με κοινό cooldown:** Προστέθηκε `Lifecycle.Event.ON_RESUME` trigger μέσω `LocalLifecycleOwner` / `LifecycleEventObserver` (με καθαρό `onDispose`), ώστε η επιστροφή από το background χωρίς `Activity.recreate()` να ελέγχει για αλλαγές στο `meraproti-sync.json`, με το ίδιο cooldown εισόδου (`60″`), single-flight guard (`isSyncing`), σεβασμό offline/SAF αδειών, optimistic re-read (SHA-256) και merge ανά `UUID` / `revision` / `deviceId` / `deletedAt` (90 ημερών).
+- **«Διαχείριση Δεδομένων» & 4 εικονίδια στο top bar του μήνα:** Προστέθηκε κουμπί **«Διαχείριση Δεδομένων»** στην αρχική οθόνη ακριβώς κάτω από τα «Στοιχεία νεογνού» και 4ο εικονίδιο πρόσβασης στο top bar του μήνα (με αναλλοίωτα `22.dp` glyphs, σαφή ελληνικά `contentDescription` και συμπαγές spacing/padding ώστε *«Μέρα Πρώτη»* και *«Ημερολόγιο της Ιωάννας»* να μη κόβονται σε `fontScale 1.5f` ή περιστροφή), συγκεντρώνοντας εκεί τις λειτουργίες εξαγωγής, backup ZIP, SAF sync και επαναφοράς χωρίς αλλαγή routes/deep links.
+- **Έλεγχοι & έκδοση `1.2.2`:** Προστέθηκαν unit & Compose UI tests (`ON_RESUME` cooldown/single-flight/dispose, αποτροπή διπλού sync σε `recreate`, πλοήγηση στη «Διαχείριση Δεδομένων», μηδενική αποκοπή top bar σε `320.dp`/`360.dp`, `fontScale 1.5f` και landscape), επαληθεύτηκαν πανομοιότυπα `SHA-256` checksums για `res/drawable*`, και αναβαθμίστηκε η έκδοση σε `1.2.2` (`versionCode = 30`).
+
 ## [1.2.1] - 2026-12-30
 
 - **Διόρθωση αποκοπών στην κάρτα «Συγχρονισμός γονέων»:** Αφαιρέθηκε το σκληρό `maxLines = 1` / `Ellipsis` από τίτλο (`Συγχρονισμός γονέων`) και υπότιτλο κατάστασης (`maxLines = 2`), ενώ τα κουμπιά δράσης προσαρμόζονται δυναμικά (`BoxWithConstraints`, `heightIn(min = 48.dp)`) ώστε να μη κόβονται σε portrait, `fontScale 1.5f` και landscape.

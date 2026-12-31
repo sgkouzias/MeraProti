@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -35,23 +36,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,6 +66,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -81,12 +80,15 @@ import com.dayone.app.ui.components.AutoSizeSingleLineText
 import com.dayone.app.ui.components.BabyAvatar
 import com.dayone.app.ui.components.BackupReminderBanner
 import com.dayone.app.ui.components.ComicBabyFaceIcon
+import com.dayone.app.ui.components.CompactIconButton
 import com.dayone.app.ui.components.RetainedAnimatedVisibility
 import com.dayone.app.ui.components.SummaryShareDialog
 import com.dayone.app.ui.share.SummarySharePayload
 import com.dayone.app.ui.theme.DayOneMotion
 import com.dayone.app.ui.theme.SunGold
 import com.dayone.app.ui.theme.calendarBrandTitleColors
+import com.dayone.app.ui.theme.dayOneScaffoldWindowInsets
+import com.dayone.app.ui.theme.dayOneTopAppBarWindowInsets
 import com.dayone.app.ui.theme.performConfirm
 import com.dayone.app.ui.theme.performToggle
 import com.dayone.app.ui.theme.styleLeadingMetric
@@ -94,6 +96,13 @@ import com.dayone.app.ui.theme.tabularNumbers
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
+
+internal const val CALENDAR_BRAND_TITLE_TAG = "calendar_brand_title"
+internal const val CALENDAR_BRAND_SUBTITLE_TAG = "calendar_brand_subtitle"
+internal const val CALENDAR_TOP_BAR_PROFILE_TAG = "calendar_top_bar_profile_button"
+internal const val CALENDAR_TOP_BAR_DATA_MANAGEMENT_TAG = "calendar_top_bar_data_management_button"
+internal const val CALENDAR_TOP_BAR_THEME_TAG = "calendar_top_bar_theme_button"
+internal const val CALENDAR_TOP_BAR_CHARTS_TAG = "calendar_top_bar_charts_button"
 
 private data class SelectionBarSnapshot(
     val selectedCount: Int,
@@ -151,19 +160,18 @@ fun CalendarScreen(
         null
     }
 
-    val horizontalCutoutInsets = WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
-
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = ScaffoldDefaults.contentWindowInsets.union(horizontalCutoutInsets),
+        contentWindowInsets = dayOneScaffoldWindowInsets(),
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             CalendarTopBar(
                 babyPhotoPath = uiState.babyProfile?.photoPath,
                 calendarSubtitle = uiState.calendarSubtitle,
                 isDarkTheme = isDarkTheme,
-                windowInsets = TopAppBarDefaults.windowInsets.union(horizontalCutoutInsets),
+                windowInsets = dayOneTopAppBarWindowInsets(),
                 onOpenBabyProfile = onOpenBabyProfile,
+                onOpenDataManagement = onOpenGoogleSheetsSync,
                 onToggleTheme = {
                     haptic.performToggle(!isDarkTheme)
                     onToggleTheme()
@@ -266,7 +274,6 @@ fun CalendarScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CalendarTopBar(
     babyPhotoPath: String?,
@@ -274,20 +281,25 @@ private fun CalendarTopBar(
     isDarkTheme: Boolean,
     windowInsets: WindowInsets,
     onOpenBabyProfile: () -> Unit,
+    onOpenDataManagement: () -> Unit,
     onToggleTheme: () -> Unit,
     onOpenTimeSeries: () -> Unit,
 ) {
-    TopAppBar(
-        windowInsets = windowInsets,
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.background,
-        ),
-        title = {
+    Surface(color = MaterialTheme.colorScheme.background) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(windowInsets)
+                .heightIn(min = 60.dp)
+                .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .weight(1f)
                     .clip(RoundedCornerShape(10.dp))
                     .clickable(onClick = onOpenBabyProfile)
                     .padding(end = 2.dp, top = 2.dp, bottom = 2.dp),
@@ -303,7 +315,7 @@ private fun CalendarTopBar(
                     borderColor = SunGold,
                     shadowElevation = 2.dp,
                     shape = CircleShape,
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(36.dp),
                 )
                 Column(
                     modifier = Modifier.weight(1f),
@@ -332,65 +344,96 @@ private fun CalendarTopBar(
                     }
                     AutoSizeSingleLineText(
                         text = brandTitle,
-                        style = MaterialTheme.typography.titleLarge,
-                        minFontSize = 15.sp,
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            lineHeight = 1.15.em,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        ),
+                        minFontSize = 11.sp,
                         maxFontSize = 20.sp,
+                        stepSize = 0.25.sp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag("calendar_brand_title"),
+                            .testTag(CALENDAR_BRAND_TITLE_TAG),
                     )
                     AutoSizeSingleLineText(
                         text = calendarSubtitle,
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = FontWeight.Normal,
                             fontSize = 11.5.sp,
-                            lineHeight = 1.35.em,
+                            lineHeight = 1.25.em,
                             letterSpacing = (-0.15).sp,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
                         ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        minFontSize = 8.5.sp,
+                        minFontSize = 7.sp,
                         maxFontSize = 11.5.sp,
-                        modifier = Modifier.fillMaxWidth(),
+                        stepSize = 0.25.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag(CALENDAR_BRAND_SUBTITLE_TAG),
                     )
                 }
             }
-        },
-        actions = {
-            IconButton(
-                onClick = onOpenBabyProfile,
-                modifier = Modifier.size(36.dp),
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(0.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = ComicBabyFaceIcon,
-                    contentDescription = "Στοιχεία νεογνού",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp),
-                )
+                CompactIconButton(
+                    onClick = onOpenBabyProfile,
+                    width = 32.dp,
+                    height = 44.dp,
+                    modifier = Modifier.testTag(CALENDAR_TOP_BAR_PROFILE_TAG),
+                ) {
+                    Icon(
+                        imageVector = ComicBabyFaceIcon,
+                        contentDescription = "Στοιχεία νεογνού",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                CompactIconButton(
+                    onClick = onOpenDataManagement,
+                    width = 32.dp,
+                    height = 44.dp,
+                    modifier = Modifier.testTag(CALENDAR_TOP_BAR_DATA_MANAGEMENT_TAG),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.FolderZip,
+                        contentDescription = "Διαχείριση δεδομένων",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                CompactIconButton(
+                    onClick = onToggleTheme,
+                    width = 32.dp,
+                    height = 44.dp,
+                    modifier = Modifier.testTag(CALENDAR_TOP_BAR_THEME_TAG),
+                ) {
+                    Icon(
+                        imageVector = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                        contentDescription = "Εναλλαγή φωτεινού/νυχτερινού θέματος",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                CompactIconButton(
+                    onClick = onOpenTimeSeries,
+                    width = 32.dp,
+                    height = 44.dp,
+                    modifier = Modifier.testTag(CALENDAR_TOP_BAR_CHARTS_TAG),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ShowChart,
+                        contentDescription = "Γράφημα",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
-            IconButton(
-                onClick = onToggleTheme,
-                modifier = Modifier.size(36.dp),
-            ) {
-                Icon(
-                    imageVector = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                    contentDescription = "Εναλλαγή φωτεινού/νυχτερινού θέματος",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            IconButton(
-                onClick = onOpenTimeSeries,
-                modifier = Modifier.size(36.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ShowChart,
-                    contentDescription = "Γράφημα",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-        },
-    )
+        }
+    }
 }
 
 @Composable

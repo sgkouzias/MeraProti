@@ -1,6 +1,7 @@
 package com.dayone.app
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -11,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -38,6 +40,9 @@ import com.dayone.app.ui.profile.BabyProfileUiState
 import com.dayone.app.ui.share.DaySummaryShareManager
 import com.dayone.app.ui.share.SummarySharePayload
 import com.dayone.app.ui.theme.DayOneTheme
+import com.dayone.app.ui.welcome.WELCOME_BABY_PROFILE_BUTTON_TAG
+import com.dayone.app.ui.welcome.WELCOME_DATA_MANAGEMENT_BUTTON_TAG
+import com.dayone.app.ui.welcome.WelcomeScreen
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -128,7 +133,37 @@ class ProfileHistoryAndSummaryPreviewUiTest {
     }
 
     @Test
-    fun babyProfileScreen_showsHistoryExportActionInDataSection_andInvokesCallback() {
+    fun babyProfileScreen_editMode_hidesDataManagementSectionMovedToHomeAndTopBar() {
+        composeRule.setContent {
+            DayOneTheme {
+                BabyProfileScreen(
+                    uiState = BabyProfileUiState(
+                        isOnboarding = false,
+                        requiresBirthDateCompletion = false,
+                        isLoading = false,
+                    ),
+                    isDarkTheme = false,
+                    onBack = {},
+                    onNameChange = {},
+                    onGenderSelect = {},
+                    onBirthDateSelect = {},
+                    onClearBirthDate = {},
+                    onPhotoPicked = {},
+                    onRemovePhoto = {},
+                    onToggleRecordAlerts = {},
+                    onSave = {},
+                    onSkipOnboarding = {},
+                    onOpenGoogleSheetsSync = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Διαχείριση δεδομένων & ιστορικού").assertDoesNotExist()
+        composeRule.onNodeWithText("Διαχείριση Δεδομένων").assertDoesNotExist()
+    }
+
+    @Test
+    fun babyProfileScreen_missingDobGate_showsDataManagementSafetyHatch_andInvokesCallback() {
         val clicks = AtomicInteger(0)
 
         composeRule.setContent {
@@ -136,6 +171,8 @@ class ProfileHistoryAndSummaryPreviewUiTest {
                 BabyProfileScreen(
                     uiState = BabyProfileUiState(
                         isOnboarding = false,
+                        requiresBirthDateCompletion = true,
+                        birthDate = null,
                         isLoading = false,
                     ),
                     isDarkTheme = false,
@@ -158,7 +195,7 @@ class ProfileHistoryAndSummaryPreviewUiTest {
             .performScrollTo()
             .assertIsDisplayed()
 
-        val cardNode = composeRule.onNodeWithText("Εξαγωγή & Ενημέρωση ιστορικού")
+        val cardNode = composeRule.onNodeWithText("Διαχείριση Δεδομένων")
             .performScrollTo()
             .assertIsDisplayed()
 
@@ -180,7 +217,7 @@ class ProfileHistoryAndSummaryPreviewUiTest {
         )
 
         val titleNode = composeRule.onNodeWithText(
-            "Εξαγωγή & Ενημέρωση ιστορικού",
+            "Διαχείριση Δεδομένων",
             useUnmergedTree = true,
         ).assertIsDisplayed()
         val titleLayouts = mutableListOf<TextLayoutResult>()
@@ -189,7 +226,7 @@ class ProfileHistoryAndSummaryPreviewUiTest {
         assertTrue("Expected title GetTextLayoutResult action to succeed", titleActionInvoked)
         assertTrue("Expected title TextLayoutResult", titleLayouts.isNotEmpty())
         val titleLayout = titleLayouts.first()
-        assertEquals("Εξαγωγή & Ενημέρωση ιστορικού", titleLayout.layoutInput.text.text)
+        assertEquals("Διαχείριση Δεδομένων", titleLayout.layoutInput.text.text)
         assertTrue("Expected title <= 2 lines, got ${titleLayout.lineCount}", titleLayout.lineCount in 1..2)
         assertTrue(
             "Expected title without visual overflow (didOverflowWidth=${titleLayout.didOverflowWidth}, didOverflowHeight=${titleLayout.didOverflowHeight})",
@@ -216,6 +253,8 @@ class ProfileHistoryAndSummaryPreviewUiTest {
                         BabyProfileScreen(
                             uiState = BabyProfileUiState(
                                 isOnboarding = false,
+                                requiresBirthDateCompletion = true,
+                                birthDate = null,
                                 isLoading = false,
                             ),
                             isDarkTheme = false,
@@ -240,12 +279,12 @@ class ProfileHistoryAndSummaryPreviewUiTest {
             .performScrollTo()
             .assertIsDisplayed()
 
-        composeRule.onNodeWithText("Εξαγωγή & Ενημέρωση ιστορικού")
+        composeRule.onNodeWithText("Διαχείριση Δεδομένων")
             .performScrollTo()
             .assertIsDisplayed()
 
         val titleNode = composeRule.onNodeWithText(
-            "Εξαγωγή & Ενημέρωση ιστορικού",
+            "Διαχείριση Δεδομένων",
             useUnmergedTree = true,
         ).assertIsDisplayed()
         val titleLayouts = mutableListOf<TextLayoutResult>()
@@ -254,7 +293,7 @@ class ProfileHistoryAndSummaryPreviewUiTest {
         assertTrue("Expected title GetTextLayoutResult action to succeed", titleActionInvoked)
         assertTrue("Expected title TextLayoutResult", titleLayouts.isNotEmpty())
         val titleLayout = titleLayouts.first()
-        assertEquals("Εξαγωγή & Ενημέρωση ιστορικού", titleLayout.layoutInput.text.text)
+        assertEquals("Διαχείριση Δεδομένων", titleLayout.layoutInput.text.text)
         assertTrue("Expected title <= 2 lines, got ${titleLayout.lineCount}", titleLayout.lineCount in 1..2)
         assertTrue(
             "Expected title without visual overflow on narrow/large font (didOverflowWidth=${titleLayout.didOverflowWidth}, didOverflowHeight=${titleLayout.didOverflowHeight})",
@@ -277,6 +316,75 @@ class ProfileHistoryAndSummaryPreviewUiTest {
             "Expected subtitle without visual overflow on narrow/large font (didOverflowWidth=${subtitleLayout.didOverflowWidth}, didOverflowHeight=${subtitleLayout.didOverflowHeight})",
             !subtitleLayout.hasVisualOverflow,
         )
+    }
+
+    @Test
+    fun welcomeScreen_showsDataManagementDirectlyBelowBabyProfile_andNavigatesWithoutOverflow() {
+        val clicks = AtomicInteger(0)
+        var useLandscape by mutableStateOf(false)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(
+                    density = baseDensity.density,
+                    fontScale = 1.5f,
+                ),
+            ) {
+                DayOneTheme {
+                    val modifier = if (useLandscape) {
+                        Modifier.width(720.dp).height(360.dp)
+                    } else {
+                        Modifier.width(320.dp)
+                    }
+                    Box(modifier = modifier) {
+                        WelcomeScreen(
+                            isDarkTheme = false,
+                            calendarSubtitle = "Ημερολόγιο της Ιωάννας",
+                            onOpenCalendar = {},
+                            onOpenTodayEntry = {},
+                            onOpenBabyProfile = {},
+                            onOpenDataManagement = { clicks.incrementAndGet() },
+                        )
+                    }
+                }
+            }
+        }
+
+        for (landscape in listOf(false, true)) {
+            composeRule.runOnIdle { useLandscape = landscape }
+            composeRule.waitForIdle()
+            val profileButton = composeRule.onNodeWithTag(WELCOME_BABY_PROFILE_BUTTON_TAG)
+                .performScrollTo()
+                .assertIsDisplayed()
+            val dataButton = composeRule.onNodeWithTag(WELCOME_DATA_MANAGEMENT_BUTTON_TAG)
+                .performScrollTo()
+                .assertIsDisplayed()
+
+            val profileBounds = profileButton.getUnclippedBoundsInRoot()
+            val dataBounds = dataButton.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected 'Διαχείριση Δεδομένων' below 'Στοιχεία νεογνού' (landscape=$landscape): profile=$profileBounds, data=$dataBounds",
+                dataBounds.top >= profileBounds.bottom,
+            )
+
+            val dataTextNode = composeRule.onNodeWithText("Διαχείριση Δεδομένων", useUnmergedTree = true)
+                .assertIsDisplayed()
+            val layouts = mutableListOf<TextLayoutResult>()
+            assertTrue(
+                dataTextNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+                    .action?.invoke(layouts) == true,
+            )
+            val layout = layouts.first()
+            assertEquals(1, layout.lineCount)
+            assertTrue("Expected no ellipsis on 'Διαχείριση Δεδομένων' (landscape=$landscape)", !layout.isLineEllipsized(0))
+            assertTrue("Expected no overflow on 'Διαχείριση Δεδομένων' (landscape=$landscape)", !layout.hasVisualOverflow)
+        }
+
+        composeRule.onNodeWithTag(WELCOME_DATA_MANAGEMENT_BUTTON_TAG)
+            .performScrollTo()
+            .performClick()
+        assertEquals(1, clicks.get())
     }
 
     @Test
@@ -303,7 +411,7 @@ class ProfileHistoryAndSummaryPreviewUiTest {
             }
         }
 
-        composeRule.onNodeWithText("Εξαγωγή & Ενημέρωση ιστορικού").assertDoesNotExist()
+        composeRule.onNodeWithText("Διαχείριση Δεδομένων").assertDoesNotExist()
         composeRule.onNodeWithText("Διαχείριση δεδομένων & ιστορικού").assertDoesNotExist()
     }
 

@@ -77,6 +77,9 @@ class EdgeToEdgeInsetsUiTest {
             composeRule.onNodeWithText("Στοιχεία νεογνού")
                 .performScrollTo()
                 .assertIsDisplayed()
+            composeRule.onNodeWithText("Διαχείριση Δεδομένων")
+                .performScrollTo()
+                .assertIsDisplayed()
         }
     }
 
@@ -258,7 +261,7 @@ class EdgeToEdgeInsetsUiTest {
             }
         }
 
-        composeRule.onNodeWithText("Εξαγωγή & Ενημέρωση ιστορικού").assertIsDisplayed()
+        composeRule.onNodeWithText("Διαχείριση Δεδομένων").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Πίσω").assertIsDisplayed()
     }
 }

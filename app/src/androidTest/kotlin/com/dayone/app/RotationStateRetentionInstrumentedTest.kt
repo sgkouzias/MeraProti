@@ -190,14 +190,9 @@ class RotationStateRetentionInstrumentedTest {
     fun driveSyncOptInDialogSurvivesActivityRecreateWithoutOverflow() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             composeRule.waitUntil(timeoutMillis = 10_000L) {
-                composeRule.onAllNodesWithText("Στοιχεία νεογνού").fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodesWithText("Διαχείριση Δεδομένων").fetchSemanticsNodes().isNotEmpty()
             }
-            composeRule.onNodeWithText("Στοιχεία νεογνού").performClick()
-
-            composeRule.waitUntil(timeoutMillis = 10_000L) {
-                composeRule.onAllNodesWithText("Εξαγωγή & Ενημέρωση ιστορικού").fetchSemanticsNodes().isNotEmpty()
-            }
-            composeRule.onNodeWithText("Εξαγωγή & Ενημέρωση ιστορικού")
+            composeRule.onNodeWithText("Διαχείριση Δεδομένων")
                 .performScrollTo()
                 .performClick()
 
@@ -226,6 +221,33 @@ class RotationStateRetentionInstrumentedTest {
             )
             assertTrue(layouts.isNotEmpty())
             assertTrue(!layouts.first().hasVisualOverflow)
+        }
+    }
+
+    @Test
+    fun calendarTopBarDataManagementNavigationSurvivesActivityRecreate() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithText("Μηνιαίο ημερολόγιο").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("Μηνιαίο ημερολόγιο").performClick()
+
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithText("Σύνοψη μήνα", substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithContentDescription("Διαχείριση δεδομένων").performClick()
+
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithText("Διαχείριση Δεδομένων").fetchSemanticsNodes().isNotEmpty()
+            }
+
+            scenario.recreate()
+
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithText("Διαχείριση Δεδομένων").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("Διαχείριση Δεδομένων").assertIsDisplayed()
+            composeRule.onNodeWithText("Μηνιαίο ημερολόγιο").assertDoesNotExist()
         }
     }
 }

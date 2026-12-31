@@ -391,7 +391,7 @@ fun BabyProfileScreen(
                         .height(54.dp),
                 )
 
-                if (!uiState.isOnboarding) {
+                if (!uiState.isOnboarding && uiState.requiresBirthDateCompletion) {
                     HorizontalDivider(
                         modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
                         thickness = 0.75.dp,
