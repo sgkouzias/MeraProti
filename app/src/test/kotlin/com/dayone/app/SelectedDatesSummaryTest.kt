@@ -633,23 +633,23 @@ class SelectedDatesSummaryTest {
 
         val girlWithGender = SummaryShareFormatter.formatSelectedDatesSummary(
             SelectedDatesShareSummaryInput(
-                babyName = "Ιωάννα",
+                babyName = "Μαρία",
                 babyGender = BabyGender.GIRL,
                 summary = summary,
             ),
         )
-        assertEquals("ΣΥΝΟΨΗ ΕΠΙΛΕΓΜΕΝΩΝ ΗΜΕΡΩΝ ΙΩΑΝΝΑΣ", girlWithGender.lines()[0])
+        assertEquals("ΣΥΝΟΨΗ ΕΠΙΛΕΓΜΕΝΩΝ ΗΜΕΡΩΝ ΜΑΡΙΑΣ", girlWithGender.lines()[0])
         assertEquals("Ημερομηνίες: 09/12 – 12/12/2026 (4 ημέρες)", girlWithGender.lines()[1])
         assertEquals("────────────────────", girlWithGender.lines()[2])
 
         val girlWithoutGender = SummaryShareFormatter.formatSelectedDatesSummary(
             SelectedDatesShareSummaryInput(
-                babyName = "Ιωάννα",
+                babyName = "Μαρία",
                 babyGender = null,
                 summary = summary,
             ),
         )
-        assertEquals("ΣΥΝΟΨΗ ΕΠΙΛΕΓΜΕΝΩΝ ΗΜΕΡΩΝ ΙΩΑΝΝΑΣ", girlWithoutGender.lines()[0])
+        assertEquals("ΣΥΝΟΨΗ ΕΠΙΛΕΓΜΕΝΩΝ ΗΜΕΡΩΝ ΜΑΡΙΑΣ", girlWithoutGender.lines()[0])
         assertEquals("Ημερομηνίες: 09/12 – 12/12/2026 (4 ημέρες)", girlWithoutGender.lines()[1])
         assertEquals("────────────────────", girlWithoutGender.lines()[2])
 
@@ -729,7 +729,7 @@ class SelectedDatesSummaryTest {
 
         val summaryText = SummaryShareFormatter.formatSelectedDatesSummary(
             SelectedDatesShareSummaryInput(
-                babyName = "Ιωάννα",
+                babyName = "Μαρία",
                 babyGender = BabyGender.GIRL,
                 summary = summary,
             ),
@@ -744,7 +744,7 @@ class SelectedDatesSummaryTest {
         }
         assertEquals(
             listOf(
-                FontWeight.Bold to "ΣΥΝΟΨΗ ΕΠΙΛΕΓΜΕΝΩΝ ΗΜΕΡΩΝ ΙΩΑΝΝΑΣ",
+                FontWeight.Bold to "ΣΥΝΟΨΗ ΕΠΙΛΕΓΜΕΝΩΝ ΗΜΕΡΩΝ ΜΑΡΙΑΣ",
                 FontWeight.Bold to "Ημερομηνίες: 09/12 – 12/12/2026 (4 ημέρες)",
             ),
             boldSpans,

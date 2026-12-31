@@ -217,7 +217,7 @@ class DaySummaryShareTest {
         val date = LocalDate.of(2026, 12, 18)
         val state = DayEntryUiState(
             date = date,
-            babyName = "Ιωάννα",
+            babyName = "Μαρία",
             babyGender = BabyGender.GIRL,
             feedingSlots = listOf(
                 FeedingSlot(

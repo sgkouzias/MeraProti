@@ -178,9 +178,6 @@ data class DayEntryUiState(
     val previewWeightKgLabel: String?
         get() = previewWeightGrams?.let(GreekFormatters::formatWeightKg)
 
-    val previewWeightKg: Float?
-        get() = previewWeightGrams?.let { it / 1000f }
-
     val previewHeightMm: Int?
         get() = (HeightFormatter.parseInputCm(heightCmText) as? HeightInputParseResult.Parsed)?.heightMm
 

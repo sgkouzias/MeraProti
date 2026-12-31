@@ -4,10 +4,17 @@
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-31
+
+- **Responsive εισαγωγική οθόνη:** Αντικαταστάθηκε το σταθερό ύψος της κάρτας λογοτύπου με αναλογικά όρια (`heightIn` / `ContentScale.Fit`), `systemBarsPadding()`, `navigationBarsPadding()`, `verticalScroll` και δυναμικό spacing ώστε να προβάλλεται ολόκληρο το λογότυπο χωρίς αποκοπή σε μικρές, κανονικές και landscape οθόνες.
+- **Ευδιάκριτα `OutlinedButton` στις δευτερεύουσες ενέργειες:** Τα **«Στοιχεία νεογνού»** και **«Διαχείριση Δεδομένων»** μετατράπηκαν σε `OutlinedButton` (`minHeight = 48.dp`, λεπτό περίγραμμα, ελαφρύ `containerColor`, χωρίς `Ellipsis`), διατηρώντας καθαρή οπτική ιεραρχία κάτω από τα *«Μηνιαίο ημερολόγιο»* και *«Σημερινή καταγραφή»*.
+- **Καθαρισμός & ευθυγράμμιση τεκμηρίωσης:** Αφαιρέθηκε κάθε προσωπικό όνομα από `CHANGELOG.md`, release notes και tests, αφαιρέθηκε περιττός/νεκρός κώδικας και ευθυγραμμίστηκαν τα `PRIVACY_POLICY.md`, `SECURITY.md`, `docs/MIGRATION_AND_RELEASE.md` και `docs/qa-checklist.md`.
+- **Έλεγχοι & έκδοση `1.2.3`:** Προστέθηκαν unit και Compose UI / `ActivityScenario.recreate()` tests (compact ύψος, `fontScale 1.5f`, landscape), επιβεβαιώθηκαν πανομοιότυπα `SHA-256` checksums για `res/drawable*` και αναβαθμίστηκε η έκδοση σε `1.2.3` (`versionCode = 31`).
+
 ## [1.2.2] - 2026-12-31
 
 - **`ON_RESUME` συγχρονισμός γονέων με κοινό cooldown:** Προστέθηκε `Lifecycle.Event.ON_RESUME` trigger μέσω `LocalLifecycleOwner` / `LifecycleEventObserver` (με καθαρό `onDispose`), ώστε η επιστροφή από το background χωρίς `Activity.recreate()` να ελέγχει για αλλαγές στο `meraproti-sync.json`, με το ίδιο cooldown εισόδου (`60″`), single-flight guard (`isSyncing`), σεβασμό offline/SAF αδειών, optimistic re-read (SHA-256) και merge ανά `UUID` / `revision` / `deviceId` / `deletedAt` (90 ημερών).
-- **«Διαχείριση Δεδομένων» & 4 εικονίδια στο top bar του μήνα:** Προστέθηκε κουμπί **«Διαχείριση Δεδομένων»** στην αρχική οθόνη ακριβώς κάτω από τα «Στοιχεία νεογνού» και 4ο εικονίδιο πρόσβασης στο top bar του μήνα (με αναλλοίωτα `22.dp` glyphs, σαφή ελληνικά `contentDescription` και συμπαγές spacing/padding ώστε *«Μέρα Πρώτη»* και *«Ημερολόγιο της Ιωάννας»* να μη κόβονται σε `fontScale 1.5f` ή περιστροφή), συγκεντρώνοντας εκεί τις λειτουργίες εξαγωγής, backup ZIP, SAF sync και επαναφοράς χωρίς αλλαγή routes/deep links.
+- **«Διαχείριση Δεδομένων» & 4 εικονίδια στο top bar του μήνα:** Προστέθηκε κουμπί **«Διαχείριση Δεδομένων»** στην αρχική οθόνη ακριβώς κάτω από τα «Στοιχεία νεογνού» και 4ο εικονίδιο πρόσβασης στο top bar του μήνα (με αναλλοίωτα `22.dp` glyphs, σαφή ελληνικά `contentDescription` και συμπαγές spacing/padding ώστε *«Μέρα Πρώτη»* και *«Ημερολόγιο νεογνού»* να μη κόβονται σε `fontScale 1.5f` ή περιστροφή), συγκεντρώνοντας εκεί τις λειτουργίες εξαγωγής, backup ZIP, SAF sync και επαναφοράς χωρίς αλλαγή routes/deep links.
 - **Έλεγχοι & έκδοση `1.2.2`:** Προστέθηκαν unit & Compose UI tests (`ON_RESUME` cooldown/single-flight/dispose, αποτροπή διπλού sync σε `recreate`, πλοήγηση στη «Διαχείριση Δεδομένων», μηδενική αποκοπή top bar σε `320.dp`/`360.dp`, `fontScale 1.5f` και landscape), επαληθεύτηκαν πανομοιότυπα `SHA-256` checksums για `res/drawable*`, και αναβαθμίστηκε η έκδοση σε `1.2.2` (`versionCode = 30`).
 
 ## [1.2.1] - 2026-12-30

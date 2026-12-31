@@ -84,6 +84,7 @@ import com.dayone.app.ui.components.CompactIconButton
 import com.dayone.app.ui.components.RetainedAnimatedVisibility
 import com.dayone.app.ui.components.SummaryShareDialog
 import com.dayone.app.ui.share.SummarySharePayload
+import com.dayone.app.ui.sheets.DriveSyncWarningBanner
 import com.dayone.app.ui.theme.DayOneMotion
 import com.dayone.app.ui.theme.SunGold
 import com.dayone.app.ui.theme.calendarBrandTitleColors
@@ -242,7 +243,7 @@ fun CalendarScreen(
                 MonthlySummaryCard(uiState = uiState, isDarkTheme = isDarkTheme)
 
                 if (uiState.showDriveSyncWarning) {
-                    com.dayone.app.ui.sheets.DriveSyncWarningBanner(
+                    DriveSyncWarningBanner(
                         onOpenSettings = onOpenGoogleSheetsSync,
                     )
                 }

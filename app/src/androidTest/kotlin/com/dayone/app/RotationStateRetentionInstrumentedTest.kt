@@ -1,8 +1,13 @@
 package com.dayone.app
 
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -12,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -24,6 +30,9 @@ import com.dayone.app.ui.sheets.DRIVE_SYNC_CREATE_BUTTON_TEXT_TAG
 import com.dayone.app.ui.sheets.DRIVE_SYNC_OPT_IN_DIALOG_TAG
 import com.dayone.app.ui.sheets.DRIVE_SYNC_PICK_BUTTON_TEXT_TAG
 import com.dayone.app.ui.util.GreekFormatters
+import com.dayone.app.ui.welcome.WELCOME_BABY_PROFILE_BUTTON_TAG
+import com.dayone.app.ui.welcome.WELCOME_DATA_MANAGEMENT_BUTTON_TAG
+import com.dayone.app.ui.welcome.WELCOME_LOGO_CARD_TAG
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -248,6 +257,58 @@ class RotationStateRetentionInstrumentedTest {
             }
             composeRule.onNodeWithText("Διαχείριση Δεδομένων").assertIsDisplayed()
             composeRule.onNodeWithText("Μηνιαίο ημερολόγιο").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun welcomeScreenLogoAndOutlinedActionsSurviveActivityRecreate() {
+        val isButton = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            repeat(2) { iteration ->
+                val phase = if (iteration == 0) "initial" else "recreated"
+                composeRule.waitUntil(timeoutMillis = 10_000L) {
+                    composeRule.onAllNodesWithTag(WELCOME_LOGO_CARD_TAG).fetchSemanticsNodes().isNotEmpty()
+                }
+                val logoBounds = composeRule.onNodeWithTag(WELCOME_LOGO_CARD_TAG)
+                    .performScrollTo()
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Expected visible logo card ($phase): $logoBounds",
+                    logoBounds.bottom - logoBounds.top >= 111.5.dp,
+                )
+
+                listOf(
+                    WELCOME_BABY_PROFILE_BUTTON_TAG to "Στοιχεία νεογνού",
+                    WELCOME_DATA_MANAGEMENT_BUTTON_TAG to "Διαχείριση Δεδομένων",
+                ).forEach { (tag, label) ->
+                    val buttonBounds = composeRule.onNodeWithTag(tag)
+                        .performScrollTo()
+                        .assertIsDisplayed()
+                        .assert(isButton)
+                        .getUnclippedBoundsInRoot()
+                    assertTrue(
+                        "Expected '$label' height >= 48.dp ($phase), got ${buttonBounds.bottom - buttonBounds.top}",
+                        buttonBounds.bottom - buttonBounds.top >= 48.dp,
+                    )
+                    val textNode = composeRule.onNodeWithText(label, useUnmergedTree = true)
+                        .performScrollTo()
+                        .assertIsDisplayed()
+                    val layouts = mutableListOf<TextLayoutResult>()
+                    assertTrue(
+                        textNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+                            .action?.invoke(layouts) == true,
+                    )
+                    val layout = layouts.first()
+                    assertEquals("Expected single line '$label' ($phase)", 1, layout.lineCount)
+                    assertTrue("Expected no ellipsis '$label' ($phase)", !layout.isLineEllipsized(0))
+                    assertTrue("Expected no visual overflow '$label' ($phase)", !layout.hasVisualOverflow)
+                }
+
+                if (iteration == 0) {
+                    scenario.recreate()
+                }
+            }
         }
     }
 }

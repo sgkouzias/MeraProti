@@ -85,7 +85,7 @@ class BabyTitleFormatterTest {
 
     @Test
     fun `inflects Greek names to genitive when gender is omitted with safe fallback`() {
-        assertEquals("Ιωάννας", BabyTitleFormatter.inflectGreekNameToGenitive("Ιωάννα", null))
+        assertEquals("Μαρίας", BabyTitleFormatter.inflectGreekNameToGenitive("Μαρία", null))
         assertEquals("Ελένης", BabyTitleFormatter.inflectGreekNameToGenitive("Ελένη", null))
         assertEquals("Νίκου", BabyTitleFormatter.inflectGreekNameToGenitive("Νίκος", null))
         assertEquals("Γιάννη", BabyTitleFormatter.inflectGreekNameToGenitive("Γιάννης", null))

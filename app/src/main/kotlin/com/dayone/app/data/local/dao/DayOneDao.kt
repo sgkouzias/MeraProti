@@ -200,9 +200,6 @@ interface DayOneDao {
         syncDaySupplementMl(slot.dayDate)
     }
 
-    @Query("DELETE FROM feeding_slots WHERE id = :slotId")
-    suspend fun deleteFeedingSlot(slotId: Long)
-
     @Query("DELETE FROM feeding_slots WHERE dayDate = :date")
     suspend fun deleteFeedingSlotsForDay(date: String)
 
@@ -298,15 +295,6 @@ interface DayOneDao {
 
     @Query("DELETE FROM feeding_slots WHERE deletedAtEpochMs IS NOT NULL AND deletedAtEpochMs <= :cutoffEpochMs")
     suspend fun purgeExpiredFeedingTombstones(cutoffEpochMs: Long)
-
-    @Transaction
-    suspend fun deleteSlotAndSyncTotal(slotId: Long) {
-        val dayDate = getSlotDateById(slotId)
-        deleteFeedingSlot(slotId)
-        if (dayDate != null) {
-            syncDaySupplementMl(dayDate)
-        }
-    }
 
     @Transaction
     suspend fun softDeleteSlotAndSyncTotal(slotId: Long, deletedAtEpochMs: Long, deviceId: String) {

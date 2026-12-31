@@ -42,7 +42,6 @@ internal object CalendarAdaptiveBounds {
     val LANDSCAPE_MIN_WIDTH: Dp = 560.dp
     val EXPANDED_MIN_SHORT_SIDE: Dp = 600.dp
     const val MIN_FONT_SCALE = 1.0f
-    const val MAX_FONT_SCALE = 1.5f
     const val MAX_COMPACT_CELL_FONT_SCALE = 1.30f
     const val MAX_EXPANDED_CELL_FONT_SCALE = 1.40f
 }

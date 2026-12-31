@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
@@ -90,7 +91,7 @@ fun DayOneApp(container: AppContainer) {
         initialValue = ProfileLoadState.Loading,
     )
     val syncRuntimeState by container.driveSyncCoordinator.state.collectAsStateWithLifecycle()
-    val appCoroutineScope = androidx.compose.runtime.rememberCoroutineScope()
+    val appCoroutineScope = rememberCoroutineScope()
 
     DriveSyncOnResumeEffect(coordinator = container.driveSyncCoordinator)
 

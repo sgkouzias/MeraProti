@@ -1297,7 +1297,7 @@ class CalendarCellMixedFeedingsUiTest {
     @Test
     fun calendarTopBar_fourIconsAndTitleSubtitle_noTruncationAtFontScale15fAndLandscape() {
         val profile = BabyProfile(
-            name = "Ιωάννα",
+            name = "",
             gender = BabyGender.GIRL,
             birthDate = LocalDate.of(2026, 12, 1),
             isOnboardingCompleted = true,
@@ -1382,8 +1382,8 @@ class CalendarCellMixedFeedingsUiTest {
                 titleLayout.getLineRight(0) <= titleLayout.layoutInput.constraints.maxWidth + 1f,
             )
 
-            val subtitleLayout = getTextLayoutResult(subtitleNode, "Ημερολόγιο της Ιωάννας ($ctx)")
-            assertEquals("Ημερολόγιο της Ιωάννας", subtitleLayout.layoutInput.text.text)
+            val subtitleLayout = getTextLayoutResult(subtitleNode, "Ημερολόγιο νεογνού ($ctx)")
+            assertEquals("Ημερολόγιο νεογνού", subtitleLayout.layoutInput.text.text)
             assertEquals("Expected single line subtitle ($ctx)", 1, subtitleLayout.lineCount)
             assertTrue("Expected subtitle not ellipsized ($ctx)", !subtitleLayout.isLineEllipsized(0))
             assertTrue("Expected subtitle no width overflow ($ctx)", !subtitleLayout.didOverflowWidth)

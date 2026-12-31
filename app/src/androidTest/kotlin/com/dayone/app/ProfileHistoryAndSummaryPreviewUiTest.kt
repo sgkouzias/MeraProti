@@ -10,7 +10,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.ForcedSize
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -23,6 +29,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -41,7 +48,10 @@ import com.dayone.app.ui.share.DaySummaryShareManager
 import com.dayone.app.ui.share.SummarySharePayload
 import com.dayone.app.ui.theme.DayOneTheme
 import com.dayone.app.ui.welcome.WELCOME_BABY_PROFILE_BUTTON_TAG
+import com.dayone.app.ui.welcome.WELCOME_CALENDAR_BUTTON_TAG
 import com.dayone.app.ui.welcome.WELCOME_DATA_MANAGEMENT_BUTTON_TAG
+import com.dayone.app.ui.welcome.WELCOME_LOGO_CARD_TAG
+import com.dayone.app.ui.welcome.WELCOME_TODAY_ENTRY_BUTTON_TAG
 import com.dayone.app.ui.welcome.WelcomeScreen
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -340,7 +350,7 @@ class ProfileHistoryAndSummaryPreviewUiTest {
                     Box(modifier = modifier) {
                         WelcomeScreen(
                             isDarkTheme = false,
-                            calendarSubtitle = "Ημερολόγιο της Ιωάννας",
+                            calendarSubtitle = "Ημερολόγιο νεογνού",
                             onOpenCalendar = {},
                             onOpenTodayEntry = {},
                             onOpenBabyProfile = {},
@@ -385,6 +395,119 @@ class ProfileHistoryAndSummaryPreviewUiTest {
             .performScrollTo()
             .performClick()
         assertEquals(1, clicks.get())
+    }
+
+    @Test
+    fun welcomeScreen_responsiveLogoAndOutlinedActions_noClippingAtFontScale15fAndCompactHeight() {
+        val scenarios = listOf(
+            Triple(DpSize(320.dp, 540.dp), false, "compact_light"),
+            Triple(DpSize(320.dp, 540.dp), true, "compact_dark"),
+            Triple(DpSize(360.dp, 760.dp), false, "normal_light"),
+            Triple(DpSize(720.dp, 360.dp), false, "landscape_light"),
+            Triple(DpSize(720.dp, 360.dp), true, "landscape_dark"),
+        )
+        var currentSize by mutableStateOf(scenarios.first().first)
+        var currentDark by mutableStateOf(scenarios.first().second)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(
+                    density = baseDensity.density,
+                    fontScale = 1.5f,
+                ),
+            ) {
+                DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(currentSize)) {
+                    DayOneTheme(darkTheme = currentDark) {
+                        WelcomeScreen(
+                            isDarkTheme = currentDark,
+                            calendarSubtitle = "Ημερολόγιο νεογνού",
+                            onOpenCalendar = {},
+                            onOpenTodayEntry = {},
+                            onOpenBabyProfile = {},
+                            onOpenDataManagement = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        val isButton = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
+        val actionLabels = listOf(
+            "Μηνιαίο ημερολόγιο",
+            "Σημερινή καταγραφή",
+            "Στοιχεία νεογνού",
+            "Διαχείριση Δεδομένων",
+        )
+
+        for ((size, dark, label) in scenarios) {
+            composeRule.runOnIdle {
+                currentSize = size
+                currentDark = dark
+            }
+            composeRule.waitForIdle()
+
+            val logoCard = composeRule.onNodeWithTag(WELCOME_LOGO_CARD_TAG)
+                .performScrollTo()
+                .assertIsDisplayed()
+            val logoBounds = logoCard.getUnclippedBoundsInRoot()
+            val logoWidth = logoBounds.right - logoBounds.left
+            val logoHeight = logoBounds.bottom - logoBounds.top
+            assertTrue(
+                "Expected square logo card ($label): width=$logoWidth, height=$logoHeight",
+                kotlin.math.abs((logoWidth - logoHeight).value) <= 1f,
+            )
+            assertTrue(
+                "Expected logo height in 112..260.dp ($label), got $logoHeight",
+                logoHeight >= 111.5.dp && logoHeight <= 260.5.dp,
+            )
+            assertTrue(
+                "Expected logo inside viewport width ($label): right=${logoBounds.right}, max=${size.width}",
+                logoBounds.right <= size.width + 1.dp,
+            )
+
+            val calendarButton = composeRule.onNodeWithTag(WELCOME_CALENDAR_BUTTON_TAG)
+                .performScrollTo()
+                .assertIsDisplayed()
+            val todayButton = composeRule.onNodeWithTag(WELCOME_TODAY_ENTRY_BUTTON_TAG)
+                .performScrollTo()
+                .assertIsDisplayed()
+            val profileButton = composeRule.onNodeWithTag(WELCOME_BABY_PROFILE_BUTTON_TAG)
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assert(isButton)
+            val dataButton = composeRule.onNodeWithTag(WELCOME_DATA_MANAGEMENT_BUTTON_TAG)
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assert(isButton)
+
+            val calendarBounds = calendarButton.getUnclippedBoundsInRoot()
+            val todayBounds = todayButton.getUnclippedBoundsInRoot()
+            val profileBounds = profileButton.getUnclippedBoundsInRoot()
+            val dataBounds = dataButton.getUnclippedBoundsInRoot()
+
+            assertTrue("Expected profile min height >= 48.dp ($label)", profileBounds.bottom - profileBounds.top >= 48.dp)
+            assertTrue("Expected data min height >= 48.dp ($label)", dataBounds.bottom - dataBounds.top >= 48.dp)
+            assertTrue("Expected today below calendar ($label)", todayBounds.top >= calendarBounds.bottom)
+            assertTrue("Expected profile below today ($label)", profileBounds.top >= todayBounds.bottom)
+            assertTrue("Expected data below profile ($label)", dataBounds.top >= profileBounds.bottom)
+
+            for (text in actionLabels) {
+                val node = composeRule.onNodeWithText(text, useUnmergedTree = true)
+                    .performScrollTo()
+                    .assertIsDisplayed()
+                val layouts = mutableListOf<TextLayoutResult>()
+                assertTrue(
+                    "Expected GetTextLayoutResult for '$text' ($label)",
+                    node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+                        .action?.invoke(layouts) == true,
+                )
+                val layout = layouts.first()
+                assertEquals("Expected single line for '$text' ($label)", 1, layout.lineCount)
+                assertTrue("Expected no ellipsis for '$text' ($label)", !layout.isLineEllipsized(0))
+                assertTrue("Expected no visual overflow for '$text' ($label)", !layout.hasVisualOverflow)
+            }
+        }
     }
 
     @Test

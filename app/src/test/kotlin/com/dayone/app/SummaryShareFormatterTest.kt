@@ -452,7 +452,7 @@ class SummaryShareFormatterTest {
 
         val girlWithGender = SummaryShareFormatter.formatDaySummary(
             DayShareSummaryInput(
-                babyName = "Ιωάννα",
+                babyName = "Μαρία",
                 babyGender = BabyGender.GIRL,
                 date = date,
                 feedingCount = 7,
@@ -464,13 +464,13 @@ class SummaryShareFormatterTest {
                 weightDelta = null,
             ),
         )
-        assertEquals("ΣΥΝΟΨΗ ΗΜΕΡΑΣ ΙΩΑΝΝΑΣ", girlWithGender.lines()[0])
+        assertEquals("ΣΥΝΟΨΗ ΗΜΕΡΑΣ ΜΑΡΙΑΣ", girlWithGender.lines()[0])
         assertEquals("Ημερομηνία: 18/12/2026", girlWithGender.lines()[1])
         assertEquals("────────────────────", girlWithGender.lines()[2])
 
         val girlWithoutGender = SummaryShareFormatter.formatDaySummary(
             DayShareSummaryInput(
-                babyName = "Ιωάννα",
+                babyName = "Μαρία",
                 babyGender = null,
                 date = date,
                 feedingCount = 7,
@@ -482,7 +482,7 @@ class SummaryShareFormatterTest {
                 weightDelta = null,
             ),
         )
-        assertEquals("ΣΥΝΟΨΗ ΗΜΕΡΑΣ ΙΩΑΝΝΑΣ", girlWithoutGender.lines()[0])
+        assertEquals("ΣΥΝΟΨΗ ΗΜΕΡΑΣ ΜΑΡΙΑΣ", girlWithoutGender.lines()[0])
         assertEquals("Ημερομηνία: 18/12/2026", girlWithoutGender.lines()[1])
         assertEquals("────────────────────", girlWithoutGender.lines()[2])
 
@@ -583,17 +583,17 @@ class SummaryShareFormatterTest {
 
         val uiState = DayEntryUiState(
             date = date,
-            babyName = "Ιωάννα",
+            babyName = "Μαρία",
             babyGender = BabyGender.GIRL,
         )
-        assertTrue(uiState.shareSummaryText.startsWith("ΣΥΝΟΨΗ ΗΜΕΡΑΣ ΙΩΑΝΝΑΣ\nΗμερομηνία: 18/12/2026\n────────────────────"))
+        assertTrue(uiState.shareSummaryText.startsWith("ΣΥΝΟΨΗ ΗΜΕΡΑΣ ΜΑΡΙΑΣ\nΗμερομηνία: 18/12/2026\n────────────────────"))
     }
 
     @Test
     fun `buildStyledSummaryText bolds only the first two lines while preserving plain text`() {
         val summaryText = SummaryShareFormatter.formatDaySummary(
             DayShareSummaryInput(
-                babyName = "Ιωάννα",
+                babyName = "Μαρία",
                 babyGender = BabyGender.GIRL,
                 date = LocalDate.of(2026, 12, 18),
                 feedingCount = 4,
@@ -615,7 +615,7 @@ class SummaryShareFormatterTest {
         }
         assertEquals(
             listOf(
-                FontWeight.Bold to "ΣΥΝΟΨΗ ΗΜΕΡΑΣ ΙΩΑΝΝΑΣ",
+                FontWeight.Bold to "ΣΥΝΟΨΗ ΗΜΕΡΑΣ ΜΑΡΙΑΣ",
                 FontWeight.Bold to "Ημερομηνία: 18/12/2026",
             ),
             boldSpans,
@@ -631,7 +631,7 @@ class SummaryShareFormatterTest {
     fun `formatPeriodSummary formats personal genitive header with and without gender and handles fallbacks`() {
         val girlWithGender = SummaryShareFormatter.formatPeriodSummary(
             PeriodShareSummaryInput(
-                babyName = "Ιωάννα",
+                babyName = "Μαρία",
                 babyGender = BabyGender.GIRL,
                 periodLabel = "Δεκέμβριος 2026",
                 loggedDaysCount = 13,
@@ -643,14 +643,14 @@ class SummaryShareFormatterTest {
                 latestWeightDelta = null,
             ),
         )
-        assertEquals("ΣΥΝΟΨΗ ΜΗΝΑ ΙΩΑΝΝΑΣ", girlWithGender.lines()[0])
+        assertEquals("ΣΥΝΟΨΗ ΜΗΝΑ ΜΑΡΙΑΣ", girlWithGender.lines()[0])
         assertEquals("Μήνας: Δεκέμβριος 2026", girlWithGender.lines()[1])
         assertEquals("(13 ημέρες)", girlWithGender.lines()[2])
         assertEquals("────────────────────", girlWithGender.lines()[3])
 
         val girlWithoutGender = SummaryShareFormatter.formatPeriodSummary(
             PeriodShareSummaryInput(
-                babyName = "Ιωάννα",
+                babyName = "Μαρία",
                 babyGender = null,
                 periodLabel = "Δεκέμβριος 2026",
                 loggedDaysCount = 13,
@@ -662,7 +662,7 @@ class SummaryShareFormatterTest {
                 latestWeightDelta = null,
             ),
         )
-        assertEquals("ΣΥΝΟΨΗ ΜΗΝΑ ΙΩΑΝΝΑΣ", girlWithoutGender.lines()[0])
+        assertEquals("ΣΥΝΟΨΗ ΜΗΝΑ ΜΑΡΙΑΣ", girlWithoutGender.lines()[0])
 
         val boyWithGender = SummaryShareFormatter.formatPeriodSummary(
             PeriodShareSummaryInput(
@@ -774,12 +774,12 @@ class SummaryShareFormatterTest {
                 ),
             ),
             priorWeight = null,
-            babyProfile = BabyProfile(name = "Ιωάννα", gender = BabyGender.GIRL),
+            babyProfile = BabyProfile(name = "Μαρία", gender = BabyGender.GIRL),
             resolveWeightCarryForward = ResolveWeightCarryForwardUseCase(),
         )
         assertTrue(
             calendarState.periodShareSummaryText.startsWith(
-                "ΣΥΝΟΨΗ ΜΗΝΑ ΙΩΑΝΝΑΣ\nΜήνας: Δεκέμβριος 2026\n(1 ημέρα)\n────────────────────",
+                "ΣΥΝΟΨΗ ΜΗΝΑ ΜΑΡΙΑΣ\nΜήνας: Δεκέμβριος 2026\n(1 ημέρα)\n────────────────────",
             ),
         )
     }
@@ -788,7 +788,7 @@ class SummaryShareFormatterTest {
     fun `buildStyledSummaryText bolds first two lines of monthly summary while preserving plain text`() {
         val summaryText = SummaryShareFormatter.formatPeriodSummary(
             PeriodShareSummaryInput(
-                babyName = "Ιωάννα",
+                babyName = "Μαρία",
                 babyGender = BabyGender.GIRL,
                 periodLabel = "Δεκέμβριος 2026",
                 loggedDaysCount = 13,
@@ -810,7 +810,7 @@ class SummaryShareFormatterTest {
         }
         assertEquals(
             listOf(
-                FontWeight.Bold to "ΣΥΝΟΨΗ ΜΗΝΑ ΙΩΑΝΝΑΣ",
+                FontWeight.Bold to "ΣΥΝΟΨΗ ΜΗΝΑ ΜΑΡΙΑΣ",
                 FontWeight.Bold to "Μήνας: Δεκέμβριος 2026",
             ),
             boldSpans,

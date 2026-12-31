@@ -79,13 +79,17 @@ import com.dayone.app.ui.components.DayOneSectionCard
 import com.dayone.app.ui.components.RetainedAnimatedVisibility
 import com.dayone.app.ui.theme.DayOneMotion
 import com.dayone.app.ui.theme.TABULAR_NUMBERS_FEATURE
+import com.dayone.app.ui.theme.dayOneScaffoldWindowInsets
+import com.dayone.app.ui.theme.dayOneTopAppBarWindowInsets
 import com.dayone.app.ui.theme.performConfirm
 import com.dayone.app.ui.theme.tabularNumbers
 
 private const val SYNC_LOG_TAG = "GoogleSheetsSyncScreen"
 
 /**
- * Screen for local offline `.xlsx`/`.csv` export, import preview/confirmation, and double-confirmed
+ * «Διαχείριση Δεδομένων» screen for full `.zip` backup/auto-backup, offline `.xlsx`/`.csv`
+ * export and import with preview/confirmation, opt-in Google Drive SAF record sync
+ * (`meraproti-sync.json`, separate from `.zip` backups and excluding photos), and double-confirmed
  * full data reset.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -191,10 +195,10 @@ fun GoogleSheetsSyncScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = com.dayone.app.ui.theme.dayOneScaffoldWindowInsets(),
+        contentWindowInsets = dayOneScaffoldWindowInsets(),
         topBar = {
             TopAppBar(
-                windowInsets = com.dayone.app.ui.theme.dayOneTopAppBarWindowInsets(),
+                windowInsets = dayOneTopAppBarWindowInsets(),
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                 ),
