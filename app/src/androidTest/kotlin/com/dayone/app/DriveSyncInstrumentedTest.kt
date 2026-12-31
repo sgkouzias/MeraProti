@@ -17,6 +17,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -26,14 +30,21 @@ import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.domain.model.BabyProfile
 import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
+import com.dayone.app.domain.sync.DriveSyncCoordinator
 import com.dayone.app.domain.sync.DriveSyncSettings
 import com.dayone.app.domain.sync.ProfileConflictPrompt
 import com.dayone.app.domain.sync.SYNC_FILE_DEFAULT_NAME
 import com.dayone.app.domain.sync.SyncFeedingRecord
+import com.dayone.app.domain.sync.SyncFileGateway
+import com.dayone.app.domain.sync.SyncFileReadResult
+import com.dayone.app.domain.sync.SyncFileWriteResult
 import com.dayone.app.domain.sync.SyncInfantRecord
 import com.dayone.app.domain.sync.SyncRecordMeta
+import com.dayone.app.domain.sync.SyncSettingsStore
+import com.dayone.app.domain.sync.SyncSnapshotCodec
 import com.dayone.app.domain.sync.SyncUuidGenerator
 import com.dayone.app.domain.sync.TOMBSTONE_RETENTION_MS
+import com.dayone.app.ui.DriveSyncOnResumeEffect
 import com.dayone.app.ui.sheets.DRIVE_SYNC_CANCEL_BUTTON_TAG
 import com.dayone.app.ui.sheets.DRIVE_SYNC_CREATE_BUTTON_TEXT_TAG
 import com.dayone.app.ui.sheets.DRIVE_SYNC_EXISTING_BUTTON_TEXT_TAG
@@ -47,6 +58,12 @@ import com.dayone.app.ui.sheets.DriveSyncOptInDialog
 import com.dayone.app.ui.sheets.PROFILE_CONFLICT_DIALOG_TAG
 import com.dayone.app.ui.sheets.ProfileConflictDialog
 import com.dayone.app.ui.theme.DayOneTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -62,6 +79,7 @@ import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Instrumented Room & Compose UI tests for `v1.2.0`/`v1.2.1` Drive SAF record-level sync:
@@ -333,6 +351,206 @@ class DriveSyncInstrumentedTest {
                 "Expected line $idx within layout box width for $tag ($context): $metrics",
                 layout.getLineRight(idx) <= boxW + 1f,
             )
+        }
+    }
+
+    private class TestLifecycleOwner : LifecycleOwner {
+        val registry = LifecycleRegistry(this)
+        override val lifecycle: Lifecycle get() = registry
+    }
+
+    private class InstrumentedMutableClock(
+        @Volatile var currentEpochMs: Long,
+        private val zoneId: ZoneId,
+    ) : Clock() {
+        override fun getZone(): ZoneId = zoneId
+        override fun withZone(zone: ZoneId): Clock = InstrumentedMutableClock(currentEpochMs, zone)
+        override fun instant(): Instant = Instant.ofEpochMilli(currentEpochMs)
+    }
+
+    private class CountingSyncSettingsStore(deviceId: String, uri: String) : SyncSettingsStore {
+        private val state = MutableStateFlow(
+            DriveSyncSettings(
+                deviceId = deviceId,
+                syncEnabled = true,
+                syncFileUri = uri,
+                syncFileDisplayName = SYNC_FILE_DEFAULT_NAME,
+            ),
+        )
+        override fun observeSettings(): Flow<DriveSyncSettings> = state
+        override suspend fun getSettings(): DriveSyncSettings = state.value
+        override suspend fun getOrCreateDeviceId(): String = state.value.deviceId
+        override suspend fun setLinkedFile(uri: String, displayName: String, enableSync: Boolean) {
+            state.value = state.value.copy(syncFileUri = uri, syncFileDisplayName = displayName, syncEnabled = enableSync)
+        }
+        override suspend fun setSyncEnabled(enabled: Boolean) {
+            state.value = state.value.copy(syncEnabled = enabled)
+        }
+        override suspend fun markPendingLocalChanges(pending: Boolean) {
+            state.value = state.value.copy(hasPendingLocalChanges = pending)
+        }
+        override suspend fun recordSyncSuccess(epochMs: Long, markFirstSyncCompleted: Boolean) {
+            state.value = state.value.copy(
+                lastSyncSuccessEpochMs = epochMs,
+                lastSyncAttemptEpochMs = epochMs,
+                lastSyncError = null,
+                isPermissionRevoked = false,
+                hasPendingLocalChanges = false,
+                hasCompletedFirstSync = state.value.hasCompletedFirstSync || markFirstSyncCompleted,
+            )
+        }
+        override suspend fun recordSyncFailure(attemptEpochMs: Long, errorMessage: String, permissionRevoked: Boolean) {
+            state.value = state.value.copy(
+                lastSyncAttemptEpochMs = attemptEpochMs,
+                lastSyncError = errorMessage,
+                isPermissionRevoked = permissionRevoked,
+            )
+        }
+        override suspend fun clearSyncError() {
+            state.value = state.value.copy(lastSyncError = null, isPermissionRevoked = false)
+        }
+        override suspend fun clearOnAppReset() {
+            state.value = DriveSyncSettings(deviceId = state.value.deviceId)
+        }
+    }
+
+    private class CountingSyncGateway : SyncFileGateway {
+        val readCount = AtomicInteger(0)
+        override fun hasPersistedReadWritePermission(uriString: String): Boolean = true
+        override fun releasePersistableDocumentPermission(uriString: String?) = Unit
+        override suspend fun readFile(uriString: String): SyncFileReadResult {
+            readCount.incrementAndGet()
+            return SyncFileReadResult.Content(ByteArray(0), SyncSnapshotCodec.sha256Hex(ByteArray(0)))
+        }
+        override suspend fun writeFile(uriString: String, bytes: ByteArray): SyncFileWriteResult =
+            SyncFileWriteResult.Success(SyncSnapshotCodec.sha256Hex(bytes))
+    }
+
+    @Test
+    fun driveSyncOnResumeEffect_triggersOnResume_respectsSharedCooldown_andDisposesCleanly() {
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val clock = InstrumentedMutableClock(fixedInstant.toEpochMilli(), ZoneId.of("Europe/Athens"))
+        val gateway = CountingSyncGateway()
+        val coordinator = DriveSyncCoordinator(
+            repository = repository,
+            settingsStore = CountingSyncSettingsStore(deviceA, "content://test/$SYNC_FILE_DEFAULT_NAME"),
+            fileGateway = gateway,
+            createPreSyncLocalBackup = { Result.success(it) },
+            scope = testScope,
+            clock = clock,
+            entryCooldownMs = 60_000L,
+        )
+        val owner = TestLifecycleOwner()
+        var mounted by mutableStateOf(true)
+
+        try {
+            composeRule.runOnIdle {
+                owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+                owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+            }
+            composeRule.setContent {
+                CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                    if (mounted) {
+                        DriveSyncOnResumeEffect(coordinator = coordinator)
+                    }
+                }
+            }
+
+            composeRule.runOnIdle {
+                assertEquals(1, owner.registry.observerCount)
+                owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000L) { gateway.readCount.get() >= 1 }
+            val afterFirst = gateway.readCount.get()
+
+            // Return from background within 60 s -> suppressed by shared cooldown
+            composeRule.runOnIdle {
+                owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+                owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+                clock.currentEpochMs += 30_000L
+                owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+                owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+            }
+            composeRule.waitForIdle()
+            assertEquals(afterFirst, gateway.readCount.get())
+
+            // Return from background after cooldown elapses -> runs 2nd sync
+            composeRule.runOnIdle {
+                owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+                owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+                clock.currentEpochMs += 30_000L
+                owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+                owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000L) { gateway.readCount.get() > afterFirst }
+            val afterSecond = gateway.readCount.get()
+
+            // Unmount disposes observer cleanly -> subsequent ON_RESUME does not trigger sync
+            composeRule.runOnIdle { mounted = false }
+            composeRule.waitForIdle()
+            composeRule.runOnIdle {
+                assertEquals(0, owner.registry.observerCount)
+                owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+                owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+                clock.currentEpochMs += 120_000L
+                owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+                owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+            }
+            composeRule.waitForIdle()
+            assertEquals(afterSecond, gateway.readCount.get())
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun driveSyncOnResumeEffect_suppressesDuplicateSyncAcrossRecreateSimulation() {
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val clock = InstrumentedMutableClock(fixedInstant.toEpochMilli(), ZoneId.of("Europe/Athens"))
+        val gateway = CountingSyncGateway()
+        val coordinator = DriveSyncCoordinator(
+            repository = repository,
+            settingsStore = CountingSyncSettingsStore(deviceA, "content://test/$SYNC_FILE_DEFAULT_NAME"),
+            fileGateway = gateway,
+            createPreSyncLocalBackup = { Result.success(it) },
+            scope = testScope,
+            clock = clock,
+            entryCooldownMs = 60_000L,
+        )
+        val owner1 = TestLifecycleOwner()
+        val owner2 = TestLifecycleOwner()
+        var activeOwner by mutableStateOf(owner1)
+
+        try {
+            composeRule.runOnIdle {
+                owner1.registry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+                owner1.registry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+                owner1.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+                owner2.registry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+                owner2.registry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+            }
+            composeRule.setContent {
+                CompositionLocalProvider(LocalLifecycleOwner provides activeOwner) {
+                    DriveSyncOnResumeEffect(coordinator = coordinator)
+                }
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000L) { gateway.readCount.get() >= 1 }
+            val afterFirst = gateway.readCount.get()
+
+            // Simulate Activity.recreate(): dispose owner1 observer, attach fresh owner2 within cooldown
+            composeRule.runOnIdle {
+                activeOwner = owner2
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnIdle {
+                assertEquals(0, owner1.registry.observerCount)
+                assertEquals(1, owner2.registry.observerCount)
+                owner2.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+            }
+            composeRule.waitForIdle()
+            assertEquals(afterFirst, gateway.readCount.get())
+        } finally {
+            testScope.cancel()
         }
     }
 }

@@ -14,10 +14,12 @@ import com.dayone.app.domain.sync.SyncFileWriteResult
 import com.dayone.app.domain.sync.SyncRunResult
 import com.dayone.app.domain.sync.SyncSettingsStore
 import com.dayone.app.domain.sync.SyncSnapshotCodec
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -52,11 +54,29 @@ class DriveSyncCoordinatorTest {
     private val deviceA = "11111111-1111-1111-1111-11111111111a"
     private val deviceB = "22222222-2222-2222-2222-22222222222b"
 
+    private class MutableClock(
+        initialEpochMs: Long,
+        private val zoneId: ZoneId,
+    ) : Clock() {
+        @Volatile
+        private var currentEpochMs: Long = initialEpochMs
+
+        fun advanceBy(deltaMs: Long) {
+            currentEpochMs += deltaMs
+        }
+
+        override fun getZone(): ZoneId = zoneId
+        override fun withZone(zone: ZoneId): Clock = MutableClock(currentEpochMs, zone)
+        override fun instant(): Instant = Instant.ofEpochMilli(currentEpochMs)
+    }
+
     private class InMemoryDriveFile {
         var bytes: ByteArray = ByteArray(0)
         var readCount: Int = 0
         var writeCount: Int = 0
         var onBeforeSecondRead: (() -> Unit)? = null
+        var onFirstReadStarted: CompletableDeferred<Unit>? = null
+        var releaseFirstRead: CompletableDeferred<Unit>? = null
         var revoked: Boolean = false
         var failIo: Boolean = false
     }
@@ -74,6 +94,10 @@ class DriveSyncCoordinatorTest {
             if (drive.revoked) return SyncFileReadResult.PermissionRevoked("Permission revoked")
             if (drive.failIo) return SyncFileReadResult.Error("Offline")
             drive.readCount++
+            if (drive.readCount == 1) {
+                drive.onFirstReadStarted?.complete(Unit)
+                drive.releaseFirstRead?.await()
+            }
             if (drive.readCount == 2) {
                 drive.onBeforeSecondRead?.invoke()
                 drive.onBeforeSecondRead = null
@@ -359,5 +383,145 @@ class DriveSyncCoordinatorTest {
         assertTrue(gateway.releasedUris.contains(sharedUri))
         assertNull(settings.getSettings().syncFileUri)
         assertEquals(savedBytes.decodeToString(), drive.bytes.decodeToString())
+    }
+
+    @Test
+    fun `on_resume trigger respects shared cooldown and merges remote updates after cooldown elapses`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = CoroutineScope(dispatcher)
+        val drive = InMemoryDriveFile()
+        val clock = MutableClock(fixedInstant.toEpochMilli(), zone)
+        val repoA = FakeDayOneRepository(deviceId = deviceA, clockEpochMs = { clock.millis() })
+        val repoB = FakeDayOneRepository(deviceId = deviceB, clockEpochMs = { clock.millis() })
+        val settingsA = FakeSyncSettingsStore(deviceA, sharedUri)
+
+        val coordA = DriveSyncCoordinator(
+            repository = repoA,
+            settingsStore = settingsA,
+            fileGateway = FakeSyncFileGateway(drive),
+            createPreSyncLocalBackup = { Result.success(it) },
+            scope = scope,
+            clock = clock,
+            entryCooldownMs = 60_000L,
+        )
+
+        // Initial ON_RESUME / entry sync at t = 0
+        coordA.triggerEntrySyncIfEligible()
+        runCurrent()
+        val readsAfterInitial = drive.readCount
+        assertTrue(readsAfterInitial >= 1)
+
+        // Remote parent writes a new feeding to the shared Drive file
+        repoB.addFeedingSlot(
+            FeedingSlot(dayDate = today, timeMinutesOfDay = 510, feedingType = FeedingType.SUPPLEMENT, amountMl = 80, note = "Remote"),
+        )
+        drive.bytes = SyncSnapshotCodec.encodeToBytes(repoB.getSyncDatabaseSnapshot(deviceB))
+
+        // Return from background 59_999 ms later -> suppressed by shared cooldown
+        clock.advanceBy(59_999L)
+        coordA.triggerEntrySyncIfEligible()
+        runCurrent()
+        assertEquals(readsAfterInitial, drive.readCount)
+        assertTrue(repoA.getAllDayRecords().isEmpty())
+
+        // 1 ms later (total 60_000 ms) -> ON_RESUME triggers sync and merges remote feeding
+        clock.advanceBy(1L)
+        coordA.triggerEntrySyncIfEligible()
+        runCurrent()
+        assertTrue(drive.readCount > readsAfterInitial)
+        val mergedNotes = repoA.getAllDayRecords().single().feedingSlots.map { it.note }
+        assertEquals(listOf("Remote"), mergedNotes)
+    }
+
+    @Test
+    fun `on_resume trigger enforces single-flight guard while sync is already in flight`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = CoroutineScope(dispatcher)
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val drive = InMemoryDriveFile().apply {
+            onFirstReadStarted = started
+            releaseFirstRead = release
+        }
+        val clock = MutableClock(fixedInstant.toEpochMilli(), zone)
+        val repo = FakeDayOneRepository(deviceId = deviceA, clockEpochMs = { clock.millis() })
+        val settings = FakeSyncSettingsStore(deviceA, sharedUri)
+
+        val coord = DriveSyncCoordinator(
+            repository = repo,
+            settingsStore = settings,
+            fileGateway = FakeSyncFileGateway(drive),
+            createPreSyncLocalBackup = { Result.success(it) },
+            scope = scope,
+            clock = clock,
+            entryCooldownMs = 60_000L,
+        )
+
+        val syncJob = launch { coord.syncNow() }
+        started.await()
+        assertTrue(coord.state.value.isSyncing)
+
+        // Advance well past cooldown and fire multiple ON_RESUME triggers while sync is in flight
+        clock.advanceBy(120_000L)
+        coord.triggerEntrySyncIfEligible()
+        coord.triggerEntrySyncIfEligible()
+        runCurrent()
+
+        // Release the single in-flight sync and verify no second sync cycle was queued
+        release.complete(Unit)
+        syncJob.join()
+        runCurrent()
+        assertFalse(coord.state.value.isSyncing)
+        assertEquals(1, drive.readCount)
+    }
+
+    @Test
+    fun `on_resume trigger respects disabled sync, offline failure, and revoked SAF permission`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = CoroutineScope(dispatcher)
+        val drive = InMemoryDriveFile()
+        val clock = MutableClock(fixedInstant.toEpochMilli(), zone)
+        val repo = FakeDayOneRepository(deviceId = deviceA, clockEpochMs = { clock.millis() })
+        val settings = FakeSyncSettingsStore(deviceA, sharedUri)
+        settings.setSyncEnabled(false)
+        repo.addFeedingSlot(FeedingSlot(dayDate = today, timeMinutesOfDay = 480, feedingType = FeedingType.BREAST, note = "Local"))
+
+        val coord = DriveSyncCoordinator(
+            repository = repo,
+            settingsStore = settings,
+            fileGateway = FakeSyncFileGateway(drive),
+            createPreSyncLocalBackup = { Result.success(it) },
+            scope = scope,
+            clock = clock,
+            entryCooldownMs = 60_000L,
+        )
+
+        // Disabled sync -> zero reads, and does not consume cooldown for a later enable
+        coord.triggerEntrySyncIfEligible()
+        runCurrent()
+        assertEquals(0, drive.readCount)
+
+        settings.setSyncEnabled(true)
+        drive.failIo = true
+        coord.triggerEntrySyncIfEligible()
+        runCurrent()
+        assertNotNull(settings.getSettings().lastSyncError)
+        assertEquals(1, repo.getAllDayRecords().single().feedingSlots.size)
+
+        // Recover after cooldown elapses -> succeeds
+        drive.failIo = false
+        clock.advanceBy(60_000L)
+        coord.triggerEntrySyncIfEligible()
+        runCurrent()
+        assertNull(settings.getSettings().lastSyncError)
+        assertTrue(drive.readCount >= 1)
+
+        // Revoked SAF permission after cooldown elapses -> flagged without losing local data
+        drive.revoked = true
+        clock.advanceBy(60_000L)
+        coord.triggerEntrySyncIfEligible()
+        runCurrent()
+        assertTrue(settings.getSettings().isPermissionRevoked)
+        assertEquals(1, repo.getAllDayRecords().single().feedingSlots.size)
     }
 }

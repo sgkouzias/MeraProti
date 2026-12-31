@@ -48,8 +48,12 @@ data class DriveSyncRuntimeState(
  *    next eligible entry or manual trigger.
  *
  * ## Trigger Guards
- * - **Entry sync cooldown ([entryCooldownMs]):** Avoids redundant network/SAF work during
- *   `Activity.recreate()` or rapid orientation changes.
+ * - **Foreground/entry sync cooldown ([entryCooldownMs]):** Shared between cold-start entry and
+ *   `Lifecycle.Event.ON_RESUME` so returning from background without `Activity.recreate()` checks
+ *   for remote updates while avoiding redundant network/SAF work during `Activity.recreate()` or
+ *   rapid orientation changes.
+ * - **Single-flight guard:** Suppresses overlapping foreground triggers while a sync is already
+ *   in flight (`isSyncing`, `syncMutex`, or active `foregroundSyncJob`).
  * - **Mutation debounce ([mutationDebounceMs]):** Coalesces rapid local edits (10–30 s window)
  *   into a single background sync without blocking the UI.
  */
@@ -71,29 +75,58 @@ class DriveSyncCoordinator(
     @Volatile
     private var lastEntryCheckEpochMs: Long = 0L
 
+    private val entryTriggerLock = Any()
+    private var foregroundSyncJob: Job? = null
+
     private var debounceJob: Job? = null
     private val debounceLock = Any()
 
     /**
-     * Triggers a non-blocking entry sync if sync is enabled, a file is linked, and at least
-     * [entryCooldownMs] has elapsed since the previous entry check (guards `Activity.recreate()`).
+     * Triggers a non-blocking foreground sync (used on initial launch and `Lifecycle.Event.ON_RESUME`)
+     * if sync is enabled, a file is linked, no sync is currently in flight, and at least
+     * [entryCooldownMs] has elapsed since the previous eligible foreground check.
      */
     fun triggerEntrySyncIfEligible() {
-        val now = clock.millis()
-        val previous = lastEntryCheckEpochMs
-        if (previous > 0L && now - previous < entryCooldownMs) {
-            return
-        }
-        lastEntryCheckEpochMs = now
-        scope.launch {
-            val settings = runCatchingExceptCancellation { settingsStore.getSettings() }.getOrNull()
-                ?: return@launch
-            if (!settings.syncEnabled || settings.syncFileUri.isNullOrBlank()) {
-                return@launch
+        val now: Long
+        val previous: Long
+        synchronized(entryTriggerLock) {
+            if (_state.value.isSyncing || syncMutex.isLocked || foregroundSyncJob?.isActive == true) {
+                return
             }
-            runCatchingExceptCancellation {
-                syncNow()
+            now = clock.millis()
+            previous = lastEntryCheckEpochMs
+            if (previous > 0L && now - previous < entryCooldownMs) {
+                return
             }
+            lastEntryCheckEpochMs = now
+            val newJob = scope.launch {
+                try {
+                    if (_state.value.isSyncing || syncMutex.isLocked) {
+                        return@launch
+                    }
+                    val settings = runCatchingExceptCancellation { settingsStore.getSettings() }.getOrNull()
+                        ?: return@launch
+                    if (!settings.syncEnabled || settings.syncFileUri.isNullOrBlank()) {
+                        synchronized(entryTriggerLock) {
+                            if (lastEntryCheckEpochMs == now) {
+                                lastEntryCheckEpochMs = previous
+                            }
+                        }
+                        return@launch
+                    }
+                    runCatchingExceptCancellation {
+                        syncNow()
+                    }
+                } finally {
+                    val self = coroutineContext[Job]
+                    synchronized(entryTriggerLock) {
+                        if (foregroundSyncJob === self) {
+                            foregroundSyncJob = null
+                        }
+                    }
+                }
+            }
+            foregroundSyncJob = if (newJob.isActive) newJob else null
         }
     }
 
@@ -132,9 +165,10 @@ class DriveSyncCoordinator(
         _state.update { it.copy(pendingProfileConflict = null) }
     }
 
-    /** Stops sync and cancels pending debounced jobs while leaving the Drive file untouched. */
+    /** Stops sync and cancels pending debounced/foreground jobs while leaving the Drive file untouched. */
     suspend fun disableSync() {
         cancelPendingDebounce()
+        cancelPendingForegroundSync()
         _state.update { it.copy(pendingProfileConflict = null) }
         settingsStore.setSyncEnabled(false)
     }
@@ -145,8 +179,11 @@ class DriveSyncCoordinator(
      */
     suspend fun resetLocalSyncState() {
         cancelPendingDebounce()
+        cancelPendingForegroundSync()
         _state.update { DriveSyncRuntimeState() }
-        lastEntryCheckEpochMs = 0L
+        synchronized(entryTriggerLock) {
+            lastEntryCheckEpochMs = 0L
+        }
         val currentUri = runCatchingExceptCancellation { settingsStore.getSettings().syncFileUri }.getOrNull()
         fileGateway.releasePersistableDocumentPermission(currentUri)
         settingsStore.clearOnAppReset()
@@ -371,6 +408,13 @@ class DriveSyncCoordinator(
         synchronized(debounceLock) {
             debounceJob?.cancel()
             debounceJob = null
+        }
+    }
+
+    private fun cancelPendingForegroundSync() {
+        synchronized(entryTriggerLock) {
+            foregroundSyncJob?.cancel()
+            foregroundSyncJob = null
         }
     }
 

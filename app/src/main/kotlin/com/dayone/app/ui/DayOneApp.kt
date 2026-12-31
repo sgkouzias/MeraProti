@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -26,11 +27,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dayone.app.di.AppContainer
 import com.dayone.app.domain.formatter.BabyTitleFormatter
 import com.dayone.app.domain.model.BabyProfile
+import com.dayone.app.domain.sync.DriveSyncCoordinator
 import com.dayone.app.ui.calendar.CalendarScreen
 import com.dayone.app.ui.calendar.CalendarViewModel
 import com.dayone.app.ui.components.clearBabyAvatarCache
@@ -87,9 +92,7 @@ fun DayOneApp(container: AppContainer) {
     val syncRuntimeState by container.driveSyncCoordinator.state.collectAsStateWithLifecycle()
     val appCoroutineScope = androidx.compose.runtime.rememberCoroutineScope()
 
-    LaunchedEffect(container) {
-        container.driveSyncCoordinator.triggerEntrySyncIfEligible()
-    }
+    DriveSyncOnResumeEffect(coordinator = container.driveSyncCoordinator)
 
     DayOneTheme(darkTheme = isDarkTheme) {
         when (val loadedState = profileLoadState) {
@@ -124,6 +127,30 @@ fun DayOneApp(container: AppContainer) {
                 },
                 onDismiss = { container.driveSyncCoordinator.dismissProfileConflict() },
             )
+        }
+    }
+}
+
+/**
+ * Observes [LocalLifecycleOwner] and invokes [DriveSyncCoordinator.triggerEntrySyncIfEligible]
+ * on every [Lifecycle.Event.ON_RESUME] (both initial launch and returning from background
+ * without `Activity.recreate()`), relying on the coordinator's shared cooldown and single-flight
+ * guard to suppress duplicate syncs on `Activity.recreate()`.
+ */
+@Composable
+internal fun DriveSyncOnResumeEffect(
+    coordinator: DriveSyncCoordinator,
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, coordinator) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                coordinator.triggerEntrySyncIfEligible()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 }
