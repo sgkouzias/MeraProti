@@ -308,7 +308,7 @@ class V126UiAndAccessibilityTest {
             .performScrollTo()
             .performTextReplacement("600")
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("feeding_slot_amount_ml_error")
+        composeRule.onNodeWithTag("feeding_slot_amount_ml_error", useUnmergedTree = true)
             .performScrollTo()
             .assertIsDisplayed()
 
@@ -319,6 +319,7 @@ class V126UiAndAccessibilityTest {
 
         assertEquals(0, confirmCalls)
         composeRule.onNodeWithTag("feeding_slot_amount_ml_field")
+            .performScrollTo()
             .assertIsDisplayed()
             .assert(androidx.compose.ui.test.hasText("600"))
 
