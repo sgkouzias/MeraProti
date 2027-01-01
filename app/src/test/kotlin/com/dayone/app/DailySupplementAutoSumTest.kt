@@ -13,6 +13,7 @@ import com.dayone.app.domain.usecase.BuildTimeSeriesUseCase
 import com.dayone.app.domain.usecase.ManageFeedingSlotUseCase
 import com.dayone.app.domain.usecase.ResolveWeightCarryForwardUseCase
 import com.dayone.app.domain.usecase.SaveDayRecordUseCase
+import com.dayone.app.domain.validation.DayOneValidator
 import com.dayone.app.ui.calendar.CalendarViewModel
 import com.dayone.app.ui.dayentry.DayEntryViewModel
 import com.dayone.app.ui.timeseries.TimeSeriesViewModel
@@ -30,8 +31,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.time.Clock
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.ZoneOffset
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DailySupplementAutoSumTest {
@@ -115,10 +118,15 @@ class DailySupplementAutoSumTest {
     @Test
     fun `adding updating and deleting slots immediately updates DayEntry Calendar and TimeSeries`() =
         runTest(testDispatcher) {
-            val today = LocalDate.now()
+            val today = LocalDate.of(2026, 12, 13)
+            val fixedClock = Clock.fixed(
+                today.atTime(23, 59).toInstant(ZoneOffset.UTC),
+                ZoneOffset.UTC,
+            )
             val repo = FakeDayOneRepository()
-            val manageSlot = ManageFeedingSlotUseCase(repo)
-            val saveDayRecord = SaveDayRecordUseCase(repo)
+            val validator = DayOneValidator(fixedClock)
+            val manageSlot = ManageFeedingSlotUseCase(repo, validator)
+            val saveDayRecord = SaveDayRecordUseCase(repo, validator)
             val resolveWeight = ResolveWeightCarryForwardUseCase()
             val buildTimeSeries = BuildTimeSeriesUseCase(resolveWeight)
 
@@ -128,15 +136,18 @@ class DailySupplementAutoSumTest {
                 manageFeedingSlot = manageSlot,
                 saveDayRecord = saveDayRecord,
                 resolveWeightCarryForward = resolveWeight,
+                clock = fixedClock,
             )
             val calendarVm = CalendarViewModel(
                 repository = repo,
                 resolveWeightCarryForward = resolveWeight,
+                todayProvider = { today },
             )
             val timeSeriesVm = TimeSeriesViewModel(
                 initialReferenceMonth = YearMonth.from(today),
                 repository = repo,
                 buildTimeSeries = buildTimeSeries,
+                clock = fixedClock,
             )
 
             val calJob = backgroundScope.launch { calendarVm.uiState.collect() }
@@ -168,6 +179,7 @@ class DailySupplementAutoSumTest {
                 note = "",
             )
 
+            assertNull(dayEntryVm.uiState.value.validationMessage)
             assertEquals(60, dayEntryVm.uiState.value.totalSupplementMl)
             assertEquals(137, dayEntryVm.uiState.value.feedingSlots.first().timeMinutesOfDay)
             assertEquals(60, calendarTodaySupplementMl())
@@ -183,8 +195,10 @@ class DailySupplementAutoSumTest {
                 note = "",
             )
 
+            assertNull(dayEntryVm.uiState.value.validationMessage)
             assertEquals(2, dayEntryVm.uiState.value.feedingSlots.size)
             assertEquals(2, calendarTodayFeedingsCount())
+            assertNull(dayEntryVm.uiState.value.validationMessage)
             assertEquals(60, dayEntryVm.uiState.value.totalSupplementMl)
             assertEquals(60, calendarTodaySupplementMl())
             assertEquals(60f, timeSeriesTodaySupplementMl())
@@ -235,13 +249,13 @@ class DailySupplementAutoSumTest {
     @Test
     fun `DayEntryViewModel allows more than 10 slots and updates Calendar and TimeSeries`() =
         runTest(testDispatcher) {
-            val today = LocalDate.now()
-            val endOfTodayClock = java.time.Clock.fixed(
-                today.atTime(23, 59).atZone(java.time.ZoneId.systemDefault()).toInstant(),
-                java.time.ZoneId.systemDefault(),
+            val today = LocalDate.of(2026, 12, 13)
+            val fixedClock = Clock.fixed(
+                today.atTime(23, 59).toInstant(ZoneOffset.UTC),
+                ZoneOffset.UTC,
             )
             val repo = FakeDayOneRepository()
-            val validator = com.dayone.app.domain.validation.DayOneValidator(endOfTodayClock)
+            val validator = DayOneValidator(fixedClock)
             val manageSlot = ManageFeedingSlotUseCase(repo, validator)
             val saveDayRecord = SaveDayRecordUseCase(repo, validator)
             val resolveWeight = ResolveWeightCarryForwardUseCase()
@@ -253,16 +267,18 @@ class DailySupplementAutoSumTest {
                 manageFeedingSlot = manageSlot,
                 saveDayRecord = saveDayRecord,
                 resolveWeightCarryForward = resolveWeight,
-                clock = endOfTodayClock,
+                clock = fixedClock,
             )
             val calendarVm = CalendarViewModel(
                 repository = repo,
                 resolveWeightCarryForward = resolveWeight,
+                todayProvider = { today },
             )
             val timeSeriesVm = TimeSeriesViewModel(
                 initialReferenceMonth = YearMonth.from(today),
                 repository = repo,
                 buildTimeSeries = buildTimeSeries,
+                clock = fixedClock,
             )
 
             val calJob = backgroundScope.launch { calendarVm.uiState.collect() }
