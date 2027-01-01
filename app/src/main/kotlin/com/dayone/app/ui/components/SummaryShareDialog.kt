@@ -198,6 +198,7 @@ fun SummaryShareDialog(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .weight(1f, fill = false)
                         .heightIn(max = 280.dp),
                 ) {
                     val baseStyle = MaterialTheme.typography.bodyMedium.tabularNumbers()
@@ -549,6 +550,7 @@ fun DaySummaryShareFormatDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .dayOneAnimateContentSize(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {

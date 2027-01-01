@@ -24,7 +24,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.DeleteForever
@@ -660,10 +662,12 @@ fun GoogleSheetsSyncScreen(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text("Διαγραφή όλων των δεδομένων;") },
             text = {
-                Text(
-                    "Θα διαγραφούν οριστικά όλες οι ημερήσιες καταγραφές, τα διαστήματα ταΐσματος, το προφίλ νεογνού, η τοπική φωτογραφία, τα αρχεία εξαγωγής/cache και οι ρυθμίσεις backup/υπενθύμισης (θα ανακληθεί και η άδεια φακέλου SAF). Συνιστάται να δημιουργήσετε πρώτα ένα πλήρες αντίγραφο (.zip).",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        "Θα διαγραφούν οριστικά όλες οι ημερήσιες καταγραφές, τα διαστήματα ταΐσματος, το προφίλ νεογνού, η τοπική φωτογραφία, τα αρχεία εξαγωγής/cache και οι ρυθμίσεις backup/υπενθύμισης (θα ανακληθεί και η άδεια φακέλου SAF). Συνιστάται να δημιουργήσετε πρώτα ένα πλήρες αντίγραφο (.zip).",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
             },
             confirmButton = {
                 TextButton(
@@ -710,7 +714,10 @@ fun GoogleSheetsSyncScreen(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text("Οριστική επιβεβαίωση") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
                     Text(
                         "Η ενέργεια αυτή δεν μπορεί να αναιρεθεί. Επιβεβαιώστε ότι θέλετε να επαναφέρετε πλήρως την εφαρμογή.",
                         style = MaterialTheme.typography.bodyMedium,
@@ -803,10 +810,12 @@ fun GoogleSheetsSyncScreen(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text("Προειδοποίηση εξωτερικών backup") },
             text = {
-                Text(
-                    text = externalCleanupWarning,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        text = externalCleanupWarning,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
             },
             confirmButton = {
                 if (canRetryCleanup) {

@@ -7,7 +7,9 @@ import androidx.activity.SystemBarStyle
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ScaffoldDefaults
@@ -56,6 +58,16 @@ tailrec fun Context.findComponentActivity(): ComponentActivity? = when (this) {
 @Composable
 fun dayOneHorizontalCutoutInsets(): WindowInsets =
     WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
+
+/** System bars unioned with horizontal display cutouts for custom edge-to-edge screens. */
+@Composable
+fun dayOneSafeSystemWindowInsets(): WindowInsets =
+    WindowInsets.systemBars.union(dayOneHorizontalCutoutInsets())
+
+/** Bottom navigation bar unioned with horizontal display cutouts for custom bottom bars. */
+@Composable
+fun dayOneBottomBarWindowInsets(): WindowInsets =
+    WindowInsets.navigationBars.union(dayOneHorizontalCutoutInsets())
 
 /** Standard scaffold content insets unioned with horizontal display cutouts for Android 15+ edge-to-edge. */
 @Composable

@@ -4,6 +4,7 @@
 
 ## [Unreleased]
 
+- **Android 15 / SDK 35 edge-to-edge & dialogs:** Ενοποιήθηκαν τα `dayOneSafeSystemWindowInsets()` / `dayOneBottomBarWindowInsets()`, αφαιρέθηκε το διπλό bottom inset padding στην εισαγωγική οθόνη (`WelcomeScreen`), προστέθηκε `consumeWindowInsets(WindowInsets.navigationBars)` πριν το `imePadding()` στο `DayEntryRecordAlertsHost`, έγιναν scrollable τα `DatePickerDialog`, `TimePicker`, reset/cleanup dialogs και `DaySummaryShareFormatDialog` (και προστέθηκε `weight(1f, fill = false)` στο `SummaryShareDialog`) για landscape και `fontScale 1.5f`, και επεκτάθηκαν τα edge-to-edge / `ActivityScenario.recreate()` UI tests.
 - **Ενοποίηση JSON parser & sheets formatter:** Απομονώθηκε ο διπλότυπος hardened RFC 8259 parser και ο strict UTF-8 decoder (`CodingErrorAction.REPORT`) στο νέο κοινό `StrictJson.kt` (επαναχρησιμοποίηση από `BackupJsonCodec`, `SyncSnapshotCodec` και `BackupZipCodec`), και ενοποιήθηκε ο κοινός formatter ημερομηνίας/ώρας (`formatSheetDateTime`) μεταξύ `BackupAutomationCard` και `DriveSyncCard`.
 - **Ευθυγράμμιση τεκμηρίωσης & KDoc:** Διορθώθηκε η σειρά ενοτήτων (`2` → `2β`) και η ημερομηνία στο `PRIVACY_POLICY.md`, ενημερώθηκε το `docs/qa-checklist.md` με ελέγχους `ON_RESUME` sync (`v1.2.2`) και responsive εισαγωγικής οθόνης (`v1.2.3`/`v1.2.4`), και προστέθηκαν KDoc στο `StrictJson.kt`.
 

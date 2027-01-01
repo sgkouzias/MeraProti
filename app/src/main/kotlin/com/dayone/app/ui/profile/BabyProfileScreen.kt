@@ -63,6 +63,8 @@ import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.domain.validation.DayOneValidator
 import com.dayone.app.ui.components.AutoSizeSingleLineText
 import com.dayone.app.ui.components.DayOneConfirmIconButton
+import com.dayone.app.ui.theme.dayOneScaffoldWindowInsets
+import com.dayone.app.ui.theme.dayOneTopAppBarWindowInsets
 import com.dayone.app.ui.theme.performToggle
 import java.time.Instant
 import java.time.LocalDate
@@ -172,7 +174,9 @@ fun BabyProfileScreen(
                 }
             },
         ) {
-            DatePicker(state = datePickerState)
+            Box(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                DatePicker(state = datePickerState)
+            }
         }
     }
 
@@ -180,11 +184,11 @@ fun BabyProfileScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = com.dayone.app.ui.theme.dayOneScaffoldWindowInsets(),
+        contentWindowInsets = dayOneScaffoldWindowInsets(),
         topBar = {
             if (!uiState.isOnboarding) {
                 TopAppBar(
-                    windowInsets = com.dayone.app.ui.theme.dayOneTopAppBarWindowInsets(),
+                    windowInsets = dayOneTopAppBarWindowInsets(),
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.background,
                     ),

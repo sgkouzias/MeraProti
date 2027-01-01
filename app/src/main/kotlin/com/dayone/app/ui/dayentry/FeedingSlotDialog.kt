@@ -443,7 +443,10 @@ internal fun FeedingSlotDialog(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text("Επιλογή ακριβούς ώρας") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     TimePicker(state = timePickerState)
                     if (isPickedFuture) {
                         Text(

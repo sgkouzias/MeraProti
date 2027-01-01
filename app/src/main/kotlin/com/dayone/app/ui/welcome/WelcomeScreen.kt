@@ -11,17 +11,17 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -80,7 +81,7 @@ import com.dayone.app.ui.theme.WelcomePrimaryButtonIcon
 import com.dayone.app.ui.theme.WelcomeSecondaryButtonBorder
 import com.dayone.app.ui.theme.WelcomeSecondaryButtonContainer
 import com.dayone.app.ui.theme.WelcomeSecondaryButtonIcon
-import com.dayone.app.ui.theme.dayOneHorizontalCutoutInsets
+import com.dayone.app.ui.theme.dayOneSafeSystemWindowInsets
 
 internal const val WELCOME_LOGO_CARD_TAG = "welcome_logo_card"
 internal const val WELCOME_LOGO_IMAGE_TAG = "welcome_logo_image"
@@ -219,14 +220,17 @@ fun WelcomeScreen(
             .background(backgroundBrush),
     ) {
         BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .systemBarsPadding()
-                .windowInsetsPadding(dayOneHorizontalCutoutInsets()),
+            modifier = Modifier.fillMaxSize(),
         ) {
             val configuration = LocalConfiguration.current
-            val availableWidth = if (maxWidth != Dp.Infinity) maxWidth else configuration.screenWidthDp.dp
-            val availableHeight = if (maxHeight != Dp.Infinity) maxHeight else configuration.screenHeightDp.dp
+            val layoutDirection = LocalLayoutDirection.current
+            val safeInsetsPadding = dayOneSafeSystemWindowInsets().asPaddingValues()
+            val safeStart = safeInsetsPadding.calculateStartPadding(layoutDirection)
+            val safeEnd = safeInsetsPadding.calculateEndPadding(layoutDirection)
+            val safeTop = safeInsetsPadding.calculateTopPadding()
+            val safeBottom = safeInsetsPadding.calculateBottomPadding()
+            val availableWidth = ((if (maxWidth != Dp.Infinity) maxWidth else configuration.screenWidthDp.dp) - safeStart - safeEnd).coerceAtLeast(0.dp)
+            val availableHeight = ((if (maxHeight != Dp.Infinity) maxHeight else configuration.screenHeightDp.dp) - safeTop - safeBottom).coerceAtLeast(0.dp)
             val metrics = remember(availableWidth, availableHeight) {
                 resolveWelcomeLayoutMetrics(
                     availableWidth = availableWidth,
@@ -238,10 +242,11 @@ fun WelcomeScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .navigationBarsPadding()
                     .padding(
-                        horizontal = metrics.contentHorizontalPadding,
-                        vertical = metrics.contentVerticalPadding,
+                        start = safeStart + metrics.contentHorizontalPadding,
+                        top = safeTop + metrics.contentVerticalPadding,
+                        end = safeEnd + metrics.contentHorizontalPadding,
+                        bottom = safeBottom + metrics.contentVerticalPadding,
                     )
                     .graphicsLayer {
                         alpha = contentAlpha

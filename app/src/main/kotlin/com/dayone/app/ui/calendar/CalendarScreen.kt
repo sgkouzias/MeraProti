@@ -13,19 +13,14 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -88,6 +83,7 @@ import com.dayone.app.ui.sheets.DriveSyncWarningBanner
 import com.dayone.app.ui.theme.DayOneMotion
 import com.dayone.app.ui.theme.SunGold
 import com.dayone.app.ui.theme.calendarBrandTitleColors
+import com.dayone.app.ui.theme.dayOneBottomBarWindowInsets
 import com.dayone.app.ui.theme.dayOneScaffoldWindowInsets
 import com.dayone.app.ui.theme.dayOneTopAppBarWindowInsets
 import com.dayone.app.ui.theme.performConfirm
@@ -465,11 +461,7 @@ private fun CalendarSelectionBottomBar(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .windowInsetsPadding(
-                        WindowInsets.navigationBars.union(
-                            WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal),
-                        ),
-                    ),
+                    .windowInsetsPadding(dayOneBottomBarWindowInsets()),
             ) {
                 HorizontalDivider(
                     thickness = 0.75.dp,

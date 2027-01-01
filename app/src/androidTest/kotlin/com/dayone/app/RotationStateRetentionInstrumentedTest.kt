@@ -24,6 +24,10 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.domain.model.BabyProfile
 import com.dayone.app.domain.model.DayRecord
+import com.dayone.app.ui.calendar.CALENDAR_TOP_BAR_CHARTS_TAG
+import com.dayone.app.ui.calendar.CALENDAR_TOP_BAR_DATA_MANAGEMENT_TAG
+import com.dayone.app.ui.calendar.CALENDAR_TOP_BAR_PROFILE_TAG
+import com.dayone.app.ui.calendar.CALENDAR_TOP_BAR_THEME_TAG
 import com.dayone.app.ui.dayentry.STOOL_GAP_WARNING_BANNER_TAG
 import com.dayone.app.ui.dayentry.STOOL_GAP_WARNING_TEXT_TAG
 import com.dayone.app.ui.sheets.DRIVE_SYNC_CREATE_BUTTON_TEXT_TAG
@@ -309,6 +313,41 @@ class RotationStateRetentionInstrumentedTest {
                     assertTrue("Expected no visual overflow '$label' ($phase)", !layout.hasVisualOverflow)
                 }
 
+                if (iteration == 0) {
+                    scenario.recreate()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun mainActivity_edgeToEdgeWelcomeAndCalendarTopBarSurviveRecreate() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            repeat(2) { iteration ->
+                composeRule.waitUntil(timeoutMillis = 10_000L) {
+                    composeRule.onAllNodesWithTag(WELCOME_LOGO_CARD_TAG).fetchSemanticsNodes().isNotEmpty()
+                }
+                composeRule.onNodeWithTag(WELCOME_LOGO_CARD_TAG).performScrollTo().assertIsDisplayed()
+                composeRule.onNodeWithTag(WELCOME_CALENDAR_BUTTON_TAG).performScrollTo().assertIsDisplayed()
+                composeRule.onNodeWithTag(WELCOME_TODAY_ENTRY_BUTTON_TAG).performScrollTo().assertIsDisplayed()
+                composeRule.onNodeWithTag(WELCOME_BABY_PROFILE_BUTTON_TAG).performScrollTo().assertIsDisplayed()
+                composeRule.onNodeWithTag(WELCOME_DATA_MANAGEMENT_BUTTON_TAG).performScrollTo().assertIsDisplayed()
+                if (iteration == 0) {
+                    scenario.recreate()
+                }
+            }
+
+            composeRule.onNodeWithTag(WELCOME_CALENDAR_BUTTON_TAG).performScrollTo().performClick()
+            repeat(2) { iteration ->
+                composeRule.waitUntil(timeoutMillis = 10_000L) {
+                    composeRule.onAllNodesWithTag(CALENDAR_TOP_BAR_DATA_MANAGEMENT_TAG)
+                        .fetchSemanticsNodes()
+                        .isNotEmpty()
+                }
+                composeRule.onNodeWithTag(CALENDAR_TOP_BAR_PROFILE_TAG).assertIsDisplayed()
+                composeRule.onNodeWithTag(CALENDAR_TOP_BAR_DATA_MANAGEMENT_TAG).assertIsDisplayed()
+                composeRule.onNodeWithTag(CALENDAR_TOP_BAR_THEME_TAG).assertIsDisplayed()
+                composeRule.onNodeWithTag(CALENDAR_TOP_BAR_CHARTS_TAG).assertIsDisplayed()
                 if (iteration == 0) {
                     scenario.recreate()
                 }
