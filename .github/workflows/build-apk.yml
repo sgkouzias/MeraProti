@@ -130,6 +130,28 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: ./gradlew connectedDebugAndroidTest --stacktrace
 
+      - name: Print connected test failures
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          files = sorted(glob.glob("app/build/outputs/androidTest-results/connected/**/TEST-*.xml", recursive=True))
+          if not files:
+              print("No connectedDebugAndroidTest XML files found.")
+          for path in files:
+              root = ET.parse(path).getroot()
+              print(f"=== {path} ({root.attrib}) ===")
+              found = False
+              for tc in root.iter("testcase"):
+                  for child in tc:
+                      if child.tag in ("failure", "error"):
+                          found = True
+                          print(f"--- {tc.attrib.get('classname')}#{tc.attrib.get('name')} <{child.tag}> {child.attrib} ---")
+                          print((child.text or "").strip())
+              if not found:
+                  print("No <failure>/<error> entries in this file.")
+          PY
+
       - name: Upload connected test reports
         if: always()
         uses: actions/upload-artifact@v7

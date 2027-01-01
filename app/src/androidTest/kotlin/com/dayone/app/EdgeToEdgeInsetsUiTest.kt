@@ -4,9 +4,11 @@ import android.content.Intent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.FontScale
 import androidx.compose.ui.test.ForcedSize
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -14,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.then
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -46,6 +49,8 @@ import com.dayone.app.ui.welcome.WELCOME_DATA_MANAGEMENT_BUTTON_TAG
 import com.dayone.app.ui.welcome.WELCOME_LOGO_CARD_TAG
 import com.dayone.app.ui.welcome.WELCOME_TODAY_ENTRY_BUTTON_TAG
 import com.dayone.app.ui.welcome.WelcomeScreen
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -365,13 +370,26 @@ class EdgeToEdgeInsetsUiTest {
         viewports.forEach { size ->
             composeRule.runOnIdle { currentSize = size }
             composeRule.waitForIdle()
-            composeRule.onNodeWithTag(CALENDAR_BRAND_TITLE_TAG).assertIsDisplayed()
-            composeRule.onNodeWithTag(CALENDAR_BRAND_SUBTITLE_TAG).assertIsDisplayed()
+            val titleNode = composeRule.onNodeWithTag(CALENDAR_BRAND_TITLE_TAG, useUnmergedTree = true).assertIsDisplayed()
+            val subtitleNode = composeRule.onNodeWithTag(CALENDAR_BRAND_SUBTITLE_TAG, useUnmergedTree = true).assertIsDisplayed()
+            assertSingleLineWithoutOverflow(titleNode, "Μέρα Πρώτη ($size)")
+            assertSingleLineWithoutOverflow(subtitleNode, "Ημερολόγιο νεογνού ($size)")
             composeRule.onNodeWithTag(CALENDAR_TOP_BAR_PROFILE_TAG).assertIsDisplayed()
             composeRule.onNodeWithTag(CALENDAR_TOP_BAR_DATA_MANAGEMENT_TAG).assertIsDisplayed()
             composeRule.onNodeWithTag(CALENDAR_TOP_BAR_THEME_TAG).assertIsDisplayed()
             composeRule.onNodeWithTag(CALENDAR_TOP_BAR_CHARTS_TAG).assertIsDisplayed()
         }
+    }
+
+    private fun assertSingleLineWithoutOverflow(node: SemanticsNodeInteraction, label: String) {
+        val layouts = mutableListOf<TextLayoutResult>()
+        val ok = node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+            .action?.invoke(layouts) == true
+        assertTrue("Expected TextLayoutResult for $label", ok && layouts.isNotEmpty())
+        val layout = layouts.first()
+        assertEquals("Expected single line for $label", 1, layout.lineCount)
+        assertTrue("Expected no ellipsis for $label", !layout.isLineEllipsized(0))
+        assertTrue("Expected no visual overflow for $label", !layout.hasVisualOverflow)
     }
 
     @Test
