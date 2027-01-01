@@ -45,6 +45,12 @@ sha256sum -c SHA256SUMS.txt
 
 ## 4. Διαδικασία Release (`v*.*.*`)
 
+### Κανόνας σειράς δημοσίευσης (Release Gate Guardrail)
+
+> **Πρώτα πράσινο CI του release commit (συμπεριλαμβανομένου του `connectedDebugAndroidTest`), μετά `git tag` / `gh release create`.**
+
+Μην εκτελείτε χειροκίνητο `gh release create` πριν ολοκληρωθούν πράσινα όλα τα gates του ίδιου commit. Το [`.github/workflows/release.yml`](../.github/workflows/release.yml) επιβάλλει τη ρητή σειρά `verify-build` → `connected-tests` → `build-release` → `publish-release`, όπου το job δημοσίευσης έχει `needs: [verify-build, connected-tests, build-release]`.
+
 1. Ενημερώστε `versionCode` (αύξηση κατά `+1`) και `versionName` (`X.Y.Z`) στο [`app/build.gradle.kts`](../app/build.gradle.kts).
 2. Ενημερώστε το [`CHANGELOG.md`](../CHANGELOG.md) (μεταφορά αλλαγών από `[Unreleased]` σε `[X.Y.Z] — YYYY-MM-DD`).
 3. Εκτελέστε τοπικά:
@@ -59,8 +65,10 @@ sha256sum -c SHA256SUMS.txt
    git push origin vX.Y.Z
    ```
 7. Επιβεβαιώστε ότι το workflow [`release.yml`](../.github/workflows/release.yml) ολοκληρώθηκε πράσινο:
-   - Το gating job `connected-tests` επαληθεύει αντιστοίχιση tag–`versionName`, τρέχει `testDebugUnitTest`, `compileDebugAndroidTestKotlin` και `connectedDebugAndroidTest` σε emulator.
-   - Μόνο εφόσον περάσει, το `release` job τρέχει `testDebugUnitTest`, blocking `lintDebug` και `lintRelease`, `assembleRelease` + `apksigner verify`, `bundleRelease` + `jarsigner -verify` + έλεγχο `mapping.txt`, παράγει/επαληθεύει `SHA256SUMS.txt` για τα `app-release.apk` και `app-release.aab`, και δημοσιεύει το GitHub Release (`gh release create` για νέο release ή `gh release upload --clobber` αν το release υπάρχει ήδη).
+   - Το job `verify-build` επαληθεύει αντιστοίχιση tag–`versionName` και τρέχει `testDebugUnitTest`, blocking `lintDebug` και `lintRelease`, `compileDebugAndroidTestKotlin` και `assembleDebug`.
+   - Το job `connected-tests` (`needs: [verify-build]`) τρέχει `connectedDebugAndroidTest` σε emulator (και εκτυπώνει `<failure>`/`<error>` XML πριν το upload των reports σε περίπτωση αποτυχίας).
+   - Το job `build-release` (`needs: [verify-build, connected-tests]`, `contents: read`) τρέχει `assembleRelease` + `apksigner verify`, `bundleRelease` + `jarsigner -verify` + έλεγχο `mapping.txt`, παράγει/επαληθεύει `SHA256SUMS.txt` και ανεβάζει τα workflow artifacts `meraproti-release-apk` και `meraproti-release-aab`.
+   - Μόνο εφόσον περάσουν και τα τρία παραπάνω gates, το job `publish-release` (`needs: [verify-build, connected-tests, build-release]`, `contents: write`) κατεβάζει τα verified artifacts, επαληθεύει τα `SHA256SUMS.txt` και δημοσιεύει το GitHub Release (`gh release create` για νέο release ή `gh release upload --clobber` αν το release υπάρχει ήδη).
    Κατεβάστε τα `app-release.apk`, `app-release.aab` και `SHA256SUMS.txt` από το GitHub Release, τρέξτε `sha256sum -c SHA256SUMS.txt` (`OK`), συγκρίνετε το SHA-256 fingerprint με το keystore σας και δοκιμάστε εγκατάσταση σε συσκευή.
 
 > Η εφαρμογή διανέμεται ως υπογεγραμμένο APK (GitHub Releases) και ως Android App Bundle (`app-release.aab`) έτοιμο για Google Play, με δημόσια πολιτική απορρήτου στο [`PRIVACY_POLICY.md`](../PRIVACY_POLICY.md). Για το Google Play **Data safety**: η εφαρμογή είναι **offline-first** χωρίς server/λογαριασμό/analytics, με προαιρετικό (opt-in) συγχρονισμό μέσω κοινόχρηστου plaintext αρχείου (`meraproti-sync.json`, χωρίς φωτογραφίες) στο Google Drive του χρήστη μέσω SAF. Για μετανάστευση από `com.dayone.app` ή επίλυση συγκρούσεων υπογραφής (`debug` vs `release`), δείτε [`docs/MIGRATION_AND_RELEASE.md`](MIGRATION_AND_RELEASE.md).

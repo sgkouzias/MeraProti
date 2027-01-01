@@ -10,10 +10,11 @@ permissions:
   contents: read
 
 jobs:
-  connected-tests:
-    name: Instrumented Tests Gate (Emulator)
+  verify-build:
+    name: Verify Tag, Unit Tests, Lint & Debug Build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout repository
@@ -62,8 +63,52 @@ jobs:
             fi
           fi
 
-      - name: Run unit tests and compile instrumented tests
-        run: ./gradlew testDebugUnitTest compileDebugAndroidTestKotlin --stacktrace
+      - name: Run unit tests, blocking Lint (debug + release), compile androidTest, and assemble debug APK
+        run: ./gradlew testDebugUnitTest lintDebug lintRelease compileDebugAndroidTestKotlin assembleDebug --stacktrace
+
+      - name: Upload verification reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: meraproti-release-verify-reports
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/reports/lint-results-*.html
+          if-no-files-found: ignore
+          retention-days: 14
+
+  connected-tests:
+    name: Instrumented Tests Gate (Emulator)
+    runs-on: ubuntu-latest
+    needs: [verify-build]
+    timeout-minutes: 30
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant execute permission for gradlew and ensure Android SDK 37.1
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -n "$SDK_DIR" ] && [ -x "${SDK_DIR}/cmdline-tools/latest/bin/sdkmanager" ]; then
+            (set +o pipefail; yes | "${SDK_DIR}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1) || true
+            if [ ! -d "${SDK_DIR}/platforms/android-37.1" ]; then
+              "${SDK_DIR}/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.1"
+            fi
+          fi
 
       - name: Enable KVM group permissions
         run: |
@@ -117,12 +162,12 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  release:
-    name: Verify & Build Signed Release APK & AAB
+  build-release:
+    name: Build & Verify Signed Release APK & AAB
     runs-on: ubuntu-latest
-    needs: connected-tests
+    needs: [verify-build, connected-tests]
     permissions:
-      contents: write
+      contents: read
 
     steps:
       - name: Checkout repository
@@ -188,18 +233,6 @@ jobs:
             fi
           done
           exit "$missing"
-
-      - name: Run unit tests and blocking Android Lint (debug + release)
-        run: ./gradlew testDebugUnitTest lintDebug lintRelease --stacktrace
-
-      - name: Upload Lint reports on failure
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: meraproti-release-lint-reports
-          path: app/build/reports/lint-results-*.html
-          if-no-files-found: ignore
-          retention-days: 14
 
       - name: Decode release keystore
         env:
@@ -332,14 +365,55 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keystore"
+
+  publish-release:
+    name: Publish GitHub Release
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [verify-build, connected-tests, build-release]
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Download verified release APK artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: meraproti-release-apk
+          path: ${{ runner.temp }}/downloaded-apk
+
+      - name: Download verified release AAB & mapping artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: meraproti-release-aab
+          path: ${{ runner.temp }}/downloaded-aab
+
+      - name: Verify downloaded artifacts and publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          APK_DIR="$RUNNER_TEMP/downloaded-apk"
+          AAB_ROOT="$RUNNER_TEMP/downloaded-aab"
+          AAB_DIR="$AAB_ROOT/bundle/release"
+          MAPPING_PATH="$AAB_ROOT/mapping/release/mapping.txt"
+
+          test -s "$APK_DIR/app-release.apk"
+          (cd "$APK_DIR" && sha256sum -c SHA256SUMS.txt)
+
+          test -s "$AAB_DIR/app-release.aab"
+          test -s "$MAPPING_PATH"
+          (cd "$AAB_DIR" && sha256sum -c SHA256SUMS.txt)
+
           TAG_VERSION="${TAG_NAME#v}"
           NOTES_FILE="$RUNNER_TEMP/release-notes.md"
           rm -f "$NOTES_FILE"
@@ -375,8 +449,8 @@ jobs:
           RELEASE_ASSETS_DIR="$RUNNER_TEMP/release-assets"
           rm -rf "$RELEASE_ASSETS_DIR"
           mkdir -p "$RELEASE_ASSETS_DIR"
-          cp app/build/outputs/apk/release/app-release.apk "$RELEASE_ASSETS_DIR/app-release.apk"
-          cp app/build/outputs/bundle/release/app-release.aab "$RELEASE_ASSETS_DIR/app-release.aab"
+          cp "$APK_DIR/app-release.apk" "$RELEASE_ASSETS_DIR/app-release.apk"
+          cp "$AAB_DIR/app-release.aab" "$RELEASE_ASSETS_DIR/app-release.aab"
           (
             cd "$RELEASE_ASSETS_DIR"
             sha256sum app-release.apk app-release.aab > SHA256SUMS.txt
@@ -409,7 +483,3 @@ jobs:
                 --generate-notes
             fi
           fi
-
-      - name: Clean up temporary keystore
-        if: always()
-        run: rm -rf "$RUNNER_TEMP/keystore"

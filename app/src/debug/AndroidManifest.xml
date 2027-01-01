@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- Prevent spurious emulator boot configuration changes (SIM mcc/mnc, keyboard layouts)
+             from recreating the bare Compose test host ComponentActivity mid-test and wiping out
+             composeRule.setContent {}. Does not affect MainActivity or release builds. -->
+        <activity
+            android:name="androidx.activity.ComponentActivity"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|density|screenSize|smallestScreenSize|layoutDirection" />
+    </application>
+
+</manifest>

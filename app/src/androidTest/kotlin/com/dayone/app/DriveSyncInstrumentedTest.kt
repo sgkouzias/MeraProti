@@ -60,6 +60,7 @@ import com.dayone.app.ui.sheets.ProfileConflictDialog
 import com.dayone.app.ui.theme.DayOneTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
@@ -377,6 +378,9 @@ class DriveSyncInstrumentedTest {
                 syncFileDisplayName = SYNC_FILE_DEFAULT_NAME,
             ),
         )
+        val currentSettings: DriveSyncSettings
+            get() = state.value
+
         override fun observeSettings(): Flow<DriveSyncSettings> = state
         override suspend fun getSettings(): DriveSyncSettings = state.value
         override suspend fun getOrCreateDeviceId(): String = state.value.deviceId
@@ -426,14 +430,34 @@ class DriveSyncInstrumentedTest {
             SyncFileWriteResult.Success(SyncSnapshotCodec.sha256Hex(bytes))
     }
 
+    private fun waitForSyncCycleCompletion(
+        testScope: CoroutineScope,
+        coordinator: DriveSyncCoordinator,
+        gateway: CountingSyncGateway,
+        settingsStore: CountingSyncSettingsStore,
+        minReadCount: Int,
+        expectedLastSyncEpochMs: Long,
+    ) {
+        val rootJob = requireNotNull(testScope.coroutineContext[Job])
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            gateway.readCount.get() >= minReadCount &&
+                settingsStore.currentSettings.lastSyncSuccessEpochMs == expectedLastSyncEpochMs &&
+                !coordinator.state.value.isSyncing &&
+                rootJob.children.none { it.isActive }
+        }
+        composeRule.waitForIdle()
+    }
+
     @Test
     fun driveSyncOnResumeEffect_triggersOnResume_respectsSharedCooldown_andDisposesCleanly() {
         val testScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val rootJob = requireNotNull(testScope.coroutineContext[Job])
         val clock = InstrumentedMutableClock(fixedInstant.toEpochMilli(), ZoneId.of("Europe/Athens"))
         val gateway = CountingSyncGateway()
+        val settingsStore = CountingSyncSettingsStore(deviceA, "content://test/$SYNC_FILE_DEFAULT_NAME")
         val coordinator = DriveSyncCoordinator(
             repository = repository,
-            settingsStore = CountingSyncSettingsStore(deviceA, "content://test/$SYNC_FILE_DEFAULT_NAME"),
+            settingsStore = settingsStore,
             fileGateway = gateway,
             createPreSyncLocalBackup = { Result.success(it) },
             scope = testScope,
@@ -460,7 +484,14 @@ class DriveSyncInstrumentedTest {
                 assertEquals(1, owner.registry.observerCount)
                 owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
             }
-            composeRule.waitUntil(timeoutMillis = 5_000L) { gateway.readCount.get() >= 1 }
+            waitForSyncCycleCompletion(
+                testScope = testScope,
+                coordinator = coordinator,
+                gateway = gateway,
+                settingsStore = settingsStore,
+                minReadCount = 1,
+                expectedLastSyncEpochMs = clock.currentEpochMs,
+            )
             val afterFirst = gateway.readCount.get()
 
             // Return from background within 60 s -> suppressed by shared cooldown
@@ -472,6 +503,7 @@ class DriveSyncInstrumentedTest {
                 owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
             }
             composeRule.waitForIdle()
+            assertTrue(rootJob.children.none { it.isActive })
             assertEquals(afterFirst, gateway.readCount.get())
 
             // Return from background after cooldown elapses -> runs 2nd sync
@@ -482,7 +514,14 @@ class DriveSyncInstrumentedTest {
                 owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_START)
                 owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
             }
-            composeRule.waitUntil(timeoutMillis = 5_000L) { gateway.readCount.get() > afterFirst }
+            waitForSyncCycleCompletion(
+                testScope = testScope,
+                coordinator = coordinator,
+                gateway = gateway,
+                settingsStore = settingsStore,
+                minReadCount = afterFirst + 1,
+                expectedLastSyncEpochMs = clock.currentEpochMs,
+            )
             val afterSecond = gateway.readCount.get()
 
             // Unmount disposes observer cleanly -> subsequent ON_RESUME does not trigger sync
@@ -497,6 +536,7 @@ class DriveSyncInstrumentedTest {
                 owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
             }
             composeRule.waitForIdle()
+            assertTrue(rootJob.children.none { it.isActive })
             assertEquals(afterSecond, gateway.readCount.get())
         } finally {
             testScope.cancel()
@@ -506,11 +546,13 @@ class DriveSyncInstrumentedTest {
     @Test
     fun driveSyncOnResumeEffect_suppressesDuplicateSyncAcrossRecreateSimulation() {
         val testScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val rootJob = requireNotNull(testScope.coroutineContext[Job])
         val clock = InstrumentedMutableClock(fixedInstant.toEpochMilli(), ZoneId.of("Europe/Athens"))
         val gateway = CountingSyncGateway()
+        val settingsStore = CountingSyncSettingsStore(deviceA, "content://test/$SYNC_FILE_DEFAULT_NAME")
         val coordinator = DriveSyncCoordinator(
             repository = repository,
-            settingsStore = CountingSyncSettingsStore(deviceA, "content://test/$SYNC_FILE_DEFAULT_NAME"),
+            settingsStore = settingsStore,
             fileGateway = gateway,
             createPreSyncLocalBackup = { Result.success(it) },
             scope = testScope,
@@ -534,7 +576,14 @@ class DriveSyncInstrumentedTest {
                     DriveSyncOnResumeEffect(coordinator = coordinator)
                 }
             }
-            composeRule.waitUntil(timeoutMillis = 5_000L) { gateway.readCount.get() >= 1 }
+            waitForSyncCycleCompletion(
+                testScope = testScope,
+                coordinator = coordinator,
+                gateway = gateway,
+                settingsStore = settingsStore,
+                minReadCount = 1,
+                expectedLastSyncEpochMs = clock.currentEpochMs,
+            )
             val afterFirst = gateway.readCount.get()
 
             // Simulate Activity.recreate(): dispose owner1 observer, attach fresh owner2 within cooldown
@@ -548,6 +597,7 @@ class DriveSyncInstrumentedTest {
                 owner2.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
             }
             composeRule.waitForIdle()
+            assertTrue(rootJob.children.none { it.isActive })
             assertEquals(afterFirst, gateway.readCount.get())
         } finally {
             testScope.cancel()

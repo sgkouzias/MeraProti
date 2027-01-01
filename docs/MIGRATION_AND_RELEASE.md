@@ -39,7 +39,13 @@
 Αν λείπουν, το `./gradlew assembleRelease` παράγει ανυπόγραφο minified APK για έλεγχο R8/ProGuard.
 
 ### GitHub Secrets για [`.github/workflows/release.yml`](../.github/workflows/release.yml)
-Σε push tag `v*.*.*` (ή `workflow_dispatch`), το workflow εκτελεί πρώτα το gating job `connected-tests` (έλεγχος αντιστοίχισης tag–`versionName` στα tags, `testDebugUnitTest`, `compileDebugAndroidTestKotlin` και `connectedDebugAndroidTest` σε emulator). Μόνο εφόσον περάσει, το `release` job τρέχει `testDebugUnitTest` + blocking `lintDebug` και `lintRelease`, υπογράφει το `app-release.apk` (`apksigner verify`), χτίζει και επαληθεύει το `app-release.aab` (`bundleRelease`, `jarsigner -verify`, `mapping.txt`), παράγει και επαληθεύει `SHA256SUMS.txt` (`sha256sum -c`) για APK και AAB, ανεβάζει τα release artifacts και δημοσιεύει GitHub Release (στα tags `v*.*.*`, με `gh release create` για νέο release ή `gh release upload --clobber` αν το release υπάρχει ήδη) χρησιμοποιώντας τα εξής secrets:
+Σε push tag `v*.*.*` (ή `workflow_dispatch`), το workflow επιβάλλει τη ρητή σειρά 4 jobs (`verify-build` → `connected-tests` → `build-release` → `publish-release`):
+- `verify-build`: έλεγχος αντιστοίχισης tag–`versionName` στα tags, `testDebugUnitTest`, blocking `lintDebug` και `lintRelease`, `compileDebugAndroidTestKotlin` και `assembleDebug`.
+- `connected-tests` (`needs: [verify-build]`): `connectedDebugAndroidTest` σε emulator (με εκτύπωση `<failure>`/`<error>` XML πριν το upload των reports σε αποτυχία).
+- `build-release` (`needs: [verify-build, connected-tests]`, `contents: read`): υπογράφει το `app-release.apk` (`apksigner verify`), χτίζει και επαληθεύει το `app-release.aab` (`bundleRelease`, `jarsigner -verify`, `mapping.txt`), παράγει/επαληθεύει `SHA256SUMS.txt` και ανεβάζει τα workflow artifacts `meraproti-release-apk` και `meraproti-release-aab`.
+- `publish-release` (`needs: [verify-build, connected-tests, build-release]`, `contents: write`, μόνο σε tags `v*.*.*`): κατεβάζει τα verified artifacts, επαληθεύει ξανά τα `SHA256SUMS.txt` και δημοσιεύει GitHub Release (`gh release create` για νέο release ή `gh release upload --clobber` αν το release υπάρχει ήδη).
+
+Κανένα public release δεν δημοσιεύεται πριν περάσουν όλα τα gates του ίδιου commit. Τα signing secrets που απαιτούνται στο `build-release`:
 - `RELEASE_KEYSTORE_BASE64`
 - `RELEASE_STORE_PASSWORD`
 - `RELEASE_KEY_ALIAS`
