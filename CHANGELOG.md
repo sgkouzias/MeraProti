@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [1.2.6] - 2027-01-01
+
+- **Πάνες χωρίς checkboxes & ανεξάρτητη αποθήκευση (P0):** Αφαιρέθηκαν τα checkboxes δίπλα από Ούρηση/Κένωση (η κατάσταση προκύπτει πλέον αποκλειστικά από `count > 0`, διατηρώντας τη μονογραμμή ειδοποίηση κενώσεων σε `LocalDate`) και αποσυνδέθηκε η άμεση αποθήκευση πάνας από τα drafts βάρους/ύψους στο `DayEntryViewModel`, ώστε άκυρο draft να μη μπλοκάρει ποτέ την αποθήκευση πάνας και κάθε αποτυχία να εμφανίζει σαφές μήνυμα σφάλματος χωρίς ψευδή count.
+- **Πλοήγηση λογοτύπου, Undo διαγραφής ταΐσματος & προσβασιμότητα (P0):** Το πάτημα στο λογότυπο «Μέρα Πρώτη» στην οθόνη του μήνα οδηγεί πλέον στην αρχική οθόνη (`Welcome`) αντί για το προφίλ νεογνού (με διατήρηση της διαχείρισης δεδομένων κάτω από το προφίλ νεογνού), η διαγραφή feeding slot προσφέρει άμεσο Snackbar «Διαγράφηκε τάισμα HH:mm» με «Αναίρεση» χωρίς dialog επιβεβαίωσης, αυξήθηκαν τα touch targets σε `>= 48dp × 48dp`, προστέθηκαν TalkBack `Role.Button` / `onClickLabel` στα κελιά ημερολογίου και inline validation (`ml > 500`) χωρίς κλείσιμο διαλόγου ή απώλεια εισόδου.
+- **Νυχτερινή καθημερινότητα & γέφυρα `BrandNavy` / `BrandGold` (P1):** Προστέθηκαν στην εισαγωγική οθόνη η ένδειξη «Τελευταίο τάισμα πριν από X» και η άμεση συντόμευση «Τάισμα τώρα», default τύπος ταΐσματος από την τελευταία καταχώρηση, preset chips `30 / 60 / 90 / 120 ml` (μόνο για Συμπλήρωμα/Μικτό, με απαγόρευση `ml` στον μητρικό θηλασμό), επιμονή του theme toggle σε cold start (`DataStore`) και ενοποιημένα `BrandNavy`/`BrandGold` tokens στα βασικά dark-mode CTAs.
+- **Έλεγχοι & έκδοση `1.2.6`:** Προστέθηκαν/ενημερώθηκαν στοχευμένα unit & instrumented UI tests (αφαίρεση checkboxes, ανεξάρτητη αποθήκευση πάνας, πλοήγηση λογοτύπου προς αρχική, Snackbar αναίρεσης, TalkBack click action, inline validation, preset chips και επιμονή θέματος), επιβεβαιώθηκαν `7/7` προστατευμένα `res/drawable*` `SHA-256` και μηδενικά προσωπικά ονόματα, και αναβαθμίστηκε η έκδοση σε `1.2.6` (`versionCode = 34`).
+
 ## [1.2.5] - 2027-01-01
 
 - **Android 15 / SDK 35 edge-to-edge & system insets:** Ενοποιήθηκαν τα κοινά `dayOneSafeSystemWindowInsets()` και `dayOneBottomBarWindowInsets()`, αφαιρέθηκε το διπλό bottom inset padding στο `WelcomeScreen` (με αφαίρεση insets από το `resolveWelcomeLayoutMetrics`) και προστέθηκε `consumeWindowInsets(WindowInsets.navigationBars)` πριν από το `imePadding()` στο `DayEntryRecordAlertsHost`.

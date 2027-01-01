@@ -47,6 +47,16 @@ interface DayOneDao {
     @Query("SELECT * FROM feeding_slots WHERE syncUuid = :syncUuid LIMIT 1")
     suspend fun getFeedingSlotBySyncUuid(syncUuid: String): FeedingSlotEntity?
 
+    @Query(
+        """
+        SELECT * FROM feeding_slots
+        WHERE deletedAtEpochMs IS NULL
+        ORDER BY dayDate DESC, timeMinutesOfDay DESC, orderIndex DESC, id DESC
+        LIMIT 1
+        """,
+    )
+    fun observeLatestFeedingSlot(): Flow<FeedingSlotEntity?>
+
     @Transaction
     suspend fun readBackupDatabaseSnapshot(): Pair<List<DayRecordWithSlots>, BabyProfileEntity?> =
         getAllRecordsWithSlots() to getBabyProfile()

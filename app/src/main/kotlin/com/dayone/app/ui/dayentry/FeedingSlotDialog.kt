@@ -65,6 +65,7 @@ import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
 import com.dayone.app.domain.model.allowsSupplementMl
 import com.dayone.app.domain.validation.DayOneValidator
+import com.dayone.app.domain.validation.ValidationError
 import com.dayone.app.ui.components.AutoSizeSingleLineText
 import com.dayone.app.ui.components.DayOneCancelIconButton
 import com.dayone.app.ui.components.DayOneConfirmIconButton
@@ -76,10 +77,13 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.util.Locale
 
+internal val FEEDING_ML_PRESETS = listOf(30, 60, 90, 120)
+
 /**
  * Modal dialog for creating or editing a [FeedingSlot], featuring exact hour/minute steppers,
- * a clock picker, feeding type chips, optional `ml` (hidden and cleared via `rememberSaveable`
- * whenever [FeedingType.BREAST] is selected so prior values never resurrect after rotation),
+ * a clock picker, feeding type chips, optional `ml` with `30/60/90/120` preset chips (hidden and
+ * cleared via `rememberSaveable` whenever [FeedingType.BREAST] is selected so prior values never
+ * resurrect after rotation), inline validation that keeps the dialog open with user input intact,
  * a multiline wrapping note field, future-timestamp guards (local `ZoneId`), and `Close`/`Check`
  * action buttons reflecting [hasFeedingSlotUnsavedChanges].
  */
@@ -90,6 +94,8 @@ internal fun FeedingSlotDialog(
     onDismiss: () -> Unit,
     onConfirm: (timeMinutes: Int, type: FeedingType, amountMlRaw: String, note: String) -> Unit,
     clock: Clock = Clock.systemDefaultZone(),
+    externalErrorMessage: String? = null,
+    onClearExternalError: () -> Unit = {},
 ) {
     val initialHour = (initialSlot.timeMinutesOfDay / 60).coerceIn(0, 23)
     val initialMinute = (initialSlot.timeMinutesOfDay % 60).coerceIn(0, 59)
@@ -155,6 +161,25 @@ internal fun FeedingSlotDialog(
     val isFutureTime = !isFutureDate && initialSlot.dayDate == today && selectedMinutes > nowMinutes
     val isTimestampAllowed = !isFutureDate && !isFutureTime
     val isNoteTooLong = note.trim().length > DayOneValidator.MAX_SLOT_NOTE_LENGTH
+    val amountMlError: String? = if (allowsSupplementMl && amountMlRaw.isNotBlank()) {
+        val parsed = amountMlRaw.trim().toIntOrNull()
+        when {
+            parsed == null ->
+                "Τα ml του διαστήματος πρέπει να είναι ακέραιος αριθμός (0 – ${DayOneValidator.MAX_SLOT_AMOUNT_ML} ml)."
+            parsed < DayOneValidator.MIN_SLOT_AMOUNT_ML ->
+                GreekFormatters.validationErrorMessage(ValidationError.NEGATIVE_SLOT_AMOUNT_ML)
+            parsed > DayOneValidator.MAX_SLOT_AMOUNT_ML ->
+                GreekFormatters.validationErrorMessage(ValidationError.SLOT_AMOUNT_ML_TOO_HIGH)
+            else -> null
+        }
+    } else {
+        null
+    }
+    val effectiveAmountMlError = amountMlError
+        ?: externalErrorMessage?.takeIf { allowsSupplementMl && it.contains("ml", ignoreCase = true) }
+    val nonMlExternalError = externalErrorMessage?.takeUnless {
+        allowsSupplementMl && it.contains("ml", ignoreCase = true)
+    }
     val hasUnsavedChanges = hasFeedingSlotUnsavedChanges(
         initialSlot = initialSlot,
         hourText = hourText,
@@ -318,27 +343,67 @@ internal fun FeedingSlotDialog(
                 }
 
                 if (allowsSupplementMl) {
-                    OutlinedTextField(
-                        value = amountMlRaw,
-                        onValueChange = { raw -> amountMlRaw = raw.filter { it.isDigit() } },
-                        textStyle = MaterialTheme.typography.bodyLarge.tabularNumbers().copy(
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        label = { Text("Ποσότητα ml (προαιρετικό)") },
-                        suffix = {
-                            Text(
-                                text = "ml",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Normal,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("feeding_slot_amount_ml_field"),
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = amountMlRaw,
+                            onValueChange = { raw ->
+                                amountMlRaw = raw.filter { it.isDigit() }
+                                onClearExternalError()
+                            },
+                            isError = effectiveAmountMlError != null,
+                            supportingText = effectiveAmountMlError?.let { errorText ->
+                                {
+                                    Text(
+                                        text = errorText,
+                                        color = MaterialTheme.colorScheme.error,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.testTag("feeding_slot_amount_ml_error"),
+                                    )
+                                }
+                            },
+                            textStyle = MaterialTheme.typography.bodyLarge.tabularNumbers().copy(
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            label = { Text("Ποσότητα ml (προαιρετικό)") },
+                            suffix = {
+                                Text(
+                                    text = "ml",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Normal,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("feeding_slot_amount_ml_field"),
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            FEEDING_ML_PRESETS.forEach { preset ->
+                                val isSelected = amountMlRaw.trim() == preset.toString()
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = {
+                                        amountMlRaw = preset.toString()
+                                        onClearExternalError()
+                                    },
+                                    label = {
+                                        Text(
+                                            text = "$preset ml",
+                                            style = MaterialTheme.typography.labelMedium.tabularNumbers(),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("feeding_ml_preset_$preset"),
+                                )
+                            }
+                        }
+                    }
                 } else {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
@@ -385,6 +450,17 @@ internal fun FeedingSlotDialog(
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 )
+
+                if (nonMlExternalError != null) {
+                    Text(
+                        text = nonMlExternalError,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("feeding_slot_dialog_error"),
+                    )
+                }
             }
         },
         confirmButton = {
@@ -394,8 +470,11 @@ internal fun FeedingSlotDialog(
                 contentDescription = "Αποθήκευση",
                 iconSize = 22.dp,
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.size(width = 56.dp, height = 44.dp),
+                modifier = Modifier.size(width = 56.dp, height = 48.dp),
                 onClick = {
+                    if (amountMlError != null) {
+                        return@DayOneConfirmIconButton
+                    }
                     val finalHour = parsedHour ?: hour
                     val finalMinute = parsedMinute ?: minute
                     val finalMinutes = finalHour * 60 + finalMinute
@@ -421,7 +500,7 @@ internal fun FeedingSlotDialog(
                 contentDescription = "Άκυρο",
                 iconSize = 20.dp,
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.size(width = 48.dp, height = 44.dp),
+                modifier = Modifier.size(width = 48.dp, height = 48.dp),
             )
         },
     )
@@ -530,7 +609,7 @@ private fun TimeUnitStepper(
                         haptic.performSelectionTick()
                         onMinus()
                     },
-                    modifier = Modifier.size(30.dp),
+                    modifier = Modifier.size(width = 36.dp, height = 48.dp),
                 ) {
                     Icon(Icons.Rounded.Remove, contentDescription = "Μείωση $label")
                 }
@@ -568,7 +647,7 @@ private fun TimeUnitStepper(
                         haptic.performSelectionTick()
                         onPlus()
                     },
-                    modifier = Modifier.size(30.dp),
+                    modifier = Modifier.size(width = 36.dp, height = 48.dp),
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = "Αύξηση $label")
                 }

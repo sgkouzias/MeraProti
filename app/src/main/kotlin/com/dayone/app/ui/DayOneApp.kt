@@ -17,6 +17,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,7 +36,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dayone.app.di.AppContainer
 import com.dayone.app.domain.formatter.BabyTitleFormatter
+import com.dayone.app.domain.formatter.LastFeedingFormatter
 import com.dayone.app.domain.model.BabyProfile
+import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.sync.DriveSyncCoordinator
 import com.dayone.app.ui.calendar.CalendarScreen
 import com.dayone.app.ui.calendar.CalendarViewModel
@@ -56,48 +59,82 @@ import com.dayone.app.ui.timeseries.TimeSeriesScreen
 import com.dayone.app.ui.timeseries.TimeSeriesViewModel
 import com.dayone.app.ui.welcome.WelcomeScreen
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.LocalDateTime
 
-private sealed interface ProfileLoadState {
-    data object Loading : ProfileLoadState
-    data class Loaded(val profile: BabyProfile?) : ProfileLoadState
+private sealed interface InitialAppLoadState {
+    data object Loading : InitialAppLoadState
+    data class Loaded(
+        val profile: BabyProfile?,
+        val darkThemeOverride: Boolean?,
+    ) : InitialAppLoadState
 }
 
 /**
- * Root Compose entry point observing initial baby profile completion before mounting navigation.
+ * Root Compose entry point observing initial baby profile completion and persisted theme
+ * preference before mounting navigation.
  *
- * Persists `darkThemeOverride` and the navigation `backStack` via `rememberSaveable` (using
- * [DayOneBackStackSaver]) so configuration changes and `ActivityScenario.recreate()` keep the
- * user on the active screen with the mandatory DOB guard intact.
+ * Persists the light/dark theme toggle via [AppContainer.themePreferenceStore] (cold-start
+ * safe) and the navigation `backStack` via `rememberSaveable` ([DayOneBackStackSaver]) so
+ * configuration changes and `ActivityScenario.recreate()` keep the user on the active screen
+ * with the mandatory DOB guard intact.
  */
 @Composable
 fun DayOneApp(container: AppContainer) {
     val systemDark = isSystemInDarkTheme()
-    var darkThemeOverride by rememberSaveable { mutableStateOf<Boolean?>(null) }
-    val isDarkTheme = darkThemeOverride ?: systemDark
+    var optimisticDarkThemeOverride by rememberSaveable { mutableStateOf<Boolean?>(null) }
 
     val savedBackStack = rememberSaveable(saver = DayOneBackStackSaver) {
         mutableStateListOf<DayOneRoute>()
     }
 
-    val profileStateFlow = remember(container) {
-        container.repository.observeBabyProfile().map<BabyProfile?, ProfileLoadState> {
-            ProfileLoadState.Loaded(it)
+    val initialLoadFlow = remember(container) {
+        combine(
+            container.repository.observeBabyProfile(),
+            container.themePreferenceStore.observeDarkThemeOverride(),
+        ) { profile, darkThemeOverride ->
+            InitialAppLoadState.Loaded(
+                profile = profile,
+                darkThemeOverride = darkThemeOverride,
+            )
         }
     }
-    val profileLoadState by profileStateFlow.collectAsStateWithLifecycle(
-        initialValue = ProfileLoadState.Loading,
+    val initialLoadState by initialLoadFlow.collectAsStateWithLifecycle(
+        initialValue = InitialAppLoadState.Loading,
     )
+    val persistedDarkThemeOverride = (initialLoadState as? InitialAppLoadState.Loaded)?.darkThemeOverride
+    LaunchedEffect(persistedDarkThemeOverride) {
+        if (persistedDarkThemeOverride != null) {
+            optimisticDarkThemeOverride = persistedDarkThemeOverride
+        }
+    }
+    val isDarkTheme = optimisticDarkThemeOverride ?: persistedDarkThemeOverride ?: systemDark
+
+    val latestFeedingFlow = remember(container) {
+        container.repository.observeLatestFeedingSlot()
+    }
+    val latestFeedingSlot by latestFeedingFlow.collectAsStateWithLifecycle(initialValue = null)
+    var resumeRefreshTick by remember { mutableIntStateOf(0) }
+    val lastFeedingLabel = remember(latestFeedingSlot, resumeRefreshTick) {
+        LastFeedingFormatter.formatRelativeToNow(
+            latestSlot = latestFeedingSlot,
+            now = LocalDateTime.now(container.clock),
+        )
+    }
+
     val syncRuntimeState by container.driveSyncCoordinator.state.collectAsStateWithLifecycle()
     val appCoroutineScope = rememberCoroutineScope()
 
-    DriveSyncOnResumeEffect(coordinator = container.driveSyncCoordinator)
+    DriveSyncOnResumeEffect(
+        coordinator = container.driveSyncCoordinator,
+        onResume = { resumeRefreshTick++ },
+    )
 
     DayOneTheme(darkTheme = isDarkTheme) {
-        when (val loadedState = profileLoadState) {
-            ProfileLoadState.Loading -> {
+        when (val loadedState = initialLoadState) {
+            InitialAppLoadState.Loading -> {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -105,13 +142,20 @@ fun DayOneApp(container: AppContainer) {
                 )
             }
 
-            is ProfileLoadState.Loaded -> {
+            is InitialAppLoadState.Loaded -> {
                 DayOneNavHost(
                     container = container,
                     babyProfile = loadedState.profile,
                     backStack = savedBackStack,
                     isDarkTheme = isDarkTheme,
-                    onToggleTheme = { darkThemeOverride = !isDarkTheme },
+                    lastFeedingLabel = lastFeedingLabel,
+                    onToggleTheme = {
+                        val nextDark = !isDarkTheme
+                        optimisticDarkThemeOverride = nextDark
+                        appCoroutineScope.launch {
+                            container.themePreferenceStore.setDarkThemeOverride(nextDark)
+                        }
+                    },
                 )
             }
         }
@@ -141,11 +185,13 @@ fun DayOneApp(container: AppContainer) {
 @Composable
 internal fun DriveSyncOnResumeEffect(
     coordinator: DriveSyncCoordinator,
+    onResume: () -> Unit = {},
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, coordinator) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                onResume()
                 coordinator.triggerEntrySyncIfEligible()
             }
         }
@@ -177,8 +223,10 @@ private fun DayOneNavHost(
     babyProfile: BabyProfile?,
     backStack: SnapshotStateList<DayOneRoute>,
     isDarkTheme: Boolean,
+    lastFeedingLabel: String,
     onToggleTheme: () -> Unit,
 ) {
+    var pendingQuickAddFeedingSessionId by rememberSaveable { mutableStateOf<Long?>(null) }
     val initialRoute = resolveInitialRoute(babyProfile)
     SideEffect {
         if (backStack.isEmpty()) {
@@ -232,6 +280,11 @@ private fun DayOneNavHost(
         backStack.clear()
         backStack.add(DayOneRoute.Calendar)
         backStack.addAll(extraRoutes)
+    }
+
+    fun openWelcomeAsRoot() {
+        backStack.clear()
+        backStack.add(DayOneRoute.Welcome)
     }
 
     BackHandler(enabled = effectiveBackStack.size > 1) {
@@ -312,6 +365,7 @@ private fun DayOneNavHost(
                     },
                     onSnoozeBackupReminder = vm::onSnoozeBackupReminder,
                     isActive = isCalendarActive,
+                    onOpenWelcome = { openWelcomeAsRoot() },
                 )
             }
         }
@@ -350,6 +404,12 @@ private fun DayOneNavHost(
                         WelcomeScreen(
                             isDarkTheme = isDarkTheme,
                             calendarSubtitle = calendarSubtitle,
+                            lastFeedingLabel = lastFeedingLabel,
+                            onQuickAddFeedingNow = {
+                                val quickRoute = DayOneRoute.DayEntry(LocalDate.now(container.clock))
+                                pendingQuickAddFeedingSessionId = quickRoute.sessionId
+                                openCalendarAsRoot(quickRoute)
+                            },
                             onOpenCalendar = { openCalendarAsRoot() },
                             onOpenTodayEntry = {
                                 openCalendarAsRoot(DayOneRoute.DayEntry(LocalDate.now(container.clock)))
@@ -511,7 +571,15 @@ private fun DayOneNavHost(
                             ),
                         )
                         LaunchedEffect(route.sessionId, route.date) {
-                            vm.openSession(route.sessionId, route.date)
+                            val shouldQuickOpenDialog = pendingQuickAddFeedingSessionId == route.sessionId
+                            if (shouldQuickOpenDialog) {
+                                pendingQuickAddFeedingSessionId = null
+                            }
+                            vm.openSession(
+                                sessionId = route.sessionId,
+                                date = route.date,
+                                openAddSlotDialog = shouldQuickOpenDialog,
+                            )
                         }
                         val uiState by vm.uiState.collectAsStateWithLifecycle()
 
@@ -524,9 +592,7 @@ private fun DayOneNavHost(
                             onDismissSlotDialog = vm::onDismissSlotDialog,
                             onSaveSlot = vm::onSaveSlot,
                             onDeleteSlot = vm::onDeleteSlot,
-                            onToggleUrineChecked = vm::onToggleUrineChecked,
                             onUrineCountChange = vm::onUrineCountChange,
-                            onToggleStoolChecked = vm::onToggleStoolChecked,
                             onStoolCountChange = vm::onStoolCountChange,
                             onWeightGramsChange = vm::onWeightGramsChange,
                             onClearTodayWeight = vm::onClearTodayWeight,
@@ -535,6 +601,9 @@ private fun DayOneNavHost(
                             onSaveRecord = vm::onSaveRecord,
                             onDismissFeedback = vm::onDismissFeedback,
                             onDismissRecordAlerts = vm::onDismissRecordAlerts,
+                            onUndoDeleteSlot = vm::onUndoDeleteSlot,
+                            onDismissUndoDeleteSlot = vm::onDismissUndoDeleteSlot,
+                            onClearSlotDialogError = vm::onClearSlotDialogError,
                         )
                     }
 

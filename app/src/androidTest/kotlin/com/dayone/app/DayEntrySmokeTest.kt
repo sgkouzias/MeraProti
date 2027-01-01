@@ -12,13 +12,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsOff
-import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -131,9 +132,7 @@ class DayEntrySmokeTest {
                     onDismissSlotDialog = viewModel::onDismissSlotDialog,
                     onSaveSlot = viewModel::onSaveSlot,
                     onDeleteSlot = viewModel::onDeleteSlot,
-                    onToggleUrineChecked = viewModel::onToggleUrineChecked,
                     onUrineCountChange = viewModel::onUrineCountChange,
-                    onToggleStoolChecked = viewModel::onToggleStoolChecked,
                     onStoolCountChange = viewModel::onStoolCountChange,
                     onWeightGramsChange = viewModel::onWeightGramsChange,
                     onClearTodayWeight = viewModel::onClearTodayWeight,
@@ -191,17 +190,7 @@ class DayEntrySmokeTest {
                     onDismissSlotDialog = {},
                     onSaveSlot = { _, _, _, _ -> },
                     onDeleteSlot = {},
-                    onToggleUrineChecked = { checked ->
-                        uiState = uiState.copy(
-                            urineCount = if (checked) uiState.urineCount.coerceAtLeast(1) else 0,
-                        )
-                    },
                     onUrineCountChange = { uiState = uiState.copy(urineCount = it) },
-                    onToggleStoolChecked = { checked ->
-                        uiState = uiState.copy(
-                            stoolCount = if (checked) uiState.stoolCount.coerceAtLeast(1) else 0,
-                        )
-                    },
                     onStoolCountChange = { uiState = uiState.copy(stoolCount = it) },
                     onWeightGramsChange = {},
                     onClearTodayWeight = {},
@@ -212,16 +201,17 @@ class DayEntrySmokeTest {
             }
         }
 
+        // No checkboxes remain beside Ούρηση / Κένωση; state derives strictly from count > 0
+        composeRule.onAllNodes(isToggleable()).assertCountEquals(0)
+
         composeRule.onNodeWithText("Ούρηση")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertIsOn()
             .assert(hasStateDescription("Έγινε αλλαγή (10)"))
 
         composeRule.onNodeWithText("Κένωση")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertIsOff()
             .assert(hasStateDescription("Καμία καταχώρηση"))
 
         composeRule.onNodeWithText("Έγινε αλλαγή", substring = true).assertDoesNotExist()
@@ -230,24 +220,30 @@ class DayEntrySmokeTest {
         composeRule.onNodeWithContentDescription("Πλήθος Ούρηση: 10").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Πλήθος Κένωση: 0").assertIsDisplayed()
 
-        composeRule.onNodeWithContentDescription("Αύξηση Κένωση")
+        // Stepper buttons meet 48dp × 48dp touch targets
+        val incStoolBounds = composeRule.onNodeWithContentDescription("Αύξηση Κένωση")
             .performScrollTo()
-            .performClick()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected '+' touch target >= 48dp, got ${incStoolBounds.right - incStoolBounds.left} x ${incStoolBounds.bottom - incStoolBounds.top}",
+            (incStoolBounds.right - incStoolBounds.left) >= 47.5.dp &&
+                (incStoolBounds.bottom - incStoolBounds.top) >= 47.5.dp,
+        )
+
+        composeRule.onNodeWithContentDescription("Αύξηση Κένωση").performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("Κένωση")
-            .assertIsOn()
             .assert(hasStateDescription("Έγινε αλλαγή (1)"))
         composeRule.onNodeWithContentDescription("Πλήθος Κένωση: 1").assertIsDisplayed()
 
-        composeRule.onNodeWithText("Ούρηση")
+        composeRule.onNodeWithContentDescription("Μείωση Ούρηση")
             .performScrollTo()
             .performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("Ούρηση")
-            .assertIsOff()
-            .assert(hasStateDescription("Καμία καταχώρηση"))
+            .assert(hasStateDescription("Έγινε αλλαγή (9)"))
     }
 
     @Test
@@ -279,9 +275,7 @@ class DayEntrySmokeTest {
                             onDismissSlotDialog = {},
                             onSaveSlot = { _, _, _, _ -> },
                             onDeleteSlot = {},
-                            onToggleUrineChecked = {},
                             onUrineCountChange = {},
-                            onToggleStoolChecked = {},
                             onStoolCountChange = {},
                             onWeightGramsChange = {},
                             onClearTodayWeight = { clearClicks.incrementAndGet() },
@@ -359,9 +353,7 @@ class DayEntrySmokeTest {
                     onDismissSlotDialog = viewModel::onDismissSlotDialog,
                     onSaveSlot = viewModel::onSaveSlot,
                     onDeleteSlot = viewModel::onDeleteSlot,
-                    onToggleUrineChecked = viewModel::onToggleUrineChecked,
                     onUrineCountChange = viewModel::onUrineCountChange,
-                    onToggleStoolChecked = viewModel::onToggleStoolChecked,
                     onStoolCountChange = viewModel::onStoolCountChange,
                     onWeightGramsChange = viewModel::onWeightGramsChange,
                     onClearTodayWeight = viewModel::onClearTodayWeight,
@@ -449,9 +441,7 @@ class DayEntrySmokeTest {
                             onDismissSlotDialog = {},
                             onSaveSlot = { _, _, _, _ -> },
                             onDeleteSlot = {},
-                            onToggleUrineChecked = {},
                             onUrineCountChange = {},
-                            onToggleStoolChecked = {},
                             onStoolCountChange = {},
                             onWeightGramsChange = {},
                             onClearTodayWeight = {},
@@ -524,9 +514,7 @@ class DayEntrySmokeTest {
                         capturedAmountRaw = amountRaw
                     },
                     onDeleteSlot = {},
-                    onToggleUrineChecked = {},
                     onUrineCountChange = {},
-                    onToggleStoolChecked = {},
                     onStoolCountChange = {},
                     onWeightGramsChange = {},
                     onClearTodayWeight = {},
@@ -614,9 +602,7 @@ class DayEntrySmokeTest {
                     onDismissSlotDialog = {},
                     onSaveSlot = { _, _, _, _ -> },
                     onDeleteSlot = {},
-                    onToggleUrineChecked = {},
                     onUrineCountChange = {},
-                    onToggleStoolChecked = {},
                     onStoolCountChange = {},
                     onWeightGramsChange = {},
                     onClearTodayWeight = {},
@@ -674,9 +660,7 @@ class DayEntrySmokeTest {
                             onDismissSlotDialog = {},
                             onSaveSlot = { _, _, _, _ -> },
                             onDeleteSlot = {},
-                            onToggleUrineChecked = {},
                             onUrineCountChange = {},
-                            onToggleStoolChecked = {},
                             onStoolCountChange = {},
                             onWeightGramsChange = {},
                             onClearTodayWeight = {},
@@ -762,9 +746,7 @@ class DayEntrySmokeTest {
                     onDismissSlotDialog = viewModel::onDismissSlotDialog,
                     onSaveSlot = viewModel::onSaveSlot,
                     onDeleteSlot = viewModel::onDeleteSlot,
-                    onToggleUrineChecked = viewModel::onToggleUrineChecked,
                     onUrineCountChange = viewModel::onUrineCountChange,
-                    onToggleStoolChecked = viewModel::onToggleStoolChecked,
                     onStoolCountChange = viewModel::onStoolCountChange,
                     onWeightGramsChange = viewModel::onWeightGramsChange,
                     onClearTodayWeight = viewModel::onClearTodayWeight,

@@ -26,8 +26,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.FolderZip
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -63,6 +65,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dayone.app.R
+import com.dayone.app.domain.formatter.LastFeedingFormatter
 import com.dayone.app.ui.components.AutoSizeSingleLineText
 import com.dayone.app.ui.components.ComicBabyFaceIcon
 import com.dayone.app.ui.theme.CreamBackground
@@ -85,6 +88,8 @@ import com.dayone.app.ui.theme.dayOneSafeSystemWindowInsets
 
 internal const val WELCOME_LOGO_CARD_TAG = "welcome_logo_card"
 internal const val WELCOME_LOGO_IMAGE_TAG = "welcome_logo_image"
+internal const val WELCOME_LAST_FEEDING_TEXT_TAG = "welcome_last_feeding_text"
+internal const val WELCOME_QUICK_FEEDING_BUTTON_TAG = "welcome_quick_feeding_button"
 internal const val WELCOME_CALENDAR_BUTTON_TAG = "welcome_calendar_button"
 internal const val WELCOME_TODAY_ENTRY_BUTTON_TAG = "welcome_today_entry_button"
 internal const val WELCOME_BABY_PROFILE_BUTTON_TAG = "welcome_baby_profile_button"
@@ -194,6 +199,8 @@ fun WelcomeScreen(
     onOpenTodayEntry: () -> Unit,
     onOpenBabyProfile: () -> Unit,
     onOpenDataManagement: () -> Unit = {},
+    lastFeedingLabel: String = LastFeedingFormatter.NO_FEEDING_YET_LABEL,
+    onQuickAddFeedingNow: () -> Unit = {},
 ) {
     var visible by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -308,6 +315,32 @@ fun WelcomeScreen(
                         textAlign = TextAlign.Center,
                         modifier = Modifier.widthIn(max = 320.dp),
                     )
+
+                    androidx.compose.foundation.layout.Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 340.dp)
+                            .padding(top = 2.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Schedule,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                            modifier = Modifier.size(14.dp),
+                        )
+                        AutoSizeSingleLineText(
+                            text = lastFeedingLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            minFontSize = 10.sp,
+                            maxFontSize = 12.sp,
+                            stepSize = 0.25.sp,
+                            modifier = Modifier.testTag(WELCOME_LAST_FEEDING_TEXT_TAG),
+                        )
+                    }
                 }
 
                 Column(
@@ -316,6 +349,22 @@ fun WelcomeScreen(
                         .widthIn(max = 360.dp),
                     verticalArrangement = Arrangement.spacedBy(metrics.buttonSpacing),
                 ) {
+                    WelcomeActionButton(
+                        label = "Τάισμα τώρα",
+                        icon = Icons.Rounded.Add,
+                        containerColor = palette.primaryContainer,
+                        borderColor = palette.primaryBorder,
+                        borderWidth = 2.dp,
+                        iconTint = palette.primaryIcon,
+                        contentColor = palette.actionContent,
+                        minHeight = 52.dp,
+                        iconSize = 22.dp,
+                        minFontSize = 11.sp,
+                        maxFontSize = 16.sp,
+                        testTag = WELCOME_QUICK_FEEDING_BUTTON_TAG,
+                        onClick = onQuickAddFeedingNow,
+                    )
+
                     WelcomeActionButton(
                         label = "Μηνιαίο ημερολόγιο",
                         icon = Icons.Rounded.CalendarMonth,

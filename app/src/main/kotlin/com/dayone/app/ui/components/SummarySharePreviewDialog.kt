@@ -153,7 +153,7 @@ fun SummarySharePreviewDialog(
                 IconButton(
                     onClick = onDismiss,
                     enabled = !isWriting,
-                    modifier = Modifier.size(32.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
@@ -290,6 +290,12 @@ fun SummarySharePreviewDialog(
                 }
                 Button(
                     enabled = preview != null && renderError == null && !isWriting,
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                    border = dayOnePrimaryCtaBorder(
+                        enabled = preview != null && renderError == null && !isWriting,
+                    ),
+                    colors = dayOnePrimaryCtaButtonColors(),
                     onClick = {
                         val readyPreview = preview ?: return@Button
                         if (isWriting) return@Button
@@ -330,8 +336,6 @@ fun SummarySharePreviewDialog(
                             }
                         }
                     },
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("summary_preview_confirm"),

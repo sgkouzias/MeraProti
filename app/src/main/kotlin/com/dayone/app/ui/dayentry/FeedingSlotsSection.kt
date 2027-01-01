@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -109,7 +111,9 @@ internal fun FeedingSlotsSection(
             OutlinedButton(
                 onClick = onOpenAddSlot,
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Add,
@@ -144,7 +148,7 @@ private fun FeedingSlotRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 9.dp),
+                .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -210,18 +214,19 @@ private fun FeedingSlotRow(
                 }
             }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(0.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 CompactIconButton(
                     onClick = onEdit,
-                    width = 30.dp,
-                    height = 36.dp,
+                    width = 48.dp,
+                    height = 48.dp,
+                    modifier = Modifier.testTag("feeding_slot_edit_${slot.id}"),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Edit,
                         contentDescription = "Επεξεργασία διαστήματος",
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
                 CompactIconButton(
@@ -229,14 +234,15 @@ private fun FeedingSlotRow(
                         haptic.performToggle(false)
                         onDelete()
                     },
-                    width = 30.dp,
-                    height = 36.dp,
+                    width = 48.dp,
+                    height = 48.dp,
+                    modifier = Modifier.testTag("feeding_slot_delete_${slot.id}"),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.DeleteOutline,
                         contentDescription = "Διαγραφή διαστήματος",
                         tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }

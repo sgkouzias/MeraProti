@@ -45,6 +45,7 @@ import com.dayone.app.domain.validation.ValidationError
 import com.dayone.app.domain.validation.ValidationResult
 import com.dayone.app.ui.util.GreekFormatters
 import com.dayone.app.ui.util.savedStateViewModelFactory
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -57,6 +58,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalTime
@@ -64,10 +67,18 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
+ * Represents a recently deleted [FeedingSlot] eligible for Snackbar Undo restoration.
+ */
+data class PendingDeletedFeedingSlot(
+    val eventId: Long,
+    val slot: FeedingSlot,
+)
+
+/**
  * Immutable UI state for [DayEntryScreen].
  *
- * [hasUnsavedChanges] reflects pending weight draft edits (and validation states); feeding-slot
- * mutations and diaper counters persist immediately on interaction.
+ * [hasUnsavedChanges] reflects pending weight/height draft edits (and validation states);
+ * feeding-slot mutations and diaper counters persist immediately on interaction.
  */
 data class DayEntryUiState(
     val date: LocalDate,
@@ -96,6 +107,8 @@ data class DayEntryUiState(
     val recordAlertLines: List<String> = emptyList(),
     val isSlotDialogOpen: Boolean = false,
     val editingSlot: FeedingSlot? = null,
+    val slotDialogError: String? = null,
+    val pendingUndoDeletedSlot: PendingDeletedFeedingSlot? = null,
 ) {
     val hasBreastMilk: Boolean
         get() = hasBreastMilkInSlots(feedingSlots)
@@ -241,9 +254,12 @@ class DayEntryViewModel(
     private var hasUnsavedHeightEdit = false
     private var isSavingRecord = false
     private var isSavingSlot = false
+    private val diaperSaveMutex = Mutex()
     private var latestPersistedRecord: DayRecord? = null
     private var latestPriorActualHeight: HeightDisplay? = null
     private var latestPriorStoolDate: LocalDate? = null
+    private var latestRecordedFeedingType: FeedingType? = null
+    private var undoEventCounter = 0L
     private var hasLoadedStoolHistoryForDate = false
     private val notifiedKeysByDate = mutableMapOf<LocalDate, MutableSet<String>>()
 
@@ -276,6 +292,13 @@ class DayEntryViewModel(
 
     init {
         val profileWithBirthMeasurementsFlow = repository.observeBabyProfileWithBirthMeasurements()
+
+        viewModelScope.launch {
+            repository.observeLatestFeedingSlot()
+                .collect { latestSlot ->
+                    latestRecordedFeedingType = latestSlot?.feedingType
+                }
+        }
 
         val dayDataFlow = selectedDayRequest.flatMapLatest { (date, _) ->
             combine(
@@ -402,12 +425,32 @@ class DayEntryViewModel(
     /**
      * Activates a navigation session for [date], resetting draft state only when [sessionId]
      * differs from the currently active session.
+     *
+     * When [openAddSlotDialog] is `true`, resolves the latest recorded feeding type and opens
+     * the new feeding-slot dialog for rapid entry (e.g. from the Welcome shortcut).
      */
-    fun openSession(sessionId: Long, date: LocalDate) {
+    fun openSession(
+        sessionId: Long,
+        date: LocalDate,
+        openAddSlotDialog: Boolean = false,
+    ) {
         if (activeSessionId == sessionId) return
         activeSessionId = sessionId
         savedStateHandle[KEY_SESSION_ID] = sessionId
         onSelectDate(date)
+        if (openAddSlotDialog) {
+            viewModelScope.launch {
+                val resolvedLatest = latestRecordedFeedingType
+                    ?: runCatching { repository.observeLatestFeedingSlot().first()?.feedingType }
+                        .getOrNull()
+                if (resolvedLatest != null) {
+                    latestRecordedFeedingType = resolvedLatest
+                }
+                if (activeSessionId == sessionId) {
+                    onOpenAddSlotDialog()
+                }
+            }
+        }
     }
 
     fun onSelectDate(newDate: LocalDate) {
@@ -461,6 +504,8 @@ class DayEntryViewModel(
                     recordAlertLines = emptyList(),
                     isSlotDialogOpen = false,
                     editingSlot = null,
+                    slotDialogError = null,
+                    pendingUndoDeletedSlot = null,
                 )
             } else {
                 val isActual = persistedForSameDate?.isActualWeightMeasurement == true &&
@@ -507,112 +552,140 @@ class DayEntryViewModel(
                     recordAlertLines = emptyList(),
                     isSlotDialogOpen = false,
                     editingSlot = null,
+                    slotDialogError = null,
+                    pendingUndoDeletedSlot = null,
                 )
             }
         }
         selectedDayRequest.update { SelectedDayRequest(newDate, it.requestId + 1L) }
     }
 
-    fun onToggleUrineChecked(checked: Boolean) {
-        val targetCount = if (checked) {
-            _uiState.value.urineCount.coerceAtLeast(1)
-        } else {
-            0
-        }
-        onUrineCountChange(targetCount)
-    }
-
     fun onUrineCountChange(newCount: Int) {
         val clamped = newCount.coerceIn(DayOneValidator.MIN_DIAPER_COUNT, DayOneValidator.MAX_DIAPER_COUNT)
-        updateDiaperCount { it.copy(urineCount = clamped) }
-    }
-
-    fun onToggleStoolChecked(checked: Boolean) {
-        val targetCount = if (checked) {
-            _uiState.value.stoolCount.coerceAtLeast(1)
-        } else {
-            0
-        }
-        onStoolCountChange(targetCount)
+        persistDiaperCount(targetUrine = clamped)
     }
 
     fun onStoolCountChange(newCount: Int) {
         val clamped = newCount.coerceIn(DayOneValidator.MIN_DIAPER_COUNT, DayOneValidator.MAX_DIAPER_COUNT)
-        updateDiaperCount { it.copy(stoolCount = clamped) }
+        persistDiaperCount(targetStool = clamped)
     }
 
-    private fun updateDiaperCount(updateState: (DayEntryUiState) -> DayEntryUiState) {
+    /**
+     * Persists diaper counts strictly using the **persisted** weight, height, and feeding slots
+     * (never reading unsaved text drafts), serializing concurrent taps via [diaperSaveMutex].
+     *
+     * On error or thrown exception, the UI retains the persisted count and surfaces a clear
+     * error message in [DayEntryUiState.validationMessage] without clearing unsaved drafts.
+     */
+    private fun persistDiaperCount(
+        targetUrine: Int? = null,
+        targetStool: Int? = null,
+    ) {
         viewModelScope.launch {
-            val state = _uiState.value
-            val nextState = updateState(state)
-            val record = buildRecordFromState(nextState)
-            if (record != null) {
-                val previous = repository.observeDayRecord(state.date).first()
-                if (saveDayRecord(record) is SaveRecordResult.Success) {
-                    hasUnsavedWeightEdit = false
-                    hasUnsavedHeightEdit = false
-                    val saved = record.copy(
-                        isActualWeightMeasurement = record.weightGrams != null,
-                        isActualHeightMeasurement = record.heightMm != null,
-                    )
-                    latestPersistedRecord = saved
-                    _uiState.update { current ->
-                        val updated = updateState(current).copy(validationMessage = null)
-                        val nextStoolGapStatus = if (hasLoadedStoolHistoryForDate) {
-                            computeStoolGap.compute(
-                                targetDate = updated.date,
-                                currentDayStoolCount = updated.stoolCount,
-                                latestPriorStoolDate = latestPriorStoolDate,
-                                birthDate = updated.babyBirthDate,
-                            )
-                        } else {
-                            null
-                        }
-                        updated.copy(
-                            stoolGapStatus = nextStoolGapStatus,
-                            hasUnsavedChanges = computeDayEntryHasUnsavedChanges(updated, latestPersistedRecord),
-                        )
-                    }
-                    evaluateAndEmitRecordAlerts(
-                        savedRecord = saved,
-                        previousRecordForDate = previous,
-                    )
-                } else {
-                    _uiState.update { current ->
-                        val updated = updateState(current)
-                        val nextStoolGapStatus = if (hasLoadedStoolHistoryForDate) {
-                            computeStoolGap.compute(
-                                targetDate = updated.date,
-                                currentDayStoolCount = updated.stoolCount,
-                                latestPriorStoolDate = latestPriorStoolDate,
-                                birthDate = updated.babyBirthDate,
-                            )
-                        } else {
-                            null
-                        }
-                        updated.copy(
-                            stoolGapStatus = nextStoolGapStatus,
-                            hasUnsavedChanges = computeDayEntryHasUnsavedChanges(updated, latestPersistedRecord),
-                        )
-                    }
+            diaperSaveMutex.withLock {
+                val date = _uiState.value.date
+                val previous = try {
+                    repository.observeDayRecord(date).first()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    latestPersistedRecord?.takeIf { it.date == date }
                 }
-            } else {
-                _uiState.update { current ->
-                    val updated = updateState(current)
-                    val nextStoolGapStatus = if (hasLoadedStoolHistoryForDate) {
-                        computeStoolGap.compute(
-                            targetDate = updated.date,
-                            currentDayStoolCount = updated.stoolCount,
-                            latestPriorStoolDate = latestPriorStoolDate,
-                            birthDate = updated.babyBirthDate,
+                val persistedForDate = previous ?: latestPersistedRecord?.takeIf { it.date == date }
+                val preservedWeight = persistedForDate?.weightGrams
+                    ?.takeIf { persistedForDate.isActualWeightMeasurement }
+                val preservedHeight = persistedForDate?.heightMm
+                    ?.takeIf { persistedForDate.isActualHeightMeasurement }
+                val preservedSlots = persistedForDate?.feedingSlots ?: _uiState.value.feedingSlots
+                val nextUrine = targetUrine ?: (persistedForDate?.urineCount ?: _uiState.value.urineCount)
+                val nextStool = targetStool ?: (persistedForDate?.stoolCount ?: _uiState.value.stoolCount)
+
+                val record = DayRecord(
+                    date = date,
+                    urineCount = nextUrine,
+                    stoolCount = nextStool,
+                    weightGrams = preservedWeight,
+                    isActualWeightMeasurement = preservedWeight != null,
+                    feedingSlots = preservedSlots,
+                    heightMm = preservedHeight,
+                    isActualHeightMeasurement = preservedHeight != null,
+                )
+
+                val saveResult = try {
+                    saveDayRecord(record)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+
+                when (saveResult) {
+                    is SaveRecordResult.Success -> {
+                        val saved = record.copy(
+                            isActualWeightMeasurement = record.weightGrams != null,
+                            isActualHeightMeasurement = record.heightMm != null,
                         )
-                    } else {
-                        null
+                        latestPersistedRecord = saved
+                        _uiState.update { current ->
+                            if (current.date != date) return@update current
+                            val updated = current.copy(
+                                urineCount = saved.urineCount,
+                                stoolCount = saved.stoolCount,
+                                validationMessage = null,
+                            )
+                            val nextStoolGapStatus = if (hasLoadedStoolHistoryForDate) {
+                                computeStoolGap.compute(
+                                    targetDate = updated.date,
+                                    currentDayStoolCount = updated.stoolCount,
+                                    latestPriorStoolDate = latestPriorStoolDate,
+                                    birthDate = updated.babyBirthDate,
+                                )
+                            } else {
+                                null
+                            }
+                            updated.copy(
+                                stoolGapStatus = nextStoolGapStatus,
+                                hasUnsavedChanges = computeDayEntryHasUnsavedChanges(updated, latestPersistedRecord),
+                            )
+                        }
+                        evaluateAndEmitRecordAlerts(
+                            savedRecord = saved,
+                            previousRecordForDate = previous,
+                        )
                     }
-                    updated.copy(
-                        stoolGapStatus = nextStoolGapStatus,
-                        hasUnsavedChanges = computeDayEntryHasUnsavedChanges(updated, latestPersistedRecord),
-                    )
+
+                    is SaveRecordResult.Error, null -> {
+                        val errorMessage = if (saveResult is SaveRecordResult.Error) {
+                            GreekFormatters.validationErrorMessage(saveResult.error)
+                        } else {
+                            DIAPER_SAVE_FAILED_MESSAGE
+                        }
+                        val persistedUrine = persistedForDate?.urineCount ?: 0
+                        val persistedStool = persistedForDate?.stoolCount ?: 0
+                        _uiState.update { current ->
+                            if (current.date != date) return@update current
+                            val updated = current.copy(
+                                urineCount = persistedUrine,
+                                stoolCount = persistedStool,
+                                validationMessage = errorMessage,
+                                saveFeedbackMessage = null,
+                            )
+                            val nextStoolGapStatus = if (hasLoadedStoolHistoryForDate) {
+                                computeStoolGap.compute(
+                                    targetDate = updated.date,
+                                    currentDayStoolCount = persistedStool,
+                                    latestPriorStoolDate = latestPriorStoolDate,
+                                    birthDate = updated.babyBirthDate,
+                                )
+                            } else {
+                                null
+                            }
+                            updated.copy(
+                                stoolGapStatus = nextStoolGapStatus,
+                                hasUnsavedChanges = computeDayEntryHasUnsavedChanges(updated, latestPersistedRecord),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -635,7 +708,6 @@ class DayEntryViewModel(
 
     fun onClearTodayWeight() {
         viewModelScope.launch {
-            hasUnsavedWeightEdit = false
             val state = _uiState.value
             val preservedHeightMm = latestPersistedRecord?.heightMm
                 ?.takeIf { latestPersistedRecord?.isActualHeightMeasurement == true }
@@ -649,18 +721,42 @@ class DayEntryViewModel(
                 heightMm = preservedHeightMm,
                 isActualHeightMeasurement = preservedHeightMm != null,
             )
-            if (saveDayRecord(record) is SaveRecordResult.Success) {
-                latestPersistedRecord = record
-                _uiState.update { current ->
-                    val updated = current.copy(
-                        weightGramsText = "",
-                        isActualWeightSavedToday = false,
-                        validationMessage = null,
-                        saveFeedbackMessage = "Η σημερινή ζύγιση καθαρίστηκε. Εμφανίζεται η μεταφορά προηγούμενης ζύγισης.",
-                    )
-                    updated.copy(
-                        hasUnsavedChanges = computeDayEntryHasUnsavedChanges(updated, record),
-                    )
+            val result = try {
+                saveDayRecord(record)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            when (result) {
+                is SaveRecordResult.Success -> {
+                    hasUnsavedWeightEdit = false
+                    latestPersistedRecord = record
+                    _uiState.update { current ->
+                        val updated = current.copy(
+                            weightGramsText = "",
+                            isActualWeightSavedToday = false,
+                            validationMessage = null,
+                            saveFeedbackMessage = "Η σημερινή ζύγιση καθαρίστηκε. Εμφανίζεται η μεταφορά προηγούμενης ζύγισης.",
+                        )
+                        updated.copy(
+                            hasUnsavedChanges = computeDayEntryHasUnsavedChanges(updated, record),
+                        )
+                    }
+                }
+                is SaveRecordResult.Error, null -> {
+                    val message = if (result is SaveRecordResult.Error) {
+                        GreekFormatters.validationErrorMessage(result.error)
+                    } else {
+                        RECORD_SAVE_FAILED_MESSAGE
+                    }
+                    _uiState.update { current ->
+                        current.copy(
+                            validationMessage = message,
+                            saveFeedbackMessage = null,
+                            hasUnsavedChanges = computeDayEntryHasUnsavedChanges(current, latestPersistedRecord),
+                        )
+                    }
                 }
             }
         }
@@ -690,7 +786,6 @@ class DayEntryViewModel(
 
     fun onClearTodayHeight() {
         viewModelScope.launch {
-            hasUnsavedHeightEdit = false
             val state = _uiState.value
             val preservedWeight = latestPersistedRecord?.weightGrams
                 ?.takeIf { latestPersistedRecord?.isActualWeightMeasurement == true }
@@ -704,20 +799,44 @@ class DayEntryViewModel(
                 heightMm = null,
                 isActualHeightMeasurement = false,
             )
-            if (saveDayRecord(record) is SaveRecordResult.Success) {
-                latestPersistedRecord = record
-                _uiState.update { current ->
-                    val updated = current.copy(
-                        heightCmText = "",
-                        isActualHeightSavedToday = false,
-                        heightValidationError = null,
-                        heightJumpWarningMessage = null,
-                        validationMessage = null,
-                        saveFeedbackMessage = "Η σημερινή μέτρηση ύψους καθαρίστηκε. Εμφανίζεται η μεταφορά προηγούμενης μέτρησης.",
-                    )
-                    updated.copy(
-                        hasUnsavedChanges = computeDayEntryHasUnsavedChanges(updated, record),
-                    )
+            val result = try {
+                saveDayRecord(record)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            when (result) {
+                is SaveRecordResult.Success -> {
+                    hasUnsavedHeightEdit = false
+                    latestPersistedRecord = record
+                    _uiState.update { current ->
+                        val updated = current.copy(
+                            heightCmText = "",
+                            isActualHeightSavedToday = false,
+                            heightValidationError = null,
+                            heightJumpWarningMessage = null,
+                            validationMessage = null,
+                            saveFeedbackMessage = "Η σημερινή μέτρηση ύψους καθαρίστηκε. Εμφανίζεται η μεταφορά προηγούμενης μέτρησης.",
+                        )
+                        updated.copy(
+                            hasUnsavedChanges = computeDayEntryHasUnsavedChanges(updated, record),
+                        )
+                    }
+                }
+                is SaveRecordResult.Error, null -> {
+                    val message = if (result is SaveRecordResult.Error) {
+                        GreekFormatters.validationErrorMessage(result.error)
+                    } else {
+                        RECORD_SAVE_FAILED_MESSAGE
+                    }
+                    _uiState.update { current ->
+                        current.copy(
+                            validationMessage = message,
+                            saveFeedbackMessage = null,
+                            hasUnsavedChanges = computeDayEntryHasUnsavedChanges(current, latestPersistedRecord),
+                        )
+                    }
                 }
             }
         }
@@ -758,8 +877,21 @@ class DayEntryViewModel(
                     return@launch
                 }
 
-                val previous = repository.observeDayRecord(state.date).first()
-                when (val result = saveDayRecord(record)) {
+                val previous = try {
+                    repository.observeDayRecord(state.date).first()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    latestPersistedRecord?.takeIf { it.date == state.date }
+                }
+                val result = try {
+                    saveDayRecord(record)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                when (result) {
                     is SaveRecordResult.Success -> {
                         hasUnsavedWeightEdit = false
                         hasUnsavedHeightEdit = false
@@ -808,6 +940,16 @@ class DayEntryViewModel(
                             )
                         }
                     }
+
+                    null -> {
+                        _uiState.update { current ->
+                            current.copy(
+                                validationMessage = RECORD_SAVE_FAILED_MESSAGE,
+                                saveFeedbackMessage = null,
+                                hasUnsavedChanges = computeDayEntryHasUnsavedChanges(current, latestPersistedRecord),
+                            )
+                        }
+                    }
                 }
             } finally {
                 isSavingRecord = false
@@ -818,6 +960,9 @@ class DayEntryViewModel(
     fun onOpenAddSlotDialog() {
         val state = _uiState.value
         val now = LocalTime.now(clock)
+        val defaultType = latestRecordedFeedingType
+            ?: state.feedingSlots.lastOrNull()?.feedingType
+            ?: FeedingType.BREAST
         _uiState.update {
             it.copy(
                 isSlotDialogOpen = true,
@@ -825,10 +970,11 @@ class DayEntryViewModel(
                     id = 0L,
                     dayDate = state.date,
                     timeMinutesOfDay = now.hour * 60 + now.minute,
-                    feedingType = if (state.hasBreastMilk) FeedingType.BREAST else FeedingType.SUPPLEMENT,
+                    feedingType = defaultType,
                     amountMl = null,
                     note = "",
                 ),
+                slotDialogError = null,
                 validationMessage = null,
             )
         }
@@ -839,6 +985,7 @@ class DayEntryViewModel(
             it.copy(
                 isSlotDialogOpen = true,
                 editingSlot = slot,
+                slotDialogError = null,
                 validationMessage = null,
             )
         }
@@ -849,8 +996,13 @@ class DayEntryViewModel(
             it.copy(
                 isSlotDialogOpen = false,
                 editingSlot = null,
+                slotDialogError = null,
             )
         }
+    }
+
+    fun onClearSlotDialogError() {
+        _uiState.update { it.copy(slotDialogError = null) }
     }
 
     fun onSaveSlot(
@@ -873,8 +1025,12 @@ class DayEntryViewModel(
                         null
                     } else {
                         trimmedAmount.toIntOrNull() ?: run {
+                            val message = "Τα ml του διαστήματος πρέπει να είναι ακέραιος αριθμός (0 – ${DayOneValidator.MAX_SLOT_AMOUNT_ML} ml)."
                             _uiState.update {
-                                it.copy(validationMessage = "Τα ml του διαστήματος πρέπει να είναι ακέραιος αριθμός (0 – ${DayOneValidator.MAX_SLOT_AMOUNT_ML} ml).")
+                                it.copy(
+                                    slotDialogError = message,
+                                    validationMessage = message,
+                                )
                             }
                             return@launch
                         }
@@ -889,24 +1045,44 @@ class DayEntryViewModel(
                     note = note,
                 )
 
-                val previous = repository.observeDayRecord(stateSnapshot.date).first()
-                val result = if (editing.id == 0L) {
-                    manageFeedingSlot.addSlot(slot)
-                } else {
-                    manageFeedingSlot.updateSlot(slot)
+                val previous = try {
+                    repository.observeDayRecord(stateSnapshot.date).first()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    latestPersistedRecord?.takeIf { it.date == stateSnapshot.date }
+                }
+                val result = try {
+                    if (editing.id == 0L) {
+                        manageFeedingSlot.addSlot(slot)
+                    } else {
+                        manageFeedingSlot.updateSlot(slot)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
                 }
 
                 when (result) {
                     is SlotResult.Success -> {
+                        latestRecordedFeedingType = feedingType
                         _uiState.update {
                             it.copy(
                                 isSlotDialogOpen = false,
                                 editingSlot = null,
+                                slotDialogError = null,
                                 validationMessage = null,
                                 saveFeedbackMessage = null,
                             )
                         }
-                        val updated = repository.observeDayRecord(stateSnapshot.date).first()
+                        val updated = try {
+                            repository.observeDayRecord(stateSnapshot.date).first()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
                         if (updated != null) {
                             evaluateAndEmitRecordAlerts(
                                 savedRecord = updated,
@@ -916,11 +1092,20 @@ class DayEntryViewModel(
                     }
 
                     is SlotResult.Error -> {
+                        val message = GreekFormatters.validationErrorMessage(result.error)
                         _uiState.update {
                             it.copy(
-                                isSlotDialogOpen = false,
-                                editingSlot = null,
-                                validationMessage = GreekFormatters.validationErrorMessage(result.error),
+                                slotDialogError = message,
+                                validationMessage = message,
+                            )
+                        }
+                    }
+
+                    null -> {
+                        _uiState.update {
+                            it.copy(
+                                slotDialogError = SLOT_SAVE_FAILED_MESSAGE,
+                                validationMessage = SLOT_SAVE_FAILED_MESSAGE,
                             )
                         }
                     }
@@ -933,8 +1118,78 @@ class DayEntryViewModel(
 
     fun onDeleteSlot(slotId: Long) {
         viewModelScope.launch {
-            manageFeedingSlot.deleteSlot(slotId)
-            _uiState.update { it.copy(validationMessage = null) }
+            val state = _uiState.value
+            val deletedSlot = state.feedingSlots.firstOrNull { it.id == slotId }
+                ?: runCatching {
+                    repository.observeDayRecord(state.date).first()?.feedingSlots?.firstOrNull { it.id == slotId }
+                }.getOrNull()
+            try {
+                manageFeedingSlot.deleteSlot(slotId)
+                _uiState.update { current ->
+                    current.copy(
+                        validationMessage = null,
+                        pendingUndoDeletedSlot = deletedSlot?.let { slot ->
+                            PendingDeletedFeedingSlot(
+                                eventId = ++undoEventCounter,
+                                slot = slot,
+                            )
+                        },
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _uiState.update {
+                    it.copy(
+                        validationMessage = SLOT_DELETE_FAILED_MESSAGE,
+                        saveFeedbackMessage = null,
+                    )
+                }
+            }
+        }
+    }
+
+    fun onUndoDeleteSlot(slot: FeedingSlot) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(pendingUndoDeletedSlot = null) }
+            val result = try {
+                manageFeedingSlot.restoreSlot(slot)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            when (result) {
+                is SlotResult.Success -> {
+                    _uiState.update { it.copy(validationMessage = null) }
+                }
+                is SlotResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            validationMessage = GreekFormatters.validationErrorMessage(result.error),
+                            saveFeedbackMessage = null,
+                        )
+                    }
+                }
+                null -> {
+                    _uiState.update {
+                        it.copy(
+                            validationMessage = SLOT_RESTORE_FAILED_MESSAGE,
+                            saveFeedbackMessage = null,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun onDismissUndoDeleteSlot(eventId: Long) {
+        _uiState.update { current ->
+            if (current.pendingUndoDeletedSlot?.eventId == eventId) {
+                current.copy(pendingUndoDeletedSlot = null)
+            } else {
+                current
+            }
         }
     }
 
@@ -1039,6 +1294,16 @@ class DayEntryViewModel(
     companion object {
         internal const val KEY_DATE = "day_entry_date"
         internal const val KEY_SESSION_ID = "day_entry_session_id"
+        internal const val DIAPER_SAVE_FAILED_MESSAGE =
+            "Δεν ήταν δυνατή η αποθήκευση. Δοκιμάστε ξανά."
+        internal const val RECORD_SAVE_FAILED_MESSAGE =
+            "Δεν ήταν δυνατή η αποθήκευση των καταχωρήσεων. Δοκιμάστε ξανά."
+        internal const val SLOT_SAVE_FAILED_MESSAGE =
+            "Δεν ήταν δυνατή η αποθήκευση του ταΐσματος. Δοκιμάστε ξανά."
+        internal const val SLOT_DELETE_FAILED_MESSAGE =
+            "Δεν ήταν δυνατή η διαγραφή του ταΐσματος. Δοκιμάστε ξανά."
+        internal const val SLOT_RESTORE_FAILED_MESSAGE =
+            "Δεν ήταν δυνατή η επαναφορά του ταΐσματος. Δοκιμάστε ξανά."
 
         fun factory(
             initialDate: LocalDate,

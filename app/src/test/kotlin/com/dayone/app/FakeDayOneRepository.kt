@@ -83,6 +83,19 @@ open class FakeDayOneRepository(
                 .maxOrNull()
         }
 
+    override fun observeLatestFeedingSlot(): Flow<FeedingSlot?> =
+        recordsState.map { map ->
+            map.values
+                .asSequence()
+                .flatMap { it.feedingSlots.asSequence() }
+                .maxWithOrNull(
+                    compareBy<FeedingSlot> { it.dayDate }
+                        .thenBy { it.timeMinutesOfDay }
+                        .thenBy { it.orderIndex }
+                        .thenBy { it.id },
+                )
+        }
+
     override suspend fun getAllDayRecords(): List<DayRecord> =
         recordsState.value.values.sortedBy { it.date }
 

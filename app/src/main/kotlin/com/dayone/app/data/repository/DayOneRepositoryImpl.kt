@@ -159,6 +159,9 @@ class DayOneRepositoryImpl(
         dao.observeLatestStoolDateBefore(date.toString())
             .map { raw -> raw?.let { runCatching { LocalDate.parse(it) }.getOrNull() } }
 
+    override fun observeLatestFeedingSlot(): Flow<FeedingSlot?> =
+        dao.observeLatestFeedingSlot().map { it?.toDomain() }
+
     override suspend fun getAllDayRecords(): List<DayRecord> =
         dao.getAllRecordsWithSlots().map { it.toDomain() }
 

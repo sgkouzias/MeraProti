@@ -48,6 +48,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dayone.app.ui.components.AutoSizeSingleLineText
+import com.dayone.app.ui.components.dayOnePrimaryCtaBorder
+import com.dayone.app.ui.components.dayOnePrimaryCtaButtonColors
 import com.dayone.app.ui.share.ChartShareInput
 import com.dayone.app.ui.share.DaySummaryShareManager
 import com.dayone.app.ui.share.RenderedChartSharePreview
@@ -115,7 +117,7 @@ internal fun ChartSharePreviewDialog(
                 IconButton(
                     onClick = onDismiss,
                     enabled = !isWriting,
-                    modifier = Modifier.size(32.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
@@ -224,6 +226,12 @@ internal fun ChartSharePreviewDialog(
                 }
                 Button(
                     enabled = preview != null && renderError == null && !isWriting,
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                    border = dayOnePrimaryCtaBorder(
+                        enabled = preview != null && renderError == null && !isWriting,
+                    ),
+                    colors = dayOnePrimaryCtaButtonColors(),
                     onClick = {
                         val readyPreview = preview ?: return@Button
                         if (isWriting) return@Button
@@ -261,8 +269,6 @@ internal fun ChartSharePreviewDialog(
                             }
                         }
                     },
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                     modifier = Modifier.weight(1f),
                 ) {
                     if (isWriting) {

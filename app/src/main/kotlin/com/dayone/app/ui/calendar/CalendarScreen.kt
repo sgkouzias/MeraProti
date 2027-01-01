@@ -35,7 +35,6 @@ import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,6 +60,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -78,6 +78,8 @@ import com.dayone.app.ui.components.ComicBabyFaceIcon
 import com.dayone.app.ui.components.CompactIconButton
 import com.dayone.app.ui.components.RetainedAnimatedVisibility
 import com.dayone.app.ui.components.SummaryShareDialog
+import com.dayone.app.ui.components.dayOnePrimaryCtaBorder
+import com.dayone.app.ui.components.dayOnePrimaryCtaButtonColors
 import com.dayone.app.ui.share.SummarySharePayload
 import com.dayone.app.ui.sheets.DriveSyncWarningBanner
 import com.dayone.app.ui.theme.DayOneMotion
@@ -94,6 +96,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
 
+internal const val CALENDAR_BRAND_HOME_TAG = "calendar_brand_home_button"
 internal const val CALENDAR_BRAND_TITLE_TAG = "calendar_brand_title"
 internal const val CALENDAR_BRAND_SUBTITLE_TAG = "calendar_brand_subtitle"
 internal const val CALENDAR_TOP_BAR_PROFILE_TAG = "calendar_top_bar_profile_button"
@@ -130,6 +133,7 @@ fun CalendarScreen(
     onOpenGoogleSheetsSync: () -> Unit,
     onSnoozeBackupReminder: () -> Unit = {},
     isActive: Boolean = true,
+    onOpenWelcome: () -> Unit = {},
 ) {
     var showSelectedSummaryDialog by rememberSaveable { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
@@ -167,6 +171,7 @@ fun CalendarScreen(
                 calendarSubtitle = uiState.calendarSubtitle,
                 isDarkTheme = isDarkTheme,
                 windowInsets = dayOneTopAppBarWindowInsets(),
+                onOpenWelcome = onOpenWelcome,
                 onOpenBabyProfile = onOpenBabyProfile,
                 onOpenDataManagement = onOpenGoogleSheetsSync,
                 onToggleTheme = {
@@ -277,6 +282,7 @@ private fun CalendarTopBar(
     calendarSubtitle: String,
     isDarkTheme: Boolean,
     windowInsets: WindowInsets,
+    onOpenWelcome: () -> Unit,
     onOpenBabyProfile: () -> Unit,
     onOpenDataManagement: () -> Unit,
     onToggleTheme: () -> Unit,
@@ -297,17 +303,19 @@ private fun CalendarTopBar(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
                     .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .testTag(CALENDAR_BRAND_HOME_TAG)
                     .clip(RoundedCornerShape(10.dp))
-                    .clickable(onClick = onOpenBabyProfile)
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = "Αρχική οθόνη",
+                        onClick = onOpenWelcome,
+                    )
                     .padding(end = 2.dp, top = 2.dp, bottom = 2.dp),
             ) {
                 BabyAvatar(
                     photoPath = babyPhotoPath,
-                    contentDescription = if (!babyPhotoPath.isNullOrBlank()) {
-                        "Φωτογραφία νεογνού"
-                    } else {
-                        stringResource(id = R.string.logo_content_description)
-                    },
+                    contentDescription = "Αρχική οθόνη",
                     borderWidth = 2.dp,
                     borderColor = SunGold,
                     shadowElevation = 2.dp,
@@ -379,7 +387,7 @@ private fun CalendarTopBar(
                 CompactIconButton(
                     onClick = onOpenBabyProfile,
                     width = 32.dp,
-                    height = 44.dp,
+                    height = 48.dp,
                     modifier = Modifier.testTag(CALENDAR_TOP_BAR_PROFILE_TAG),
                 ) {
                     Icon(
@@ -392,7 +400,7 @@ private fun CalendarTopBar(
                 CompactIconButton(
                     onClick = onOpenDataManagement,
                     width = 32.dp,
-                    height = 44.dp,
+                    height = 48.dp,
                     modifier = Modifier.testTag(CALENDAR_TOP_BAR_DATA_MANAGEMENT_TAG),
                 ) {
                     Icon(
@@ -405,7 +413,7 @@ private fun CalendarTopBar(
                 CompactIconButton(
                     onClick = onToggleTheme,
                     width = 32.dp,
-                    height = 44.dp,
+                    height = 48.dp,
                     modifier = Modifier.testTag(CALENDAR_TOP_BAR_THEME_TAG),
                 ) {
                     Icon(
@@ -418,7 +426,7 @@ private fun CalendarTopBar(
                 CompactIconButton(
                     onClick = onOpenTimeSeries,
                     width = 32.dp,
-                    height = 44.dp,
+                    height = 48.dp,
                     modifier = Modifier.testTag(CALENDAR_TOP_BAR_CHARTS_TAG),
                 ) {
                     Icon(
@@ -502,7 +510,7 @@ private fun SelectedDatesActionBar(
                 haptic.performToggle(false)
                 onClearSelection()
             },
-            modifier = Modifier.size(40.dp),
+            modifier = Modifier.size(48.dp),
         ) {
             Icon(
                 imageVector = Icons.Rounded.Close,
@@ -553,11 +561,9 @@ private fun SelectedDatesActionBar(
             },
             shape = RoundedCornerShape(14.dp),
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            ),
-            modifier = Modifier.height(46.dp),
+            border = dayOnePrimaryCtaBorder(enabled = true),
+            colors = dayOnePrimaryCtaButtonColors(),
+            modifier = Modifier.heightIn(min = 48.dp),
         ) {
             Icon(
                 imageVector = Icons.Rounded.Share,

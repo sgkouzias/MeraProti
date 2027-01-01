@@ -168,7 +168,7 @@ fun SummaryShareDialog(
                 )
                 IconButton(
                     onClick = onDismiss,
-                    modifier = Modifier.size(32.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
@@ -364,6 +364,8 @@ fun SummaryShareDialog(
                     },
                     shape = RoundedCornerShape(14.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                    border = dayOnePrimaryCtaBorder(enabled = true),
+                    colors = dayOnePrimaryCtaButtonColors(),
                     modifier = Modifier.weight(1f),
                 ) {
                     Icon(
@@ -536,7 +538,7 @@ fun DaySummaryShareFormatDialog(
                 IconButton(
                     onClick = onDismiss,
                     enabled = !isRenderingImage,
-                    modifier = Modifier.size(32.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,

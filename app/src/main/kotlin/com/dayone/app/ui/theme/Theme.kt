@@ -13,6 +13,8 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.dayone.app.domain.model.TimeSeriesMetric
 
 /** Light Material 3 color scheme for Μέρα Πρώτη. */
@@ -81,7 +83,36 @@ internal val DayOneDarkColorScheme = darkColorScheme(
 )
 
 @Immutable
+data class DayOnePrimaryCtaStyle(
+    val containerColor: Color,
+    val contentColor: Color,
+    val borderColor: Color?,
+    val borderWidth: Dp,
+)
+
+/**
+ * Resolves the primary CTA style: dark mode bridges to the Welcome screen's flat [BrandNavy]
+ * container with a crisp [BrandGold] border, while light mode preserves the warm [SunAmber] CTA.
+ */
+fun resolveDayOnePrimaryCtaStyle(isDarkTheme: Boolean): DayOnePrimaryCtaStyle = if (isDarkTheme) {
+    DayOnePrimaryCtaStyle(
+        containerColor = BrandNavy,
+        contentColor = BrandOnNavy,
+        borderColor = BrandGold,
+        borderWidth = 1.25.dp,
+    )
+} else {
+    DayOnePrimaryCtaStyle(
+        containerColor = DayOneLightColorScheme.primary,
+        contentColor = DayOneLightColorScheme.onPrimary,
+        borderColor = null,
+        borderWidth = 0.dp,
+    )
+}
+
+@Immutable
 data class DayOneExtendedColors(
+    val isDark: Boolean,
     val feedings: Color,
     val feedingsContainer: Color,
     val onFeedingsContainer: Color,
@@ -119,6 +150,7 @@ data class DayOneExtendedColors(
 }
 
 internal val DayOneLightExtendedColors = DayOneExtendedColors(
+    isDark = false,
     feedings = CategoryFeedingsLight,
     feedingsContainer = CategoryFeedingsContainerLight,
     onFeedingsContainer = CategoryFeedingsOnContainerLight,
@@ -146,6 +178,7 @@ internal val DayOneLightExtendedColors = DayOneExtendedColors(
 )
 
 internal val DayOneDarkExtendedColors = DayOneExtendedColors(
+    isDark = true,
     feedings = CategoryFeedingsDark,
     feedingsContainer = CategoryFeedingsContainerDark,
     onFeedingsContainer = CategoryFeedingsOnContainerDark,

@@ -82,4 +82,33 @@ class ManageFeedingSlotUseCase(
     suspend fun deleteSlot(slotId: Long) {
         repository.deleteFeedingSlot(slotId)
     }
+
+    /**
+     * Re-inserts a previously deleted [slot] with its original day, time, type, `ml`, note, and
+     * order index after validating fields, daily supplement cap, and max slots per day.
+     */
+    suspend fun restoreSlot(slot: FeedingSlot): SlotResult {
+        val fieldValidation = validator.validateSlotFields(slot)
+        if (fieldValidation is ValidationResult.Invalid) {
+            return SlotResult.Error(fieldValidation.reason)
+        }
+
+        val sanitized = slot.sanitizeForPersistence()
+        val existingSlots = repository.observeDayRecord(sanitized.dayDate).first()?.feedingSlots.orEmpty()
+        val projectedTotal = sumSupplementMlInSlots(existingSlots) + sanitized.effectiveSupplementMl
+        val totalValidation = validator.validateDailySupplementTotal(projectedTotal)
+        if (totalValidation is ValidationResult.Invalid) {
+            return SlotResult.Error(totalValidation.reason)
+        }
+
+        val currentCount = repository.getSlotCountForDay(sanitized.dayDate)
+        if (currentCount >= DayOneValidator.MAX_SLOTS_PER_DAY) {
+            return SlotResult.Error(ValidationError.TOO_MANY_SLOTS_PER_DAY)
+        }
+
+        repository.addFeedingSlot(
+            sanitized.copy(id = 0L),
+        )
+        return SlotResult.Success
+    }
 }

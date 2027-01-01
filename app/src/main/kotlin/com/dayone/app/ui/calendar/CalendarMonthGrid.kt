@@ -375,6 +375,21 @@ internal fun ClassicMonthlyCalendarCard(
                                                 Modifier
                                             }
                                         }
+                                        val accessibilityClickLabel = when {
+                                            cell.isFuture -> "Μη διαθέσιμη μελλοντική ημέρα"
+                                            uiState.isSelectionMode && cell.isSelected -> "Αποεπιλογή ημέρας"
+                                            uiState.isSelectionMode -> "Επιλογή ημέρας"
+                                            else -> "Άνοιγμα ημέρας"
+                                        }
+                                        val onAccessibilityClick: (() -> Unit)? = cellDate?.let { targetDate ->
+                                            {
+                                                when {
+                                                    cell.isFuture -> currentOnFutureDateTap()
+                                                    currentIsSelectionMode -> currentOnToggleDateSelection(targetDate)
+                                                    else -> currentOnDayClick(targetDate)
+                                                }
+                                            }
+                                        }
                                         CalendarDayGridCell(
                                             cell = cell,
                                             isDarkTheme = isDarkTheme,
@@ -385,6 +400,8 @@ internal fun ClassicMonthlyCalendarCard(
                                             metrics = metrics,
                                             highlightTodayPulse = cell.isToday && highlightTodayOnReturn,
                                             onTodayHighlightConsumed = onTodayHighlightConsumed,
+                                            accessibilityClickLabel = accessibilityClickLabel,
+                                            onAccessibilityClick = onAccessibilityClick,
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .fillMaxHeight()

@@ -265,12 +265,6 @@ class StoolGapWarningTest {
         vm.onStoolCountChange(0)
         assertEquals(0, vm.uiState.value.stoolCount)
         assertEquals("Χωρίς καταγραφή κένωσης: 3 ημέρες", vm.uiState.value.stoolGapWarningMessage)
-
-        // Checkbox toggle works identically
-        vm.onToggleStoolChecked(true)
-        assertNull(vm.uiState.value.stoolGapWarningMessage)
-        vm.onToggleStoolChecked(false)
-        assertEquals("Χωρίς καταγραφή κένωσης: 3 ημέρες", vm.uiState.value.stoolGapWarningMessage)
     }
 
     @Test

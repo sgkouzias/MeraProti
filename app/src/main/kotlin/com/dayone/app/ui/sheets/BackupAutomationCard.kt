@@ -37,6 +37,8 @@ import com.dayone.app.domain.backup.BackupSettings
 import com.dayone.app.ui.components.AutoSizeSingleLineText
 import com.dayone.app.ui.components.DayOneFeedbackBanner
 import com.dayone.app.ui.components.DayOneSectionCard
+import com.dayone.app.ui.components.dayOnePrimaryCtaBorder
+import com.dayone.app.ui.components.dayOnePrimaryCtaButtonColors
 import com.dayone.app.ui.theme.tabularNumbers
 import java.time.Instant
 import java.time.ZoneId
@@ -261,9 +263,13 @@ internal fun BackupAutomationCard(
                     enabled = !isWorking && !settings.autoBackupTreeUri.isNullOrBlank(),
                     shape = RoundedCornerShape(14.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    border = dayOnePrimaryCtaBorder(
+                        enabled = !isWorking && !settings.autoBackupTreeUri.isNullOrBlank(),
+                    ),
+                    colors = dayOnePrimaryCtaButtonColors(),
                     modifier = Modifier
                         .weight(1f)
-                        .height(46.dp),
+                        .height(48.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Backup,

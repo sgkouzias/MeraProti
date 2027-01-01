@@ -51,6 +51,8 @@ import com.dayone.app.domain.sync.SyncInfantRecord
 import com.dayone.app.ui.components.AutoSizeSingleLineText
 import com.dayone.app.ui.components.DayOneFeedbackBanner
 import com.dayone.app.ui.components.DayOneSectionCard
+import com.dayone.app.ui.components.dayOnePrimaryCtaBorder
+import com.dayone.app.ui.components.dayOnePrimaryCtaButtonColors
 import com.dayone.app.ui.theme.dayOneColors
 import com.dayone.app.ui.theme.tabularNumbers
 import com.dayone.app.ui.util.GreekFormatters
@@ -290,6 +292,8 @@ private fun DriveSyncNowButton(
         enabled = enabled,
         shape = RoundedCornerShape(14.dp),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        border = dayOnePrimaryCtaBorder(enabled = enabled),
+        colors = dayOnePrimaryCtaButtonColors(),
         modifier = modifier.heightIn(min = 48.dp),
     ) {
         Icon(

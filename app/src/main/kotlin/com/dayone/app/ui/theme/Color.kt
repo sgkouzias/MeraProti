@@ -2,6 +2,16 @@ package com.dayone.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
+/** Single source of truth for Μέρα Πρώτη navy-and-gold brand tokens. */
+val BrandNavy = Color(0xFF205694)
+val BrandNavyDeep = Color(0xFF1B4B7C)
+val BrandNavyWordmark = Color(0xFF1E4063)
+val BrandNavyOnDark = Color(0xFF9DC4E2)
+val BrandGold = Color(0xFFF1A336)
+val BrandGoldMuted = Color(0xFFD7AA59)
+val BrandGoldSoft = Color(0xFFF3B548)
+val BrandOnNavy = Color(0xFFF6FCFF)
+
 /** Brand palette colors sampled from the Μέρα Πρώτη baby-in-sun artwork. */
 val SunBright = Color(0xFFFFD360)
 val SunGold = Color(0xFFF6C04D)
@@ -9,9 +19,9 @@ val SunAmber = Color(0xFF9C5E06)
 val SunContainer = Color(0xFFFBE9BE)
 val SunOnContainer = Color(0xFF3E2600)
 
-/** Exact wordmark colors sampled from assets/logo.png ("Μέρα" navy + "Πρώτη" golden amber). */
-val BrandLogoNavy = Color(0xFF1E4063)       // Exact logo "Μέρα" (9.90:1 on CreamBackground)
-val BrandLogoNavyDark = Color(0xFF9DC4E2)   // Accessible dark companion on logo navy hue (10.16:1 on NightBackground)
+/** Wordmark colors derived from single-source brand tokens ("Μέρα" navy + "Πρώτη" golden amber). */
+val BrandLogoNavy = BrandNavyWordmark       // Exact logo "Μέρα" (9.90:1 on CreamBackground)
+val BrandLogoNavyDark = BrandNavyOnDark     // Accessible dark companion on logo navy hue (10.16:1 on NightBackground)
 val BrandLogoGold = Color(0xFFF3AB45)       // Exact logo "Πρώτη" (9.53:1 on NightBackground)
 val BrandLogoGoldLight = SunAmber           // Same 35.2° hue as BrandLogoGold (4.85:1 on CreamBackground)
 
@@ -147,11 +157,11 @@ val WelcomeDarkBackdropBottom = Color(0xFF191411)
 val WelcomeLightBackdropBottom = Color(0xFFFAF1DC)
 val WelcomeLogoCardSurface = Color(0xFFFBF6E3)
 val WelcomeLogoCardBorderDark = Color(0xFFEFD193)
-val WelcomeLogoCardBorderLight = Color(0xFFD7AA59)
-val WelcomePrimaryButtonContainer = Color(0xFF205694)
-val WelcomePrimaryButtonBorder = Color(0xFFF1A336)
-val WelcomePrimaryButtonIcon = Color(0xFFF1A336)
-val WelcomeSecondaryButtonContainer = Color(0xFF1B4B7C)
-val WelcomeSecondaryButtonBorder = Color(0xFFD7AA59)
-val WelcomeSecondaryButtonIcon = Color(0xFFF3B548)
-val WelcomeActionContent = Color(0xFFF6FCFF)
+val WelcomeLogoCardBorderLight = BrandGoldMuted
+val WelcomePrimaryButtonContainer = BrandNavy
+val WelcomePrimaryButtonBorder = BrandGold
+val WelcomePrimaryButtonIcon = BrandGold
+val WelcomeSecondaryButtonContainer = BrandNavyDeep
+val WelcomeSecondaryButtonBorder = BrandGoldMuted
+val WelcomeSecondaryButtonIcon = BrandGoldSoft
+val WelcomeActionContent = BrandOnNavy

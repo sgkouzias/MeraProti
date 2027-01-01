@@ -42,7 +42,10 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -223,6 +226,8 @@ internal fun CalendarDayGridCell(
     metrics: CalendarAdaptiveMetrics = CalendarAdaptiveMetrics.CompactPortraitDefault,
     highlightTodayPulse: Boolean = false,
     onTodayHighlightConsumed: () -> Unit = {},
+    accessibilityClickLabel: String? = null,
+    onAccessibilityClick: (() -> Unit)? = null,
 ) {
     val date = cell.date
     val summary = cell.summary
@@ -407,10 +412,17 @@ internal fun CalendarDayGridCell(
                     )
                 }
             }
-            .semantics {
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
                 selected = cell.isSelected
                 displayContent.accessibilityDescription?.let { description ->
                     contentDescription = description
+                }
+                if (onAccessibilityClick != null) {
+                    onClick(label = accessibilityClickLabel) {
+                        onAccessibilityClick()
+                        true
+                    }
                 }
             },
         contentAlignment = Alignment.TopCenter,

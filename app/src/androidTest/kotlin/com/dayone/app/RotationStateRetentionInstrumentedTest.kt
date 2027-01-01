@@ -24,6 +24,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.domain.model.BabyProfile
 import com.dayone.app.domain.model.DayRecord
+import com.dayone.app.ui.calendar.CALENDAR_BRAND_HOME_TAG
+import com.dayone.app.ui.calendar.CALENDAR_BRAND_TITLE_TAG
 import com.dayone.app.ui.calendar.CALENDAR_TOP_BAR_CHARTS_TAG
 import com.dayone.app.ui.calendar.CALENDAR_TOP_BAR_DATA_MANAGEMENT_TAG
 import com.dayone.app.ui.calendar.CALENDAR_TOP_BAR_PROFILE_TAG
@@ -62,6 +64,7 @@ class RotationStateRetentionInstrumentedTest {
 
     private lateinit var app: DayOneApplication
     private var originalProfile: BabyProfile? = null
+    private var originalDarkThemeOverride: Boolean? = null
     private lateinit var birthDate: LocalDate
     private lateinit var birthMonth: YearMonth
 
@@ -73,6 +76,7 @@ class RotationStateRetentionInstrumentedTest {
         birthMonth = YearMonth.from(birthDate)
         runBlocking {
             originalProfile = app.container.repository.getBabyProfile()
+            originalDarkThemeOverride = app.container.themePreferenceStore.getDarkThemeOverride()
             app.container.repository.saveBabyProfile(
                 BabyProfile(
                     name = "Νίκος",
@@ -87,6 +91,7 @@ class RotationStateRetentionInstrumentedTest {
     @After
     fun tearDown() {
         runBlocking {
+            app.container.themePreferenceStore.setDarkThemeOverride(originalDarkThemeOverride)
             val prev = originalProfile
             if (prev != null) {
                 app.container.repository.saveBabyProfile(prev)
@@ -352,6 +357,75 @@ class RotationStateRetentionInstrumentedTest {
                     scenario.recreate()
                 }
             }
+        }
+    }
+
+    @Test
+    fun calendarBrandLogoRoutesToWelcomeNotBabyProfile_andProfileIconKeepsProfileRoute() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithTag(WELCOME_CALENDAR_BUTTON_TAG).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag(WELCOME_CALENDAR_BUTTON_TAG).performScrollTo().performClick()
+
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithTag(CALENDAR_BRAND_TITLE_TAG, useUnmergedTree = true)
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
+            composeRule.onNodeWithTag(CALENDAR_BRAND_TITLE_TAG, useUnmergedTree = true)
+                .assertIsDisplayed()
+            composeRule.onNodeWithTag(CALENDAR_BRAND_HOME_TAG)
+                .assertIsDisplayed()
+                .performClick()
+
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithTag(WELCOME_LOGO_CARD_TAG).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag(WELCOME_LOGO_CARD_TAG).assertIsDisplayed()
+            composeRule.onNodeWithText("Στοιχεία νεογνού").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("Αποθήκευση").assertDoesNotExist()
+
+            // Return to Calendar and verify top-bar profile icon still opens Baby Profile
+            composeRule.onNodeWithTag(WELCOME_CALENDAR_BUTTON_TAG).performScrollTo().performClick()
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithTag(CALENDAR_TOP_BAR_PROFILE_TAG).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag(CALENDAR_TOP_BAR_PROFILE_TAG).performClick()
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithText("Στοιχεία νεογνού").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("Ημερομηνία γέννησης (Μέρα Πρώτη)")
+                .performScrollTo()
+                .assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun themeTogglePersistsAcrossColdStartActivityLaunch() {
+        runBlocking {
+            app.container.themePreferenceStore.setDarkThemeOverride(false)
+        }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithTag(WELCOME_CALENDAR_BUTTON_TAG).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag(WELCOME_CALENDAR_BUTTON_TAG).performScrollTo().performClick()
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithTag(CALENDAR_TOP_BAR_THEME_TAG).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag(CALENDAR_TOP_BAR_THEME_TAG).performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                runBlocking { app.container.themePreferenceStore.getDarkThemeOverride() == true }
+            }
+        }
+
+        // Fresh cold-start Activity launch must retain dark override
+        ActivityScenario.launch(MainActivity::class.java).use {
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithTag(WELCOME_LOGO_CARD_TAG).fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals(true, runBlocking { app.container.themePreferenceStore.getDarkThemeOverride() })
         }
     }
 }

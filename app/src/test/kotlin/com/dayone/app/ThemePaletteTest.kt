@@ -3,10 +3,16 @@ package com.dayone.app
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import com.dayone.app.ui.theme.BrandGold
 import com.dayone.app.ui.theme.BrandLogoGold
 import com.dayone.app.ui.theme.BrandLogoGoldLight
 import com.dayone.app.ui.theme.BrandLogoNavy
 import com.dayone.app.ui.theme.BrandLogoNavyDark
+import com.dayone.app.ui.theme.BrandNavy
+import com.dayone.app.ui.theme.BrandNavyDeep
+import com.dayone.app.ui.theme.BrandNavyOnDark
+import com.dayone.app.ui.theme.BrandNavyWordmark
+import com.dayone.app.ui.theme.BrandOnNavy
 import com.dayone.app.ui.theme.CreamBackground
 import com.dayone.app.ui.theme.CreamSurface
 import com.dayone.app.ui.theme.CreamSurfaceHigh
@@ -29,6 +35,7 @@ import com.dayone.app.ui.theme.WelcomePrimaryButtonContainer
 import com.dayone.app.ui.theme.WelcomeSecondaryButtonBorder
 import com.dayone.app.ui.theme.WelcomeSecondaryButtonContainer
 import com.dayone.app.ui.theme.calendarBrandTitleColors
+import com.dayone.app.ui.theme.resolveDayOnePrimaryCtaStyle
 import com.dayone.app.ui.welcome.resolveWelcomePalette
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -218,6 +225,31 @@ class ThemePaletteTest {
         darkPalette.backdropColors.forEachIndexed { index, color ->
             assertTrue("Welcome dark backdrop[$index] must be warm (red >= blue)", color.red >= color.blue)
         }
+    }
+
+    @Test
+    fun `BrandNavy and BrandGold act as single source of truth for dark-mode primary CTAs`() {
+        assertEquals(BrandNavyWordmark, BrandLogoNavy)
+        assertEquals(BrandNavyOnDark, BrandLogoNavyDark)
+        assertEquals(BrandNavy, WelcomePrimaryButtonContainer)
+        assertEquals(BrandGold, WelcomePrimaryButtonBorder)
+        assertEquals(BrandNavyDeep, WelcomeSecondaryButtonContainer)
+        assertEquals(BrandOnNavy, WelcomeActionContent)
+
+        val darkCta = resolveDayOnePrimaryCtaStyle(isDarkTheme = true)
+        assertEquals(BrandNavy, darkCta.containerColor)
+        assertEquals(BrandOnNavy, darkCta.contentColor)
+        assertEquals(BrandGold, darkCta.borderColor)
+        assertTrue("Dark CTA border must be positive", darkCta.borderWidth.value > 0f)
+        assertWcagAaa("Dark CTA text on BrandNavy", darkCta.contentColor, darkCta.containerColor)
+        assertWcagUi("Dark CTA BrandGold border on BrandNavy", darkCta.borderColor!!, darkCta.containerColor)
+        assertWcagAa("Dark CTA BrandGold border on NightSurface", darkCta.borderColor, NightSurface)
+
+        val lightCta = resolveDayOnePrimaryCtaStyle(isDarkTheme = false)
+        assertEquals(DayOneLightColorScheme.primary, lightCta.containerColor)
+        assertEquals(DayOneLightColorScheme.onPrimary, lightCta.contentColor)
+        assertEquals(null, lightCta.borderColor)
+        assertWcagAa("Light CTA text on primary", lightCta.contentColor, lightCta.containerColor)
     }
 
     private fun assertWcagAaa(label: String, foreground: Color, background: Color) {

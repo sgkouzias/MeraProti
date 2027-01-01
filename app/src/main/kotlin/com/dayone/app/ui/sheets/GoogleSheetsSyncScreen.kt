@@ -79,6 +79,8 @@ import com.dayone.app.ui.components.BackupReminderBanner
 import com.dayone.app.ui.components.DayOneFeedbackBanner
 import com.dayone.app.ui.components.DayOneSectionCard
 import com.dayone.app.ui.components.RetainedAnimatedVisibility
+import com.dayone.app.ui.components.dayOnePrimaryCtaBorder
+import com.dayone.app.ui.components.dayOnePrimaryCtaButtonColors
 import com.dayone.app.ui.theme.DayOneMotion
 import com.dayone.app.ui.theme.TABULAR_NUMBERS_FEATURE
 import com.dayone.app.ui.theme.dayOneScaffoldWindowInsets
@@ -341,10 +343,8 @@ fun GoogleSheetsSyncScreen(
                             enabled = !uiState.isWorking,
                             shape = RoundedCornerShape(14.dp),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
-                            ),
+                            border = dayOnePrimaryCtaBorder(enabled = !uiState.isWorking),
+                            colors = dayOnePrimaryCtaButtonColors(),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(50.dp),

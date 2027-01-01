@@ -10,6 +10,7 @@ import com.dayone.app.data.local.AndroidBabyPhotoStore
 import com.dayone.app.data.local.DayOneDatabase
 import com.dayone.app.data.local.GoogleSheetsFileManager
 import com.dayone.app.data.repository.DayOneRepositoryImpl
+import com.dayone.app.data.settings.DataStoreThemePreferenceStore
 import com.dayone.app.data.sync.DataStoreSyncSettingsStore
 import com.dayone.app.data.sync.SafSyncFileStorage
 import com.dayone.app.domain.backup.BackupScheduler
@@ -17,6 +18,7 @@ import com.dayone.app.domain.backup.BackupSettingsStore
 import com.dayone.app.domain.backup.BackupZipCodec
 import com.dayone.app.domain.repository.DayOneRepository
 import com.dayone.app.domain.sheets.GoogleSheetsCodec
+import com.dayone.app.domain.settings.ThemePreferenceStore
 import com.dayone.app.domain.storage.BabyPhotoStore
 import com.dayone.app.domain.sync.DriveSyncCoordinator
 import com.dayone.app.domain.sync.SyncSettingsStore
@@ -59,6 +61,10 @@ class AppContainer(context: Context) {
 
     val backupSettingsStore: BackupSettingsStore by lazy {
         DataStoreBackupSettingsStore(appContext)
+    }
+
+    val themePreferenceStore: ThemePreferenceStore by lazy {
+        DataStoreThemePreferenceStore(appContext)
     }
 
     val syncSettingsStore: SyncSettingsStore by lazy {

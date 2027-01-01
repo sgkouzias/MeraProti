@@ -39,12 +39,17 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -94,9 +99,7 @@ fun DayEntryScreen(
     onDismissSlotDialog: () -> Unit,
     onSaveSlot: (timeMinutes: Int, type: FeedingType, amountMlRaw: String, note: String) -> Unit,
     onDeleteSlot: (Long) -> Unit,
-    onToggleUrineChecked: (Boolean) -> Unit,
     onUrineCountChange: (Int) -> Unit,
-    onToggleStoolChecked: (Boolean) -> Unit,
     onStoolCountChange: (Int) -> Unit,
     onWeightGramsChange: (String) -> Unit,
     onClearTodayWeight: () -> Unit,
@@ -105,10 +108,32 @@ fun DayEntryScreen(
     onSaveRecord: () -> Unit,
     onDismissFeedback: () -> Unit,
     onDismissRecordAlerts: () -> Unit = onDismissFeedback,
+    onUndoDeleteSlot: (FeedingSlot) -> Unit = {},
+    onDismissUndoDeleteSlot: (Long) -> Unit = {},
+    onClearSlotDialogError: () -> Unit = {},
 ) {
     var showShareDialog by rememberSaveable { mutableStateOf(false) }
     var pendingNavigationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
     val layoutDirection = LocalLayoutDirection.current
+
+    val pendingUndo = uiState.pendingUndoDeletedSlot
+    LaunchedEffect(pendingUndo?.eventId) {
+        if (pendingUndo != null) {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val timeText = GreekFormatters.formatTimeMinutes(pendingUndo.slot.timeMinutesOfDay)
+            val result = snackbarHostState.showSnackbar(
+                message = "Διαγράφηκε τάισμα $timeText",
+                actionLabel = "Αναίρεση",
+                duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                onUndoDeleteSlot(pendingUndo.slot)
+            } else {
+                onDismissUndoDeleteSlot(pendingUndo.eventId)
+            }
+        }
+    }
 
     fun requestNavigation(action: () -> Unit) {
         if (uiState.hasUnsavedChanges) {
@@ -126,10 +151,17 @@ fun DayEntryScreen(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = dayOneScaffoldWindowInsets(),
         snackbarHost = {
-            DayEntryRecordAlertsHost(
-                recordAlertLines = uiState.recordAlertLines,
-                onDismiss = onDismissRecordAlerts,
-            )
+            Column(
+                modifier = Modifier
+                    .consumeWindowInsets(WindowInsets.navigationBars)
+                    .imePadding(),
+            ) {
+                SnackbarHost(hostState = snackbarHostState)
+                DayEntryRecordAlertsHost(
+                    recordAlertLines = uiState.recordAlertLines,
+                    onDismiss = onDismissRecordAlerts,
+                )
+            }
         },
         topBar = {
             DayEntryTopBar(
@@ -199,9 +231,7 @@ fun DayEntryScreen(
             DiapersSection(
                 urineCount = uiState.urineCount,
                 stoolCount = uiState.stoolCount,
-                onToggleUrineChecked = onToggleUrineChecked,
                 onUrineCountChange = onUrineCountChange,
-                onToggleStoolChecked = onToggleStoolChecked,
                 onStoolCountChange = onStoolCountChange,
                 stoolGapWarningMessage = uiState.stoolGapWarningMessage,
             )
@@ -225,6 +255,8 @@ fun DayEntryScreen(
             initialSlot = uiState.editingSlot,
             onDismiss = onDismissSlotDialog,
             onConfirm = onSaveSlot,
+            externalErrorMessage = uiState.slotDialogError,
+            onClearExternalError = onClearSlotDialogError,
         )
     }
 
@@ -309,8 +341,8 @@ private fun DayEntryTopBar(
         navigationIcon = {
             CompactIconButton(
                 onClick = onBack,
-                width = 36.dp,
-                height = 44.dp,
+                width = 48.dp,
+                height = 48.dp,
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -331,7 +363,7 @@ private fun DayEntryTopBar(
                         onSelectDate(date.minusDays(1))
                     },
                     width = 28.dp,
-                    height = 44.dp,
+                    height = 48.dp,
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
@@ -420,7 +452,7 @@ private fun DayEntryTopBar(
                     },
                     enabled = canGoNextDay,
                     width = 28.dp,
-                    height = 44.dp,
+                    height = 48.dp,
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
@@ -441,8 +473,8 @@ private fun DayEntryTopBar(
                     haptic.performSegmentSwitch()
                     onOpenSummary()
                 },
-                width = 34.dp,
-                height = 44.dp,
+                width = 48.dp,
+                height = 48.dp,
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Summarize,
@@ -455,11 +487,11 @@ private fun DayEntryTopBar(
                 onClick = onSaveRecord,
                 contentDescription = "Αποθήκευση",
                 hasUnsavedChanges = hasUnsavedChanges,
-                iconSize = 20.dp,
+                iconSize = 22.dp,
                 shape = CircleShape,
                 modifier = Modifier
-                    .padding(start = 2.dp, end = 6.dp)
-                    .size(36.dp),
+                    .padding(end = 4.dp)
+                    .size(48.dp),
             )
         },
     )
@@ -478,10 +510,7 @@ private fun DayEntryRecordAlertsHost(
         HistoricalRecordAlertBanner(
             lines = lines,
             onDismiss = onDismiss,
-            modifier = Modifier
-                .consumeWindowInsets(WindowInsets.navigationBars)
-                .imePadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         )
     }
 }

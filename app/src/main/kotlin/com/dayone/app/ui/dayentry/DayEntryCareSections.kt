@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -29,7 +28,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,7 +43,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -63,7 +60,6 @@ import com.dayone.app.ui.theme.buildMetricValueUnit
 import com.dayone.app.ui.theme.dayOneAnimateContentSize
 import com.dayone.app.ui.theme.dayOneColors
 import com.dayone.app.ui.theme.performSelectionTick
-import com.dayone.app.ui.theme.performToggle
 import com.dayone.app.ui.theme.styleLeadingMetric
 import com.dayone.app.ui.theme.tabularNumbers
 
@@ -244,9 +240,7 @@ internal fun diaperCountStateDescription(count: Int): String =
 internal fun DiapersSection(
     urineCount: Int,
     stoolCount: Int,
-    onToggleUrineChecked: (Boolean) -> Unit,
     onUrineCountChange: (Int) -> Unit,
-    onToggleStoolChecked: (Boolean) -> Unit,
     onStoolCountChange: (Int) -> Unit,
     stoolGapWarningMessage: String? = null,
 ) {
@@ -267,7 +261,6 @@ internal fun DiapersSection(
                 count = urineCount,
                 accentContainer = MaterialTheme.dayOneColors.urineContainer,
                 onAccentContainer = MaterialTheme.dayOneColors.onUrineContainer,
-                onToggleChecked = onToggleUrineChecked,
                 onDecrement = { onUrineCountChange((urineCount - 1).coerceAtLeast(0)) },
                 onIncrement = { onUrineCountChange(urineCount + 1) },
             )
@@ -281,7 +274,6 @@ internal fun DiapersSection(
                 count = stoolCount,
                 accentContainer = MaterialTheme.dayOneColors.stoolContainer,
                 onAccentContainer = MaterialTheme.dayOneColors.onStoolContainer,
-                onToggleChecked = onToggleStoolChecked,
                 onDecrement = { onStoolCountChange((stoolCount - 1).coerceAtLeast(0)) },
                 onIncrement = { onStoolCountChange(stoolCount + 1) },
             )
@@ -348,7 +340,6 @@ private fun DiaperCounterRow(
     count: Int,
     accentContainer: Color,
     onAccentContainer: Color,
-    onToggleChecked: (Boolean) -> Unit,
     onDecrement: () -> Unit,
     onIncrement: () -> Unit,
 ) {
@@ -366,29 +357,20 @@ private fun DiaperCounterRow(
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .toggleable(
-                    value = count > 0,
-                    role = Role.Checkbox,
-                    onValueChange = { checked ->
-                        haptic.performToggle(checked)
-                        onToggleChecked(checked)
-                    },
-                )
                 .semantics(mergeDescendants = true) {
                     stateDescription = statusDescription
                 }
-                .padding(end = 8.dp),
+                .padding(start = 4.dp, end = 8.dp),
         ) {
-            Checkbox(
-                checked = count > 0,
-                onCheckedChange = null,
-                modifier = Modifier.padding(start = 4.dp, end = 12.dp),
-            )
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.SemiBold,
+                color = if (count > 0) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
                 maxLines = 2,
                 softWrap = true,
                 overflow = TextOverflow.Ellipsis,
@@ -421,20 +403,22 @@ private fun DiaperCounterRow(
                 },
                 enabled = count > 0,
                 interactionSource = decInteraction,
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(48.dp)
                     .graphicsLayer {
                         scaleX = decScale
                         scaleY = decScale
                     },
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Remove,
-                    contentDescription = "Μείωση $label",
-                    modifier = Modifier.padding(8.dp),
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Remove,
+                        contentDescription = "Μείωση $label",
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
             AnimatedContent(
                 targetState = count,
@@ -467,21 +451,23 @@ private fun DiaperCounterRow(
                     onIncrement()
                 },
                 interactionSource = incInteraction,
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = accentContainer,
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(48.dp)
                     .graphicsLayer {
                         scaleX = incScale
                         scaleY = incScale
                     },
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = "Αύξηση $label",
-                    tint = onAccentContainer,
-                    modifier = Modifier.padding(8.dp),
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "Αύξηση $label",
+                        tint = onAccentContainer,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         }
     }

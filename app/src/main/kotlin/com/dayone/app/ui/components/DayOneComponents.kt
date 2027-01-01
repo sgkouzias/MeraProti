@@ -30,6 +30,8 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.ButtonColors
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -66,9 +68,48 @@ import androidx.compose.ui.unit.sp
 import com.dayone.app.domain.model.HeightDeltaSummary
 import com.dayone.app.domain.model.WeightDeltaSummary
 import com.dayone.app.ui.theme.DayOneMotion
+import com.dayone.app.ui.theme.dayOneColors
 import com.dayone.app.ui.theme.performConfirm
 import com.dayone.app.ui.theme.performToggle
+import com.dayone.app.ui.theme.resolveDayOnePrimaryCtaStyle
 import com.dayone.app.ui.theme.tabularNumbers
+
+/**
+ * Shared primary CTA [ButtonColors] bridging dark mode to [com.dayone.app.ui.theme.BrandNavy]
+ * with [com.dayone.app.ui.theme.BrandOnNavy] text, while preserving light mode colors.
+ */
+@Composable
+fun dayOnePrimaryCtaButtonColors(): ButtonColors {
+    val style = resolveDayOnePrimaryCtaStyle(MaterialTheme.dayOneColors.isDark)
+    return ButtonDefaults.buttonColors(
+        containerColor = style.containerColor,
+        contentColor = style.contentColor,
+        disabledContainerColor = if (MaterialTheme.dayOneColors.isDark) {
+            style.containerColor.copy(alpha = 0.42f)
+        } else {
+            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+        },
+        disabledContentColor = if (MaterialTheme.dayOneColors.isDark) {
+            style.contentColor.copy(alpha = 0.55f)
+        } else {
+            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+        },
+    )
+}
+
+/**
+ * Shared primary CTA [BorderStroke] applying a crisp [com.dayone.app.ui.theme.BrandGold] outline
+ * in dark mode (matching the Welcome screen), or `null` in light mode.
+ */
+@Composable
+fun dayOnePrimaryCtaBorder(enabled: Boolean = true): BorderStroke? {
+    val style = resolveDayOnePrimaryCtaStyle(MaterialTheme.dayOneColors.isDark)
+    val borderColor = style.borderColor ?: return null
+    return BorderStroke(
+        width = style.borderWidth,
+        color = if (enabled) borderColor else borderColor.copy(alpha = 0.38f),
+    )
+}
 
 /** Rounded bordered card container used across DayOne dashboard and entry sections. */
 @Composable
@@ -133,7 +174,7 @@ fun DayOneFeedbackBanner(
             if (dismissLabel == null) {
                 IconButton(
                     onClick = onDismiss,
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
@@ -201,11 +242,12 @@ fun DayOneConfirmIconButton(
         animationSpec = DayOneMotion.pressTween(),
         label = "confirm_icon_btn_scale",
     )
+    val ctaStyle = resolveDayOnePrimaryCtaStyle(MaterialTheme.dayOneColors.isDark)
     val containerColor by animateColorAsState(
         targetValue = when {
-            !enabled && hasUnsavedChanges -> MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
+            !enabled && hasUnsavedChanges -> ctaStyle.containerColor.copy(alpha = 0.38f)
             !enabled -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.50f)
-            hasUnsavedChanges -> MaterialTheme.colorScheme.primary
+            hasUnsavedChanges -> ctaStyle.containerColor
             else -> MaterialTheme.colorScheme.tertiaryContainer
         },
         animationSpec = DayOneMotion.fastTween(),
@@ -213,9 +255,9 @@ fun DayOneConfirmIconButton(
     )
     val contentColor by animateColorAsState(
         targetValue = when {
-            !enabled && hasUnsavedChanges -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.72f)
+            !enabled && hasUnsavedChanges -> ctaStyle.contentColor.copy(alpha = 0.72f)
             !enabled -> MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.50f)
-            hasUnsavedChanges -> MaterialTheme.colorScheme.onPrimary
+            hasUnsavedChanges -> ctaStyle.contentColor
             else -> MaterialTheme.colorScheme.onTertiaryContainer
         },
         animationSpec = DayOneMotion.fastTween(),
@@ -223,15 +265,22 @@ fun DayOneConfirmIconButton(
     )
     val borderColor by animateColorAsState(
         targetValue = when {
-            !enabled -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-            hasUnsavedChanges -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+            !enabled -> ctaStyle.borderColor?.copy(alpha = 0.38f)
+                ?: MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+            hasUnsavedChanges -> ctaStyle.borderColor
+                ?: MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
             else -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)
         },
         animationSpec = DayOneMotion.fastTween(),
         label = "confirm_icon_btn_border",
     )
+    val borderWidth = if (hasUnsavedChanges && ctaStyle.borderColor != null) {
+        ctaStyle.borderWidth
+    } else {
+        1.dp
+    }
     val shadowElevation by animateDpAsState(
-        targetValue = if (enabled && hasUnsavedChanges) 2.dp else 0.dp,
+        targetValue = if (enabled && hasUnsavedChanges && !MaterialTheme.dayOneColors.isDark) 2.dp else 0.dp,
         animationSpec = DayOneMotion.fastTween(),
         label = "confirm_icon_btn_elevation",
     )
@@ -242,7 +291,7 @@ fun DayOneConfirmIconButton(
     Surface(
         shape = shape,
         color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
+        border = BorderStroke(borderWidth, borderColor),
         shadowElevation = shadowElevation,
         modifier = modifier.graphicsLayer {
             scaleX = scale

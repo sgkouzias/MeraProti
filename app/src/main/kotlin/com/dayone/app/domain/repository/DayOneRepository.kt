@@ -27,6 +27,7 @@ interface DayOneRepository {
     fun observeLatestActualWeightBefore(date: LocalDate): Flow<WeightDisplay?>
     fun observeLatestActualHeightBefore(date: LocalDate): Flow<HeightDisplay?>
     fun observeLatestStoolDateBefore(date: LocalDate): Flow<LocalDate?>
+    fun observeLatestFeedingSlot(): Flow<FeedingSlot?> = flowOf(null)
     suspend fun getAllDayRecords(): List<DayRecord>
     /** Reads all day records and the baby profile inside a single consistent snapshot. */
     suspend fun getBackupDatabaseSnapshot(): Pair<List<DayRecord>, BabyProfile?> =
