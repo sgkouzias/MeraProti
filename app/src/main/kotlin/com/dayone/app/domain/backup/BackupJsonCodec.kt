@@ -1,5 +1,6 @@
 package com.dayone.app.domain.backup
 
+import com.dayone.app.domain.json.StrictJson
 import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.domain.validation.DayOneValidator
 import com.dayone.app.domain.validation.ValidationError
@@ -13,12 +14,12 @@ sealed interface BackupMetadataDecodeResult {
 }
 
 /**
- * Pure Kotlin RFC 8259 JSON encoder and hardened recursive-descent parser for
- * [BackupMetadataPayload] so JVM unit tests run without Android `org.json` stubs.
+ * Pure Kotlin RFC 8259 JSON encoder and validator for [BackupMetadataPayload], delegating
+ * low-level hardened parsing, escaping, and strict UTF-8 decoding to [StrictJson].
  */
 object BackupJsonCodec {
 
-    const val MAX_JSON_DEPTH = 32
+    const val MAX_JSON_DEPTH = StrictJson.DEFAULT_MAX_JSON_DEPTH
     const val MAX_JSON_LENGTH = 256 * 1024
     internal const val MIN_SUPPORTED_BIRTH_YEAR = 2000
     internal const val MAX_BIRTH_YEAR_FUTURE_OFFSET = 1
@@ -63,19 +64,19 @@ object BackupJsonCodec {
             sb.append("null")
         } else {
             sb.append('{')
-            sb.append("\"name\":").append(quoteString(profile.name)).append(',')
+            sb.append("\"name\":").append(StrictJson.quoteString(profile.name)).append(',')
             sb.append("\"gender\":")
             if (profile.gender == null) {
                 sb.append("null")
             } else {
-                sb.append(quoteString(profile.gender.name))
+                sb.append(StrictJson.quoteString(profile.gender.name))
             }
             sb.append(',')
             sb.append("\"birthDate\":")
             if (profile.birthDate == null) {
                 sb.append("null")
             } else {
-                sb.append(quoteString(profile.birthDate.toString()))
+                sb.append(StrictJson.quoteString(profile.birthDate.toString()))
             }
             sb.append(',')
             sb.append("\"isOnboardingCompleted\":").append(profile.isOnboardingCompleted).append(',')
@@ -110,7 +111,7 @@ object BackupJsonCodec {
             )
         }
         val root = try {
-            MiniJsonParser(json).parseRootObject()
+            StrictJson.parseRootObject(json, MAX_JSON_DEPTH)
         } catch (e: IllegalArgumentException) {
             return BackupMetadataDecodeResult.Error(
                 "Μη έγκυρο αρχείο profile_settings.json (${e.message ?: "σφάλμα σύνταξης"}).",
@@ -220,15 +221,15 @@ object BackupJsonCodec {
                 )
             }
 
-            val isOnboardingCompleted = parseOptionalBoolean(profileObj, "isOnboardingCompleted", defaultValue = true)
+            val isOnboardingCompleted = StrictJson.parseOptionalBoolean(profileObj, "isOnboardingCompleted", defaultValue = true)
                 ?: return BackupMetadataDecodeResult.Error(
                     "Μη έγκυρο πεδίο profile.isOnboardingCompleted στο profile_settings.json.",
                 )
-            val recordAlertsEnabled = parseOptionalBoolean(profileObj, "recordAlertsEnabled", defaultValue = true)
+            val recordAlertsEnabled = StrictJson.parseOptionalBoolean(profileObj, "recordAlertsEnabled", defaultValue = true)
                 ?: return BackupMetadataDecodeResult.Error(
                     "Μη έγκυρο πεδίο profile.recordAlertsEnabled στο profile_settings.json.",
                 )
-            val hasPhoto = parseOptionalBoolean(profileObj, "hasPhoto", defaultValue = false)
+            val hasPhoto = StrictJson.parseOptionalBoolean(profileObj, "hasPhoto", defaultValue = false)
                 ?: return BackupMetadataDecodeResult.Error(
                     "Μη έγκυρο πεδίο profile.hasPhoto στο profile_settings.json.",
                 )
@@ -259,7 +260,7 @@ object BackupJsonCodec {
                     "Μη επιτρεπτό άγνωστο πεδίο 'settings.$unknownKey' στο profile_settings.json.",
                 )
             }
-            val reminderEnabled = parseOptionalBoolean(settingsObj, "reminderEnabled", defaultValue = false)
+            val reminderEnabled = StrictJson.parseOptionalBoolean(settingsObj, "reminderEnabled", defaultValue = false)
                 ?: return BackupMetadataDecodeResult.Error(
                     "Μη έγκυρο πεδίο settings.reminderEnabled στο profile_settings.json.",
                 )
@@ -267,7 +268,7 @@ object BackupJsonCodec {
                 ?: return BackupMetadataDecodeResult.Error(
                     "Μη έγκυρο πεδίο settings.reminderIntervalDays στο profile_settings.json.",
                 )
-            val autoBackupEnabled = parseOptionalBoolean(settingsObj, "autoBackupEnabled", defaultValue = false)
+            val autoBackupEnabled = StrictJson.parseOptionalBoolean(settingsObj, "autoBackupEnabled", defaultValue = false)
                 ?: return BackupMetadataDecodeResult.Error(
                     "Μη έγκυρο πεδίο settings.autoBackupEnabled στο profile_settings.json.",
                 )
@@ -293,284 +294,10 @@ object BackupJsonCodec {
         )
     }
 
-    private fun parseOptionalBoolean(map: Map<*, *>, key: String, defaultValue: Boolean): Boolean? {
-        if (!map.containsKey(key) || map[key] == null) return defaultValue
-        return map[key] as? Boolean
-    }
-
     private fun parseOptionalPositiveInt(map: Map<*, *>, key: String, defaultValue: Int): Int? {
         if (!map.containsKey(key) || map[key] == null) return defaultValue
         val raw = map[key] as? Long ?: return null
         if (raw <= 0L || raw > Int.MAX_VALUE.toLong()) return null
         return raw.toInt()
-    }
-
-    private fun quoteString(value: String): String {
-        val sb = StringBuilder(value.length + 2)
-        sb.append('"')
-        for (ch in value) {
-            when (ch) {
-                '"' -> sb.append("\\\"")
-                '\\' -> sb.append("\\\\")
-                '\b' -> sb.append("\\b")
-                '\u000C' -> sb.append("\\f")
-                '\n' -> sb.append("\\n")
-                '\r' -> sb.append("\\r")
-                '\t' -> sb.append("\\t")
-                else -> if (ch.code < 0x20) {
-                    sb.append("\\u")
-                    sb.append(ch.code.toString(16).padStart(4, '0'))
-                } else {
-                    sb.append(ch)
-                }
-            }
-        }
-        sb.append('"')
-        return sb.toString()
-    }
-
-    private class MiniJsonParser(private val input: String) {
-        private var pos = 0
-        private var depth = 0
-
-        fun parseRootObject(): Map<String, Any?> {
-            skipWhitespace()
-            val value = parseObject()
-            skipWhitespace()
-            if (pos != input.length) {
-                throw IllegalArgumentException("μη αναμενόμενοι χαρακτήρες στο τέλος")
-            }
-            return value
-        }
-
-        private fun parseValue(): Any? {
-            skipWhitespace()
-            if (pos >= input.length) throw IllegalArgumentException("απρόσμενο τέλος JSON")
-            return when (input[pos]) {
-                '{' -> parseObject()
-                '[' -> parseArray()
-                '"' -> parseString()
-                't' -> parseLiteral("true", true)
-                'f' -> parseLiteral("false", false)
-                'n' -> parseLiteral("null", null)
-                '-', in '0'..'9' -> parseNumber()
-                else -> throw IllegalArgumentException("μη αναμενόμενος χαρακτήρας '${input[pos]}'")
-            }
-        }
-
-        private fun enterContainer() {
-            depth++
-            if (depth > MAX_JSON_DEPTH) {
-                throw IllegalArgumentException("υπέρβαση μέγιστου βάθους JSON ($MAX_JSON_DEPTH)")
-            }
-        }
-
-        private fun exitContainer() {
-            depth--
-        }
-
-        private fun parseObject(): Map<String, Any?> {
-            expect('{')
-            enterContainer()
-            try {
-                val map = linkedMapOf<String, Any?>()
-                skipWhitespace()
-                if (peek() == '}') {
-                    pos++
-                    return map
-                }
-                while (true) {
-                    skipWhitespace()
-                    val key = parseString()
-                    if (map.containsKey(key)) {
-                        throw IllegalArgumentException("διπλότυπο κλειδί JSON '$key'")
-                    }
-                    skipWhitespace()
-                    expect(':')
-                    val value = parseValue()
-                    map[key] = value
-                    skipWhitespace()
-                    when (peek()) {
-                        ',' -> pos++
-                        '}' -> {
-                            pos++
-                            return map
-                        }
-                        else -> throw IllegalArgumentException("αναμενόταν ',' ή '}'")
-                    }
-                }
-            } finally {
-                exitContainer()
-            }
-        }
-
-        private fun parseArray(): List<Any?> {
-            expect('[')
-            enterContainer()
-            try {
-                val list = mutableListOf<Any?>()
-                skipWhitespace()
-                if (peek() == ']') {
-                    pos++
-                    return list
-                }
-                while (true) {
-                    list.add(parseValue())
-                    skipWhitespace()
-                    when (peek()) {
-                        ',' -> pos++
-                        ']' -> {
-                            pos++
-                            return list
-                        }
-                        else -> throw IllegalArgumentException("αναμενόταν ',' ή ']'")
-                    }
-                }
-            } finally {
-                exitContainer()
-            }
-        }
-
-        private fun parseString(): String {
-            expect('"')
-            val sb = StringBuilder()
-            while (pos < input.length) {
-                val ch = input[pos++]
-                when (ch) {
-                    '"' -> return sb.toString()
-                    '\\' -> {
-                        if (pos >= input.length) throw IllegalArgumentException("ημιτελές escape sequence")
-                        when (val esc = input[pos++]) {
-                            '"' -> sb.append('"')
-                            '\\' -> sb.append('\\')
-                            '/' -> sb.append('/')
-                            'b' -> sb.append('\b')
-                            'f' -> sb.append('\u000C')
-                            'n' -> sb.append('\n')
-                            'r' -> sb.append('\r')
-                            't' -> sb.append('\t')
-                            'u' -> {
-                                val firstCode = readUnicodeEscapeCodeUnit()
-                                val firstChar = firstCode.toChar()
-                                when {
-                                    firstChar.isHighSurrogate() -> {
-                                        if (pos + 2 > input.length || input[pos] != '\\' || input[pos + 1] != 'u') {
-                                            throw IllegalArgumentException("ασύζευκτο high surrogate escape")
-                                        }
-                                        pos += 2
-                                        val secondCode = readUnicodeEscapeCodeUnit()
-                                        val secondChar = secondCode.toChar()
-                                        if (!secondChar.isLowSurrogate()) {
-                                            throw IllegalArgumentException("μη έγκυρο ζεύγος surrogate escape")
-                                        }
-                                        sb.append(firstChar)
-                                        sb.append(secondChar)
-                                    }
-                                    firstChar.isLowSurrogate() -> {
-                                        throw IllegalArgumentException("ασύζευκτο low surrogate escape")
-                                    }
-                                    else -> sb.append(firstChar)
-                                }
-                            }
-                            else -> throw IllegalArgumentException("άγνωστο escape '\\$esc'")
-                        }
-                    }
-                    else -> {
-                        if (ch.code < 0x20) {
-                            throw IllegalArgumentException("μη επιτρεπτός χαρακτήρας ελέγχου (0x${ch.code.toString(16).padStart(2, '0')})")
-                        }
-                        when {
-                            ch.isHighSurrogate() -> {
-                                if (pos >= input.length || !input[pos].isLowSurrogate()) {
-                                    throw IllegalArgumentException("ασύζευκτο high surrogate στο JSON")
-                                }
-                                sb.append(ch)
-                                sb.append(input[pos++])
-                            }
-                            ch.isLowSurrogate() -> {
-                                throw IllegalArgumentException("ασύζευκτο low surrogate στο JSON")
-                            }
-                            else -> sb.append(ch)
-                        }
-                    }
-                }
-            }
-            throw IllegalArgumentException("μη κλειστό string")
-        }
-
-        private fun readUnicodeEscapeCodeUnit(): Int {
-            if (pos + 4 > input.length) {
-                throw IllegalArgumentException("μη έγκυρο \\u escape")
-            }
-            val hex = input.substring(pos, pos + 4)
-            val code = hex.toIntOrNull(16)
-                ?: throw IllegalArgumentException("μη έγκυρο \\u$hex")
-            pos += 4
-            return code
-        }
-
-        private fun parseNumber(): Number {
-            val start = pos
-            if (peek() == '-') pos++
-            if (pos >= input.length || !input[pos].isDigit()) {
-                throw IllegalArgumentException("μη έγκυρος αριθμός")
-            }
-            if (input[pos] == '0') {
-                pos++
-            } else {
-                while (pos < input.length && input[pos].isDigit()) pos++
-            }
-            var isFloating = false
-            if (peek() == '.') {
-                isFloating = true
-                pos++
-                if (pos >= input.length || !input[pos].isDigit()) {
-                    throw IllegalArgumentException("μη έγκυρος δεκαδικός αριθμός")
-                }
-                while (pos < input.length && input[pos].isDigit()) pos++
-            }
-            if (peek() == 'e' || peek() == 'E') {
-                isFloating = true
-                pos++
-                if (peek() == '+' || peek() == '-') pos++
-                if (pos >= input.length || !input[pos].isDigit()) {
-                    throw IllegalArgumentException("μη έγκυρος εκθέτης")
-                }
-                while (pos < input.length && input[pos].isDigit()) pos++
-            }
-            val token = input.substring(start, pos)
-            return if (isFloating) {
-                token.toDoubleOrNull() ?: throw IllegalArgumentException("μη έγκυρος αριθμός $token")
-            } else {
-                token.toLongOrNull() ?: token.toDoubleOrNull()
-                    ?: throw IllegalArgumentException("μη έγκυρος αριθμός $token")
-            }
-        }
-
-        private fun parseLiteral(literal: String, value: Any?): Any? {
-            if (!input.startsWith(literal, pos)) {
-                throw IllegalArgumentException("αναμενόταν $literal")
-            }
-            pos += literal.length
-            return value
-        }
-
-        private fun skipWhitespace() {
-            while (pos < input.length && input[pos].isJsonWhitespace()) {
-                pos++
-            }
-        }
-
-        private fun Char.isJsonWhitespace(): Boolean =
-            this == ' ' || this == '\t' || this == '\n' || this == '\r'
-
-        private fun peek(): Char? = if (pos < input.length) input[pos] else null
-
-        private fun expect(expected: Char) {
-            if (pos >= input.length || input[pos] != expected) {
-                throw IllegalArgumentException("αναμενόταν '$expected'")
-            }
-            pos++
-        }
     }
 }

@@ -1,14 +1,13 @@
 package com.dayone.app.domain.sync
 
 import com.dayone.app.domain.backup.BackupJsonCodec
+import com.dayone.app.domain.json.StrictJson
 import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.domain.model.FeedingType
 import com.dayone.app.domain.model.allowsSupplementMl
 import com.dayone.app.domain.validation.DayOneValidator
 import com.dayone.app.domain.validation.ValidationResult
-import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
-import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.time.LocalDate
@@ -25,12 +24,13 @@ sealed interface SyncSnapshotDecodeResult {
 }
 
 /**
- * Hardened pure-Kotlin RFC 8259 JSON encoder and recursive-descent parser for [SyncSnapshot]
- * (`meraproti-sync.json`).
+ * Hardened pure-Kotlin RFC 8259 JSON encoder and validator for [SyncSnapshot]
+ * (`meraproti-sync.json`), delegating low-level parsing, escaping, and strict UTF-8 decoding to
+ * [StrictJson].
  *
  * ## Security & Validation Guarantees
- * - **Strict UTF-8:** Decodes bytes using `CodingErrorAction.REPORT` so truncated or invalid byte
- *   sequences fail explicitly instead of silently corrupting text.
+ * - **Strict UTF-8:** Decodes bytes via [StrictJson.decodeStrictUtf8] (`CodingErrorAction.REPORT`)
+ *   so truncated or invalid byte sequences fail explicitly instead of silently corrupting text.
  * - **Bounds:** Rejects files larger than [MAX_SYNC_JSON_BYTES], JSON nesting deeper than
  *   [MAX_JSON_DEPTH], more than [MAX_SYNC_FEEDINGS_TOTAL] feedings, or more than
  *   [MAX_SYNC_DAYS_TOTAL] daily entries per category.
@@ -44,7 +44,7 @@ sealed interface SyncSnapshotDecodeResult {
  */
 object SyncSnapshotCodec {
 
-    const val MAX_JSON_DEPTH: Int = 32
+    const val MAX_JSON_DEPTH: Int = StrictJson.DEFAULT_MAX_JSON_DEPTH
 
     private val ALLOWED_ROOT_KEYS = setOf(
         "schemaVersion",
@@ -104,7 +104,7 @@ object SyncSnapshotCodec {
         sb.append('{')
         sb.append("\"schemaVersion\":").append(snapshot.schemaVersion).append(',')
         sb.append("\"updatedAtEpochMs\":").append(snapshot.updatedAtEpochMs).append(',')
-        sb.append("\"lastWriterDeviceId\":").append(quoteString(snapshot.lastWriterDeviceId)).append(',')
+        sb.append("\"lastWriterDeviceId\":").append(StrictJson.quoteString(snapshot.lastWriterDeviceId)).append(',')
         sb.append("\"infant\":")
         if (snapshot.infant == null) {
             sb.append("null")
@@ -149,11 +149,7 @@ object SyncSnapshotCodec {
             )
         }
         val text = try {
-            StandardCharsets.UTF_8.newDecoder()
-                .onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT)
-                .decode(ByteBuffer.wrap(bytes))
-                .toString()
+            StrictJson.decodeStrictUtf8(bytes)
         } catch (_: CharacterCodingException) {
             return SyncSnapshotDecodeResult.Error(
                 "Το αρχείο συγχρονισμού δεν περιέχει έγκυρη κωδικοποίηση UTF-8.",
@@ -177,7 +173,7 @@ object SyncSnapshotCodec {
         }
 
         val root = try {
-            MiniJsonParser(json).parseRootObject()
+            StrictJson.parseRootObject(json, MAX_JSON_DEPTH)
         } catch (e: IllegalArgumentException) {
             return SyncSnapshotDecodeResult.Error(
                 "Κατεστραμμένο ή μη έγκυρο αρχείο συγχρονισμού (${e.message ?: "σφάλμα σύνταξης"}).",
@@ -401,9 +397,9 @@ object SyncSnapshotCodec {
             }
             else -> throw IllegalArgumentException("Μη έγκυρο infant.birthDate.")
         }
-        val isOnboardingCompleted = parseOptionalBoolean(map, "isOnboardingCompleted", true)
+        val isOnboardingCompleted = StrictJson.parseOptionalBoolean(map, "isOnboardingCompleted", true)
             ?: throw IllegalArgumentException("Μη έγκυρο infant.isOnboardingCompleted.")
-        val recordAlertsEnabled = parseOptionalBoolean(map, "recordAlertsEnabled", true)
+        val recordAlertsEnabled = StrictJson.parseOptionalBoolean(map, "recordAlertsEnabled", true)
             ?: throw IllegalArgumentException("Μη έγκυρο infant.recordAlertsEnabled.")
 
         SyncInfantRecord(
@@ -585,18 +581,13 @@ object SyncSnapshotCodec {
             ?: throw IllegalArgumentException("Μη έγκυρη ημερομηνία $label.$key ($raw).")
     }
 
-    private fun parseOptionalBoolean(map: Map<*, *>, key: String, defaultValue: Boolean): Boolean? {
-        if (!map.containsKey(key) || map[key] == null) return defaultValue
-        return map[key] as? Boolean
-    }
-
     private fun isValidUuid(value: String): Boolean =
         value.length == 36 && runCatching { UUID.fromString(value) }.isSuccess
 
     private fun appendMeta(sb: StringBuilder, meta: SyncRecordMeta) {
-        sb.append("\"uuid\":").append(quoteString(meta.uuid)).append(',')
+        sb.append("\"uuid\":").append(StrictJson.quoteString(meta.uuid)).append(',')
         sb.append("\"revision\":").append(meta.revision).append(',')
-        sb.append("\"deviceId\":").append(quoteString(meta.deviceId)).append(',')
+        sb.append("\"deviceId\":").append(StrictJson.quoteString(meta.deviceId)).append(',')
         sb.append("\"deletedAtEpochMs\":")
         if (meta.deletedAtEpochMs == null) sb.append("null") else sb.append(meta.deletedAtEpochMs)
     }
@@ -604,9 +595,9 @@ object SyncSnapshotCodec {
     private fun appendInfant(sb: StringBuilder, infant: SyncInfantRecord) {
         sb.append('{')
         appendMeta(sb, infant.meta)
-        sb.append(",\"name\":").append(quoteString(infant.name))
-        sb.append(",\"gender\":").append(infant.gender?.let { quoteString(it.name) } ?: "null")
-        sb.append(",\"birthDate\":").append(infant.birthDate?.let { quoteString(it.toString()) } ?: "null")
+        sb.append(",\"name\":").append(StrictJson.quoteString(infant.name))
+        sb.append(",\"gender\":").append(infant.gender?.let { StrictJson.quoteString(it.name) } ?: "null")
+        sb.append(",\"birthDate\":").append(infant.birthDate?.let { StrictJson.quoteString(it.toString()) } ?: "null")
         sb.append(",\"isOnboardingCompleted\":").append(infant.isOnboardingCompleted)
         sb.append(",\"recordAlertsEnabled\":").append(infant.recordAlertsEnabled)
         sb.append('}')
@@ -616,11 +607,11 @@ object SyncSnapshotCodec {
         val sanitizedAmount = if (slot.feedingType.allowsSupplementMl) slot.amountMl else null
         sb.append('{')
         appendMeta(sb, slot.meta)
-        sb.append(",\"dayDate\":").append(quoteString(slot.dayDate.toString()))
+        sb.append(",\"dayDate\":").append(StrictJson.quoteString(slot.dayDate.toString()))
         sb.append(",\"timeMinutesOfDay\":").append(slot.timeMinutesOfDay)
-        sb.append(",\"feedingType\":").append(quoteString(slot.feedingType.name))
+        sb.append(",\"feedingType\":").append(StrictJson.quoteString(slot.feedingType.name))
         sb.append(",\"amountMl\":").append(sanitizedAmount ?: "null")
-        sb.append(",\"note\":").append(quoteString(slot.note.trim()))
+        sb.append(",\"note\":").append(StrictJson.quoteString(slot.note.trim()))
         sb.append(",\"orderIndex\":").append(slot.orderIndex)
         sb.append('}')
     }
@@ -628,7 +619,7 @@ object SyncSnapshotCodec {
     private fun appendDiaper(sb: StringBuilder, diaper: SyncDiaperRecord) {
         sb.append('{')
         appendMeta(sb, diaper.meta)
-        sb.append(",\"date\":").append(quoteString(diaper.date.toString()))
+        sb.append(",\"date\":").append(StrictJson.quoteString(diaper.date.toString()))
         sb.append(",\"urineCount\":").append(diaper.urineCount)
         sb.append(",\"stoolCount\":").append(diaper.stoolCount)
         sb.append('}')
@@ -637,7 +628,7 @@ object SyncSnapshotCodec {
     private fun appendWeight(sb: StringBuilder, weight: SyncWeightRecord) {
         sb.append('{')
         appendMeta(sb, weight.meta)
-        sb.append(",\"date\":").append(quoteString(weight.date.toString()))
+        sb.append(",\"date\":").append(StrictJson.quoteString(weight.date.toString()))
         sb.append(",\"weightGrams\":")
         val grams = weight.weightGrams
         if (grams == null || !grams.isFinite() || weight.meta.isDeleted) {
@@ -651,271 +642,8 @@ object SyncSnapshotCodec {
     private fun appendHeight(sb: StringBuilder, height: SyncHeightRecord) {
         sb.append('{')
         appendMeta(sb, height.meta)
-        sb.append(",\"date\":").append(quoteString(height.date.toString()))
+        sb.append(",\"date\":").append(StrictJson.quoteString(height.date.toString()))
         sb.append(",\"heightMm\":").append(if (height.meta.isDeleted) "null" else (height.heightMm ?: "null"))
         sb.append('}')
-    }
-
-    private fun quoteString(value: String): String {
-        val sb = StringBuilder(value.length + 2)
-        sb.append('"')
-        for (ch in value) {
-            when (ch) {
-                '"' -> sb.append("\\\"")
-                '\\' -> sb.append("\\\\")
-                '\b' -> sb.append("\\b")
-                '\u000C' -> sb.append("\\f")
-                '\n' -> sb.append("\\n")
-                '\r' -> sb.append("\\r")
-                '\t' -> sb.append("\\t")
-                else -> if (ch.code < 0x20) {
-                    sb.append("\\u")
-                    sb.append(ch.code.toString(16).padStart(4, '0'))
-                } else {
-                    sb.append(ch)
-                }
-            }
-        }
-        sb.append('"')
-        return sb.toString()
-    }
-
-    private class MiniJsonParser(private val input: String) {
-        private var pos = 0
-        private var depth = 0
-
-        fun parseRootObject(): Map<String, Any?> {
-            skipWhitespace()
-            val value = parseObject()
-            skipWhitespace()
-            if (pos != input.length) {
-                throw IllegalArgumentException("μη αναμενόμενοι χαρακτήρες στο τέλος")
-            }
-            return value
-        }
-
-        private fun parseValue(): Any? {
-            skipWhitespace()
-            if (pos >= input.length) throw IllegalArgumentException("απρόσμενο τέλος JSON")
-            return when (input[pos]) {
-                '{' -> parseObject()
-                '[' -> parseArray()
-                '"' -> parseString()
-                't' -> parseLiteral("true", true)
-                'f' -> parseLiteral("false", false)
-                'n' -> parseLiteral("null", null)
-                '-', in '0'..'9' -> parseNumber()
-                else -> throw IllegalArgumentException("μη αναμενόμενος χαρακτήρας '${input[pos]}'")
-            }
-        }
-
-        private fun enterContainer() {
-            depth++
-            if (depth > MAX_JSON_DEPTH) {
-                throw IllegalArgumentException("υπέρβαση μέγιστου βάθους JSON ($MAX_JSON_DEPTH)")
-            }
-        }
-
-        private fun exitContainer() {
-            depth--
-        }
-
-        private fun parseObject(): Map<String, Any?> {
-            expect('{')
-            enterContainer()
-            try {
-                val map = linkedMapOf<String, Any?>()
-                skipWhitespace()
-                if (peek() == '}') {
-                    pos++
-                    return map
-                }
-                while (true) {
-                    skipWhitespace()
-                    val key = parseString()
-                    if (map.containsKey(key)) {
-                        throw IllegalArgumentException("διπλότυπο κλειδί JSON '$key'")
-                    }
-                    skipWhitespace()
-                    expect(':')
-                    val value = parseValue()
-                    map[key] = value
-                    skipWhitespace()
-                    when (peek()) {
-                        ',' -> pos++
-                        '}' -> {
-                            pos++
-                            return map
-                        }
-                        else -> throw IllegalArgumentException("αναμενόταν ',' ή '}'")
-                    }
-                }
-            } finally {
-                exitContainer()
-            }
-        }
-
-        private fun parseArray(): List<Any?> {
-            expect('[')
-            enterContainer()
-            try {
-                val list = mutableListOf<Any?>()
-                skipWhitespace()
-                if (peek() == ']') {
-                    pos++
-                    return list
-                }
-                while (true) {
-                    list.add(parseValue())
-                    skipWhitespace()
-                    when (peek()) {
-                        ',' -> pos++
-                        ']' -> {
-                            pos++
-                            return list
-                        }
-                        else -> throw IllegalArgumentException("αναμενόταν ',' ή ']'")
-                    }
-                }
-            } finally {
-                exitContainer()
-            }
-        }
-
-        private fun parseString(): String {
-            expect('"')
-            val sb = StringBuilder()
-            while (pos < input.length) {
-                val ch = input[pos++]
-                when (ch) {
-                    '"' -> return sb.toString()
-                    '\\' -> {
-                        if (pos >= input.length) throw IllegalArgumentException("ημιτελές escape sequence")
-                        when (val esc = input[pos++]) {
-                            '"' -> sb.append('"')
-                            '\\' -> sb.append('\\')
-                            '/' -> sb.append('/')
-                            'b' -> sb.append('\b')
-                            'f' -> sb.append('\u000C')
-                            'n' -> sb.append('\n')
-                            'r' -> sb.append('\r')
-                            't' -> sb.append('\t')
-                            'u' -> {
-                                val firstChar = readUnicodeEscapeCodeUnit().toChar()
-                                when {
-                                    firstChar.isHighSurrogate() -> {
-                                        if (pos + 2 > input.length || input[pos] != '\\' || input[pos + 1] != 'u') {
-                                            throw IllegalArgumentException("ασύζευκτο high surrogate escape")
-                                        }
-                                        pos += 2
-                                        val secondChar = readUnicodeEscapeCodeUnit().toChar()
-                                        if (!secondChar.isLowSurrogate()) {
-                                            throw IllegalArgumentException("μη έγκυρο ζεύγος surrogate escape")
-                                        }
-                                        sb.append(firstChar)
-                                        sb.append(secondChar)
-                                    }
-                                    firstChar.isLowSurrogate() -> {
-                                        throw IllegalArgumentException("ασύζευκτο low surrogate escape")
-                                    }
-                                    else -> sb.append(firstChar)
-                                }
-                            }
-                            else -> throw IllegalArgumentException("άγνωστο escape '\\$esc'")
-                        }
-                    }
-                    else -> {
-                        if (ch.code < 0x20) {
-                            throw IllegalArgumentException("μη επιτρεπτός χαρακτήρας ελέγχου")
-                        }
-                        when {
-                            ch.isHighSurrogate() -> {
-                                if (pos >= input.length || !input[pos].isLowSurrogate()) {
-                                    throw IllegalArgumentException("ασύζευκτο high surrogate στο JSON")
-                                }
-                                sb.append(ch)
-                                sb.append(input[pos++])
-                            }
-                            ch.isLowSurrogate() -> {
-                                throw IllegalArgumentException("ασύζευκτο low surrogate στο JSON")
-                            }
-                            else -> sb.append(ch)
-                        }
-                    }
-                }
-            }
-            throw IllegalArgumentException("μη κλειστό string")
-        }
-
-        private fun readUnicodeEscapeCodeUnit(): Int {
-            if (pos + 4 > input.length) {
-                throw IllegalArgumentException("μη έγκυρο \\u escape")
-            }
-            val hex = input.substring(pos, pos + 4)
-            val code = hex.toIntOrNull(16) ?: throw IllegalArgumentException("μη έγκυρο \\u$hex")
-            pos += 4
-            return code
-        }
-
-        private fun parseNumber(): Number {
-            val start = pos
-            if (peek() == '-') pos++
-            if (pos >= input.length || !input[pos].isDigit()) {
-                throw IllegalArgumentException("μη έγκυρος αριθμός")
-            }
-            if (input[pos] == '0') {
-                pos++
-            } else {
-                while (pos < input.length && input[pos].isDigit()) pos++
-            }
-            var isFloating = false
-            if (peek() == '.') {
-                isFloating = true
-                pos++
-                if (pos >= input.length || !input[pos].isDigit()) {
-                    throw IllegalArgumentException("μη έγκυρος δεκαδικός αριθμός")
-                }
-                while (pos < input.length && input[pos].isDigit()) pos++
-            }
-            if (peek() == 'e' || peek() == 'E') {
-                isFloating = true
-                pos++
-                if (peek() == '+' || peek() == '-') pos++
-                if (pos >= input.length || !input[pos].isDigit()) {
-                    throw IllegalArgumentException("μη έγκυρος εκθέτης")
-                }
-                while (pos < input.length && input[pos].isDigit()) pos++
-            }
-            val token = input.substring(start, pos)
-            return if (isFloating) {
-                token.toDoubleOrNull() ?: throw IllegalArgumentException("μη έγκυρος αριθμός $token")
-            } else {
-                token.toLongOrNull() ?: token.toDoubleOrNull()
-                    ?: throw IllegalArgumentException("μη έγκυρος αριθμός $token")
-            }
-        }
-
-        private fun parseLiteral(literal: String, value: Any?): Any? {
-            if (!input.startsWith(literal, pos)) {
-                throw IllegalArgumentException("αναμενόταν $literal")
-            }
-            pos += literal.length
-            return value
-        }
-
-        private fun skipWhitespace() {
-            while (pos < input.length && input[pos].let { it == ' ' || it == '\t' || it == '\n' || it == '\r' }) {
-                pos++
-            }
-        }
-
-        private fun peek(): Char? = if (pos < input.length) input[pos] else null
-
-        private fun expect(expected: Char) {
-            if (pos >= input.length || input[pos] != expected) {
-                throw IllegalArgumentException("αναμενόταν '$expected'")
-            }
-            pos++
-        }
     }
 }

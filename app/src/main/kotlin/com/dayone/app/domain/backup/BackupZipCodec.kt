@@ -1,14 +1,13 @@
 package com.dayone.app.domain.backup
 
+import com.dayone.app.domain.json.StrictJson
 import com.dayone.app.domain.sheets.GoogleSheetsCodec
 import com.dayone.app.domain.sheets.GoogleSheetsXlsxCodec
 import com.dayone.app.domain.sheets.SheetsParseResult
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.OutputStream
-import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
-import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
 import java.util.Locale
 import java.util.zip.ZipEntry
@@ -98,11 +97,7 @@ class BackupZipCodec {
 
         val metadata = extracted[ENTRY_PROFILE_SETTINGS_JSON]?.let { jsonBytes ->
             val json = try {
-                StandardCharsets.UTF_8.newDecoder()
-                    .onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT)
-                    .decode(ByteBuffer.wrap(jsonBytes))
-                    .toString()
+                StrictJson.decodeStrictUtf8(jsonBytes)
             } catch (_: CharacterCodingException) {
                 return BackupZipParseResult.Error(
                     "Το αρχείο $ENTRY_PROFILE_SETTINGS_JSON δεν περιέχει έγκυρη κωδικοποίηση UTF-8.",

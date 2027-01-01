@@ -4,6 +4,9 @@
 
 ## [Unreleased]
 
+- **Ενοποίηση JSON parser & sheets formatter:** Απομονώθηκε ο διπλότυπος hardened RFC 8259 parser και ο strict UTF-8 decoder (`CodingErrorAction.REPORT`) στο νέο κοινό `StrictJson.kt` (επαναχρησιμοποίηση από `BackupJsonCodec`, `SyncSnapshotCodec` και `BackupZipCodec`), και ενοποιήθηκε ο κοινός formatter ημερομηνίας/ώρας (`formatSheetDateTime`) μεταξύ `BackupAutomationCard` και `DriveSyncCard`.
+- **Ευθυγράμμιση τεκμηρίωσης & KDoc:** Διορθώθηκε η σειρά ενοτήτων (`2` → `2β`) και η ημερομηνία στο `PRIVACY_POLICY.md`, ενημερώθηκε το `docs/qa-checklist.md` με ελέγχους `ON_RESUME` sync (`v1.2.2`) και responsive εισαγωγικής οθόνης (`v1.2.3`/`v1.2.4`), και προστέθηκαν KDoc στο `StrictJson.kt`.
+
 ## [1.2.4] - 2027-01-01
 
 - **Ανανέωση παλέτας & επίπεδου στυλ εισαγωγικής οθόνης:** Τα 4 κουμπιά της αρχικής οθόνης ενοποιήθηκαν σε επίπεδο navy-and-gold στυλ (κύρια δράση `#205694` με περίγραμμα `#F1A336` και δευτερεύουσες `#1B4B7C` με περίγραμμα `#D7AA59`, χρυσά εικονίδια και λευκή τυπογραφία υψηλής αντίθεσης), διατηρώντας το responsive λογότυπο, τα `WindowInsets`, το scroll και τη διατήρηση κατάστασης.

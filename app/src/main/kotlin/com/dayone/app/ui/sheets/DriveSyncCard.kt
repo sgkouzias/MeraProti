@@ -54,13 +54,6 @@ import com.dayone.app.ui.components.DayOneSectionCard
 import com.dayone.app.ui.theme.dayOneColors
 import com.dayone.app.ui.theme.tabularNumbers
 import com.dayone.app.ui.util.GreekFormatters
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-
-private val LAST_SYNC_FORMATTER: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("dd/MM/yyyy, HH:mm", Locale.US)
 
 internal const val PROFILE_CONFLICT_DIALOG_TAG = "profile_conflict_dialog"
 internal const val DRIVE_SYNC_WARNING_BANNER_TAG = "drive_sync_warning_banner"
@@ -96,12 +89,8 @@ internal fun DriveSyncCard(
     val subtitle = when {
         !settings.syncEnabled -> "Απενεργοποιημένος (προαιρετικό)"
         settings.isPermissionRevoked || settings.lastSyncError != null -> "Δεν συγχρονίστηκε"
-        settings.lastSyncSuccessEpochMs > 0L -> {
-            val formatted = Instant.ofEpochMilli(settings.lastSyncSuccessEpochMs)
-                .atZone(ZoneId.systemDefault())
-                .format(LAST_SYNC_FORMATTER)
-            "Τελευταίος: $formatted"
-        }
+        settings.lastSyncSuccessEpochMs > 0L ->
+            "Τελευταίος: ${formatSheetDateTime(settings.lastSyncSuccessEpochMs)}"
         else -> "Ενεργός — αναμένει συγχρονισμό"
     }
 

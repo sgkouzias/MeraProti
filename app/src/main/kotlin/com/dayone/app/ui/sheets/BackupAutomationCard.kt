@@ -43,8 +43,13 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val LAST_BACKUP_FORMATTER: DateTimeFormatter =
+private val SHEET_DATE_TIME_FORMATTER: DateTimeFormatter =
     DateTimeFormatter.ofPattern("dd/MM/yyyy, HH:mm", Locale.US)
+
+internal fun formatSheetDateTime(epochMs: Long): String =
+    Instant.ofEpochMilli(epochMs)
+        .atZone(ZoneId.systemDefault())
+        .format(SHEET_DATE_TIME_FORMATTER)
 
 /**
  * Configuration card for in-app backup reminders (no notifications permission) and optional
@@ -63,10 +68,7 @@ internal fun BackupAutomationCard(
     onDismissAutoBackupError: () -> Unit,
 ) {
     val lastBackupLabel = if (settings.lastBackupEpochMs > 0L) {
-        val formatted = Instant.ofEpochMilli(settings.lastBackupEpochMs)
-            .atZone(ZoneId.systemDefault())
-            .format(LAST_BACKUP_FORMATTER)
-        "Τελευταίο backup: $formatted"
+        "Τελευταίο backup: ${formatSheetDateTime(settings.lastBackupEpochMs)}"
     } else {
         "Τελευταίο backup: Ποτέ"
     }
