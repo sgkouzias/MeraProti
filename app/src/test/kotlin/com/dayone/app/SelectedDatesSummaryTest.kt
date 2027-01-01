@@ -325,7 +325,7 @@ class SelectedDatesSummaryTest {
     fun `CalendarViewModel manages multi-date selection across months and computes summary`() =
         runTest(testDispatcher) {
             val repo = FakeDayOneRepository()
-            val today = LocalDate.now()
+            val today = LocalDate.of(2026, 12, 16)
             val prevMonthDate = today.minusMonths(1).withDayOfMonth(15)
             val prevMonthUnselectedDate = today.minusMonths(1).withDayOfMonth(16)
             val currentMonthDate1 = today.withDayOfMonth(1)
@@ -397,6 +397,7 @@ class SelectedDatesSummaryTest {
             val vm = CalendarViewModel(
                 repository = repo,
                 resolveWeightCarryForward = ResolveWeightCarryForwardUseCase(),
+                todayProvider = { today },
             )
             val collectJob = backgroundScope.launch { vm.uiState.collect() }
 

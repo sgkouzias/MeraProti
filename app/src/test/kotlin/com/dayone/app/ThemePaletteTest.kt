@@ -22,7 +22,14 @@ import com.dayone.app.ui.theme.NightSurfaceHigh
 import com.dayone.app.ui.theme.NightSurfaceHighest
 import com.dayone.app.ui.theme.NightSurfaceLow
 import com.dayone.app.ui.theme.NightSurfaceLowest
+import com.dayone.app.ui.theme.WelcomeActionContent
+import com.dayone.app.ui.theme.WelcomeDarkBackdropBottom
+import com.dayone.app.ui.theme.WelcomePrimaryButtonBorder
+import com.dayone.app.ui.theme.WelcomePrimaryButtonContainer
+import com.dayone.app.ui.theme.WelcomeSecondaryButtonBorder
+import com.dayone.app.ui.theme.WelcomeSecondaryButtonContainer
 import com.dayone.app.ui.theme.calendarBrandTitleColors
+import com.dayone.app.ui.welcome.resolveWelcomePalette
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -180,6 +187,39 @@ class ThemePaletteTest {
         }
     }
 
+    @Test
+    fun `welcome screen flat navy-and-gold palette satisfies WCAG contrast and preserves primary hierarchy`() {
+        listOf(
+            "Light" to resolveWelcomePalette(isDarkTheme = false),
+            "Dark" to resolveWelcomePalette(isDarkTheme = true),
+        ).forEach { (themeName, palette) ->
+            assertEquals(WelcomePrimaryButtonContainer, palette.primaryContainer)
+            assertEquals(WelcomePrimaryButtonBorder, palette.primaryBorder)
+            assertEquals(WelcomeSecondaryButtonContainer, palette.secondaryContainer)
+            assertEquals(WelcomeSecondaryButtonBorder, palette.secondaryBorder)
+            assertEquals(WelcomeActionContent, palette.actionContent)
+            assertTrue(
+                "$themeName primary and secondary containers must be distinct",
+                palette.primaryContainer != palette.secondaryContainer,
+            )
+            assertTrue(
+                "$themeName primary and secondary borders must be distinct",
+                palette.primaryBorder != palette.secondaryBorder,
+            )
+            assertWcagAaa("$themeName welcome primary text", palette.actionContent, palette.primaryContainer)
+            assertWcagAaa("$themeName welcome secondary text", palette.actionContent, palette.secondaryContainer)
+            assertWcagUi("$themeName welcome primary icon", palette.primaryIcon, palette.primaryContainer)
+            assertWcagUi("$themeName welcome secondary icon", palette.secondaryIcon, palette.secondaryContainer)
+            assertWcagAa("$themeName welcome primary border/dark backdrop", palette.primaryBorder, WelcomeDarkBackdropBottom)
+            assertWcagAa("$themeName welcome secondary border/dark backdrop", palette.secondaryBorder, WelcomeDarkBackdropBottom)
+        }
+
+        val darkPalette = resolveWelcomePalette(isDarkTheme = true)
+        darkPalette.backdropColors.forEachIndexed { index, color ->
+            assertTrue("Welcome dark backdrop[$index] must be warm (red >= blue)", color.red >= color.blue)
+        }
+    }
+
     private fun assertWcagAaa(label: String, foreground: Color, background: Color) {
         val ratio = contrastRatio(foreground, background)
         assertTrue("$label contrast ratio $ratio must be >= 7.0", ratio >= 7.0f)
@@ -188,6 +228,11 @@ class ThemePaletteTest {
     private fun assertWcagAa(label: String, foreground: Color, background: Color) {
         val ratio = contrastRatio(foreground, background)
         assertTrue("$label contrast ratio $ratio must be >= 4.5", ratio >= 4.5f)
+    }
+
+    private fun assertWcagUi(label: String, foreground: Color, background: Color) {
+        val ratio = contrastRatio(foreground, background)
+        assertTrue("$label contrast ratio $ratio must be >= 3.0", ratio >= 3.0f)
     }
 
     private fun contrastRatio(c1: Color, c2: Color): Float {

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,7 +29,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Today
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -60,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dayone.app.R
@@ -68,9 +67,19 @@ import com.dayone.app.ui.components.ComicBabyFaceIcon
 import com.dayone.app.ui.theme.CreamBackground
 import com.dayone.app.ui.theme.CreamSurfaceLow
 import com.dayone.app.ui.theme.DayOneMotion
-import com.dayone.app.ui.theme.NightBackground
-import com.dayone.app.ui.theme.NightSurfaceHigh
-import com.dayone.app.ui.theme.SunGold
+import com.dayone.app.ui.theme.WelcomeActionContent
+import com.dayone.app.ui.theme.WelcomeDarkBackdropBottom
+import com.dayone.app.ui.theme.WelcomeDarkBackdropTop
+import com.dayone.app.ui.theme.WelcomeLightBackdropBottom
+import com.dayone.app.ui.theme.WelcomeLogoCardBorderDark
+import com.dayone.app.ui.theme.WelcomeLogoCardBorderLight
+import com.dayone.app.ui.theme.WelcomeLogoCardSurface
+import com.dayone.app.ui.theme.WelcomePrimaryButtonBorder
+import com.dayone.app.ui.theme.WelcomePrimaryButtonContainer
+import com.dayone.app.ui.theme.WelcomePrimaryButtonIcon
+import com.dayone.app.ui.theme.WelcomeSecondaryButtonBorder
+import com.dayone.app.ui.theme.WelcomeSecondaryButtonContainer
+import com.dayone.app.ui.theme.WelcomeSecondaryButtonIcon
 import com.dayone.app.ui.theme.dayOneHorizontalCutoutInsets
 
 internal const val WELCOME_LOGO_CARD_TAG = "welcome_logo_card"
@@ -130,6 +139,46 @@ internal fun resolveWelcomeLayoutMetrics(
 }
 
 /**
+ * Resolved flat navy-and-gold color palette for [WelcomeScreen].
+ *
+ * Contrast invariants: [actionContent] meets WCAG AAA (`>= 7.0:1`) against both
+ * [primaryContainer] (`7.19:1`) and [secondaryContainer] (`8.65:1`), while primary and
+ * secondary actions remain visually distinct via container shade and border gold tone.
+ */
+@Immutable
+internal data class WelcomePalette(
+    val backdropColors: List<Color>,
+    val logoBorder: Color,
+    val primaryContainer: Color,
+    val primaryBorder: Color,
+    val primaryIcon: Color,
+    val secondaryContainer: Color,
+    val secondaryBorder: Color,
+    val secondaryIcon: Color,
+    val actionContent: Color,
+)
+
+/**
+ * Returns the [WelcomePalette] for the active theme while keeping the four flat navy-and-gold
+ * action controls aligned with the Μέρα Πρώτη reference screen.
+ */
+internal fun resolveWelcomePalette(isDarkTheme: Boolean): WelcomePalette = WelcomePalette(
+    backdropColors = if (isDarkTheme) {
+        listOf(WelcomeDarkBackdropTop, WelcomeDarkBackdropBottom)
+    } else {
+        listOf(CreamBackground, CreamSurfaceLow, WelcomeLightBackdropBottom)
+    },
+    logoBorder = if (isDarkTheme) WelcomeLogoCardBorderDark else WelcomeLogoCardBorderLight,
+    primaryContainer = WelcomePrimaryButtonContainer,
+    primaryBorder = WelcomePrimaryButtonBorder,
+    primaryIcon = WelcomePrimaryButtonIcon,
+    secondaryContainer = WelcomeSecondaryButtonContainer,
+    secondaryBorder = WelcomeSecondaryButtonBorder,
+    secondaryIcon = WelcomeSecondaryButtonIcon,
+    actionContent = WelcomeActionContent,
+)
+
+/**
  * Initial landing screen showcasing the Μέρα Πρώτη logo artwork and entry actions for the
  * monthly calendar, today's daily record, baby profile settings, and Data Management.
  *
@@ -161,15 +210,8 @@ fun WelcomeScreen(
         label = "welcome_scale",
     )
 
-    val backgroundBrush = if (isDarkTheme) {
-        Brush.verticalGradient(
-            colors = listOf(NightSurfaceHigh, NightBackground),
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(CreamBackground, CreamSurfaceLow, Color(0xFFFAF1DC)),
-        )
-    }
+    val palette = remember(isDarkTheme) { resolveWelcomePalette(isDarkTheme) }
+    val backgroundBrush = Brush.verticalGradient(colors = palette.backdropColors)
 
     Box(
         modifier = Modifier
@@ -215,12 +257,12 @@ fun WelcomeScreen(
                 Surface(
                     onClick = onOpenCalendar,
                     shape = RoundedCornerShape(28.dp),
-                    shadowElevation = 6.dp,
+                    shadowElevation = 0.dp,
                     border = BorderStroke(
                         width = 1.5.dp,
-                        color = SunGold.copy(alpha = if (isDarkTheme) 0.55f else 0.7f),
+                        color = palette.logoBorder,
                     ),
-                    color = Color(0xFFFBF6E3),
+                    color = WelcomeLogoCardSurface,
                     modifier = Modifier
                         .testTag(WELCOME_LOGO_CARD_TAG)
                         .heightIn(min = metrics.logoMinHeight, max = metrics.logoMaxHeight)
@@ -247,7 +289,7 @@ fun WelcomeScreen(
                         color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center,
                         minFontSize = 12.sp,
-                        maxFontSize = 20.sp,
+                        maxFontSize = 22.sp,
                         stepSize = 0.5.sp,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -259,7 +301,7 @@ fun WelcomeScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.widthIn(max = 340.dp),
+                        modifier = Modifier.widthIn(max = 320.dp),
                     )
                 }
 
@@ -269,84 +311,66 @@ fun WelcomeScreen(
                         .widthIn(max = 360.dp),
                     verticalArrangement = Arrangement.spacedBy(metrics.buttonSpacing),
                 ) {
-                    Button(
+                    WelcomeActionButton(
+                        label = "Μηνιαίο ημερολόγιο",
+                        icon = Icons.Rounded.CalendarMonth,
+                        containerColor = palette.primaryContainer,
+                        borderColor = palette.primaryBorder,
+                        borderWidth = 2.dp,
+                        iconTint = palette.primaryIcon,
+                        contentColor = palette.actionContent,
+                        minHeight = 56.dp,
+                        iconSize = 22.dp,
+                        minFontSize = 11.sp,
+                        maxFontSize = 16.sp,
+                        testTag = WELCOME_CALENDAR_BUTTON_TAG,
                         onClick = onOpenCalendar,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 54.dp)
-                            .testTag(WELCOME_CALENDAR_BUTTON_TAG),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                        ),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CalendarMonth,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        AutoSizeSingleLineText(
-                            text = "Μηνιαίο ημερολόγιο",
-                            style = MaterialTheme.typography.labelLarge,
-                            minFontSize = 11.sp,
-                            maxFontSize = 15.sp,
-                            overflow = TextOverflow.Clip,
-                        )
-                    }
+                    )
 
-                    Surface(
+                    WelcomeActionButton(
+                        label = "Σημερινή καταγραφή",
+                        icon = Icons.Rounded.Today,
+                        containerColor = palette.secondaryContainer,
+                        borderColor = palette.secondaryBorder,
+                        borderWidth = 1.25.dp,
+                        iconTint = palette.secondaryIcon,
+                        contentColor = palette.actionContent,
+                        minHeight = 56.dp,
+                        iconSize = 21.dp,
+                        minFontSize = 11.sp,
+                        maxFontSize = 15.sp,
+                        testTag = WELCOME_TODAY_ENTRY_BUTTON_TAG,
                         onClick = onOpenTodayEntry,
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(
-                            0.75.dp,
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f),
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 52.dp)
-                            .testTag(WELCOME_TODAY_ENTRY_BUTTON_TAG),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp)
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Today,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            AutoSizeSingleLineText(
-                                text = "Σημερινή καταγραφή",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                minFontSize = 11.sp,
-                                maxFontSize = 15.sp,
-                                overflow = TextOverflow.Clip,
-                            )
-                        }
-                    }
+                    )
 
-                    WelcomeSecondaryOutlinedButton(
+                    WelcomeActionButton(
                         label = "Στοιχεία νεογνού",
                         icon = ComicBabyFaceIcon,
-                        isDarkTheme = isDarkTheme,
+                        containerColor = palette.secondaryContainer,
+                        borderColor = palette.secondaryBorder,
+                        borderWidth = 1.25.dp,
+                        iconTint = palette.secondaryIcon,
+                        contentColor = palette.actionContent,
+                        minHeight = 52.dp,
+                        iconSize = 20.dp,
+                        minFontSize = 10.sp,
+                        maxFontSize = 15.sp,
                         testTag = WELCOME_BABY_PROFILE_BUTTON_TAG,
                         onClick = onOpenBabyProfile,
                     )
 
-                    WelcomeSecondaryOutlinedButton(
+                    WelcomeActionButton(
                         label = "Διαχείριση Δεδομένων",
                         icon = Icons.Rounded.FolderZip,
-                        isDarkTheme = isDarkTheme,
+                        containerColor = palette.secondaryContainer,
+                        borderColor = palette.secondaryBorder,
+                        borderWidth = 1.25.dp,
+                        iconTint = palette.secondaryIcon,
+                        contentColor = palette.actionContent,
+                        minHeight = 52.dp,
+                        iconSize = 20.dp,
+                        minFontSize = 10.sp,
+                        maxFontSize = 15.sp,
                         testTag = WELCOME_DATA_MANAGEMENT_BUTTON_TAG,
                         onClick = onOpenDataManagement,
                     )
@@ -357,44 +381,50 @@ fun WelcomeScreen(
 }
 
 @Composable
-private fun WelcomeSecondaryOutlinedButton(
+private fun WelcomeActionButton(
     label: String,
     icon: ImageVector,
-    isDarkTheme: Boolean,
+    containerColor: Color,
+    borderColor: Color,
+    borderWidth: Dp,
+    iconTint: Color,
+    contentColor: Color,
+    minHeight: Dp,
+    iconSize: Dp,
+    minFontSize: TextUnit,
+    maxFontSize: TextUnit,
     testTag: String,
     onClick: () -> Unit,
 ) {
     OutlinedButton(
         onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outline.copy(alpha = if (isDarkTheme) 0.70f else 0.75f),
-        ),
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(width = borderWidth, color = borderColor),
         colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(
-                alpha = if (isDarkTheme) 0.55f else 0.72f,
-            ),
-            contentColor = MaterialTheme.colorScheme.onSurface,
+            containerColor = containerColor,
+            contentColor = contentColor,
         ),
+        elevation = null,
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .heightIn(min = minHeight)
             .testTag(testTag),
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(18.dp),
+            tint = iconTint,
+            modifier = Modifier.size(iconSize),
         )
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(10.dp))
         AutoSizeSingleLineText(
             text = label,
             style = MaterialTheme.typography.labelLarge,
-            minFontSize = 10.sp,
-            maxFontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = contentColor,
+            minFontSize = minFontSize,
+            maxFontSize = maxFontSize,
             overflow = TextOverflow.Clip,
         )
     }

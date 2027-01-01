@@ -31,8 +31,10 @@ import com.dayone.app.ui.sheets.DRIVE_SYNC_OPT_IN_DIALOG_TAG
 import com.dayone.app.ui.sheets.DRIVE_SYNC_PICK_BUTTON_TEXT_TAG
 import com.dayone.app.ui.util.GreekFormatters
 import com.dayone.app.ui.welcome.WELCOME_BABY_PROFILE_BUTTON_TAG
+import com.dayone.app.ui.welcome.WELCOME_CALENDAR_BUTTON_TAG
 import com.dayone.app.ui.welcome.WELCOME_DATA_MANAGEMENT_BUTTON_TAG
 import com.dayone.app.ui.welcome.WELCOME_LOGO_CARD_TAG
+import com.dayone.app.ui.welcome.WELCOME_TODAY_ENTRY_BUTTON_TAG
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -279,6 +281,8 @@ class RotationStateRetentionInstrumentedTest {
                 )
 
                 listOf(
+                    WELCOME_CALENDAR_BUTTON_TAG to "Μηνιαίο ημερολόγιο",
+                    WELCOME_TODAY_ENTRY_BUTTON_TAG to "Σημερινή καταγραφή",
                     WELCOME_BABY_PROFILE_BUTTON_TAG to "Στοιχεία νεογνού",
                     WELCOME_DATA_MANAGEMENT_BUTTON_TAG to "Διαχείριση Δεδομένων",
                 ).forEach { (tag, label) ->
