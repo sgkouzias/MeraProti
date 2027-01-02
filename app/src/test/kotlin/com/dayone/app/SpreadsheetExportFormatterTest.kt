@@ -3,13 +3,13 @@ package com.dayone.app
 import com.dayone.app.domain.model.DayRecord
 import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
-import com.dayone.app.domain.sheets.GoogleSheetsCodec
-import com.dayone.app.domain.sheets.GoogleSheetsSchema
-import com.dayone.app.domain.sheets.ImportStrategy
-import com.dayone.app.domain.sheets.SheetsFileFormat
-import com.dayone.app.domain.sheets.SheetsParseResult
+import com.dayone.app.domain.spreadsheet.SpreadsheetExportFormatter
+import com.dayone.app.domain.spreadsheet.SpreadsheetSchema
+import com.dayone.app.domain.spreadsheet.ImportStrategy
+import com.dayone.app.domain.spreadsheet.SpreadsheetFileFormat
+import com.dayone.app.domain.spreadsheet.SpreadsheetParseResult
 import com.dayone.app.domain.usecase.ResolveWeightCarryForwardUseCase
-import com.dayone.app.domain.usecase.SyncGoogleSheetsUseCase
+import com.dayone.app.domain.usecase.SpreadsheetHistoryUseCase
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,9 +24,9 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
-class GoogleSheetsSyncTest {
+class SpreadsheetExportFormatterTest {
 
-    private val codec = GoogleSheetsCodec(ResolveWeightCarryForwardUseCase())
+    private val codec = SpreadsheetExportFormatter(ResolveWeightCarryForwardUseCase())
 
     @Test
     fun `xlsx round-trip preserves 2 tables slots ml diapers actual vs carried-forward weight`() = runTest {
@@ -70,13 +70,13 @@ class GoogleSheetsSyncTest {
 
         val sourceRepo = FakeDayOneRepository()
         sourceRepo.importDayRecords(original, ImportStrategy.REPLACE_ALL)
-        val sourceSync = SyncGoogleSheetsUseCase(sourceRepo, codec)
+        val sourceSync = SpreadsheetHistoryUseCase(sourceRepo, codec)
 
         val xlsxBytes = sourceSync.exportXlsx()
         val zipEntries = readZipTextEntries(xlsxBytes)
         val workbookXml = zipEntries["xl/workbook.xml"] ?: ""
-        assertTrue(workbookXml.contains(GoogleSheetsSchema.SHEET_DAILY_SUMMARY))
-        assertTrue(workbookXml.contains(GoogleSheetsSchema.SHEET_FEEDING_SLOTS))
+        assertTrue(workbookXml.contains(SpreadsheetSchema.SHEET_DAILY_SUMMARY))
+        assertTrue(workbookXml.contains(SpreadsheetSchema.SHEET_FEEDING_SLOTS))
 
         val sheet1Xml = zipEntries["xl/worksheets/sheet1.xml"] ?: ""
         assertTrue(sheet1Xml.contains("2026-12-11"))
@@ -85,11 +85,11 @@ class GoogleSheetsSyncTest {
         assertTrue(sheet1Xml.contains("Όχι"))
 
         val targetRepo = FakeDayOneRepository()
-        val targetSync = SyncGoogleSheetsUseCase(targetRepo, codec)
+        val targetSync = SpreadsheetHistoryUseCase(targetRepo, codec)
         val parsedResult = targetSync.parseImport(xlsxBytes)
-        assertTrue(parsedResult is SheetsParseResult.Success)
-        val parsed = (parsedResult as SheetsParseResult.Success).data
-        assertEquals(SheetsFileFormat.XLSX, parsed.format)
+        assertTrue(parsedResult is SpreadsheetParseResult.Success)
+        val parsed = (parsedResult as SpreadsheetParseResult.Success).data
+        assertEquals(SpreadsheetFileFormat.XLSX, parsed.format)
         assertEquals(3, parsed.records.size)
         assertEquals(4, parsed.totalSlotsCount)
         assertEquals(2, parsed.actualWeightsCount)
@@ -153,9 +153,9 @@ class GoogleSheetsSyncTest {
 
         val csvBytes = codec.exportToCsv(records)
         val parsed = codec.parse(csvBytes)
-        assertTrue(parsed is SheetsParseResult.Success)
-        val data = (parsed as SheetsParseResult.Success).data
-        assertEquals(SheetsFileFormat.CSV, data.format)
+        assertTrue(parsed is SpreadsheetParseResult.Success)
+        val data = (parsed as SpreadsheetParseResult.Success).data
+        assertEquals(SpreadsheetFileFormat.CSV, data.format)
         assertEquals(1, data.records.size)
         val slot = data.records.single().feedingSlots.single()
         assertEquals(75, slot.timeMinutesOfDay)
@@ -240,8 +240,8 @@ class GoogleSheetsSyncTest {
 
         val xlsx = buildCustomXlsx(sharedStringsXml, sheet1Xml, sheet2Xml)
         val result = codec.parse(xlsx)
-        assertTrue(result is SheetsParseResult.Success)
-        val record = (result as SheetsParseResult.Success).data.records.single()
+        assertTrue(result is SpreadsheetParseResult.Success)
+        val record = (result as SpreadsheetParseResult.Success).data.records.single()
         assertEquals(LocalDate.of(2026, 12, 14), record.date)
         // Recalculated from Table 2 slots (45 ml), NOT stale 999
         assertEquals(45, record.supplementMl)
@@ -314,8 +314,8 @@ class GoogleSheetsSyncTest {
         // XLSX round-trip
         val xlsxBytes = codec.exportToXlsx(records)
         val xlsxParsed = codec.parse(xlsxBytes)
-        assertTrue(xlsxParsed is SheetsParseResult.Success)
-        val xlsxData = (xlsxParsed as SheetsParseResult.Success).data
+        assertTrue(xlsxParsed is SpreadsheetParseResult.Success)
+        val xlsxData = (xlsxParsed as SpreadsheetParseResult.Success).data
         assertEquals(12, xlsxData.totalSlotsCount)
         val xlsxRecord = xlsxData.records.single()
         assertEquals(12, xlsxRecord.feedingSlots.size)
@@ -325,8 +325,8 @@ class GoogleSheetsSyncTest {
         // CSV round-trip
         val csvBytes = codec.exportToCsv(records)
         val csvParsed = codec.parse(csvBytes)
-        assertTrue(csvParsed is SheetsParseResult.Success)
-        val csvData = (csvParsed as SheetsParseResult.Success).data
+        assertTrue(csvParsed is SpreadsheetParseResult.Success)
+        val csvData = (csvParsed as SpreadsheetParseResult.Success).data
         assertEquals(12, csvData.totalSlotsCount)
         val csvRecord = csvData.records.single()
         assertEquals(12, csvRecord.feedingSlots.size)
@@ -338,45 +338,45 @@ class GoogleSheetsSyncTest {
     fun `rejects invalid headers invalid sequence number invalid times and missing actual weight`() {
         // 1. Wrong headers
         val badHeaderCsv = "Λάθος,Στήλη\n2026-12-14,Ναι\n".toByteArray(StandardCharsets.UTF_8)
-        assertTrue(codec.parse(badHeaderCsv) is SheetsParseResult.Error)
+        assertTrue(codec.parse(badHeaderCsv) is SpreadsheetParseResult.Error)
 
         // 2. Invalid sequence number (< 1)
         val invalidSeqCsv = """
-            [${GoogleSheetsSchema.SHEET_DAILY_SUMMARY}]
-            ${GoogleSheetsSchema.DAILY_SUMMARY_HEADERS.joinToString(",")}
+            [${SpreadsheetSchema.SHEET_DAILY_SUMMARY}]
+            ${SpreadsheetSchema.DAILY_SUMMARY_HEADERS.joinToString(",")}
             2026-12-14,Ναι,1,0,5,2,3400,Ναι
 
-            [${GoogleSheetsSchema.SHEET_FEEDING_SLOTS}]
-            ${GoogleSheetsSchema.FEEDING_SLOTS_HEADERS.joinToString(",")}
+            [${SpreadsheetSchema.SHEET_FEEDING_SLOTS}]
+            ${SpreadsheetSchema.FEEDING_SLOTS_HEADERS.joinToString(",")}
             2026-12-14,0,08:00,0,Μητρικός
         """.trimIndent().toByteArray(StandardCharsets.UTF_8)
-        assertTrue(codec.parse(invalidSeqCsv) is SheetsParseResult.Error)
+        assertTrue(codec.parse(invalidSeqCsv) is SpreadsheetParseResult.Error)
 
         // 3. Invalid time
         val badTimeCsv = """
-            [${GoogleSheetsSchema.SHEET_DAILY_SUMMARY}]
-            ${GoogleSheetsSchema.DAILY_SUMMARY_HEADERS.joinToString(",")}
+            [${SpreadsheetSchema.SHEET_DAILY_SUMMARY}]
+            ${SpreadsheetSchema.DAILY_SUMMARY_HEADERS.joinToString(",")}
             2026-12-14,Ναι,1,0,5,2,,
 
-            [${GoogleSheetsSchema.SHEET_FEEDING_SLOTS}]
-            ${GoogleSheetsSchema.FEEDING_SLOTS_HEADERS.joinToString(",")}
+            [${SpreadsheetSchema.SHEET_FEEDING_SLOTS}]
+            ${SpreadsheetSchema.FEEDING_SLOTS_HEADERS.joinToString(",")}
             2026-12-14,1,25:99,0,Μητρικός
         """.trimIndent().toByteArray(StandardCharsets.UTF_8)
-        assertTrue(codec.parse(badTimeCsv) is SheetsParseResult.Error)
+        assertTrue(codec.parse(badTimeCsv) is SpreadsheetParseResult.Error)
 
         // 4. Actual weight = Ναι without weight value
         val missingWeightCsv = """
-            [${GoogleSheetsSchema.SHEET_DAILY_SUMMARY}]
-            ${GoogleSheetsSchema.DAILY_SUMMARY_HEADERS.joinToString(",")}
+            [${SpreadsheetSchema.SHEET_DAILY_SUMMARY}]
+            ${SpreadsheetSchema.DAILY_SUMMARY_HEADERS.joinToString(",")}
             2026-12-14,Ναι,0,0,5,2,,Ναι
 
-            [${GoogleSheetsSchema.SHEET_FEEDING_SLOTS}]
-            ${GoogleSheetsSchema.FEEDING_SLOTS_HEADERS.joinToString(",")}
+            [${SpreadsheetSchema.SHEET_FEEDING_SLOTS}]
+            ${SpreadsheetSchema.FEEDING_SLOTS_HEADERS.joinToString(",")}
         """.trimIndent().toByteArray(StandardCharsets.UTF_8)
-        assertTrue(codec.parse(missingWeightCsv) is SheetsParseResult.Error)
+        assertTrue(codec.parse(missingWeightCsv) is SpreadsheetParseResult.Error)
 
         // 5. Empty bytes
-        assertTrue(codec.parse(ByteArray(0)) is SheetsParseResult.Error)
+        assertTrue(codec.parse(ByteArray(0)) is SpreadsheetParseResult.Error)
     }
 
     @Test
@@ -392,19 +392,19 @@ class GoogleSheetsSyncTest {
             " =1+1" to "' =1+1",
         )
         for ((input, expectedCell) in payloads) {
-            assertEquals("neutralize failed for $input", "'$input", GoogleSheetsCodec.neutralizeCsvFormula(input))
-            assertEquals("format failed for $input", expectedCell, GoogleSheetsCodec.formatCsvCell(input))
+            assertEquals("neutralize failed for $input", "'$input", SpreadsheetExportFormatter.neutralizeCsvFormula(input))
+            assertEquals("format failed for $input", expectedCell, SpreadsheetExportFormatter.formatCsvCell(input))
         }
 
         // Normal text and numbers remain untouched
-        assertEquals("αριστερό", GoogleSheetsCodec.neutralizeCsvFormula("αριστερό"))
-        assertEquals("αριστερό", GoogleSheetsCodec.formatCsvCell("αριστερό"))
-        assertEquals("3450", GoogleSheetsCodec.formatCsvCell("3450", neutralizeFormulas = false))
-        assertEquals("\"-5\"", GoogleSheetsCodec.formatCsvCell("-5", neutralizeFormulas = false).let { "\"$it\"" })
+        assertEquals("αριστερό", SpreadsheetExportFormatter.neutralizeCsvFormula("αριστερό"))
+        assertEquals("αριστερό", SpreadsheetExportFormatter.formatCsvCell("αριστερό"))
+        assertEquals("3450", SpreadsheetExportFormatter.formatCsvCell("3450", neutralizeFormulas = false))
+        assertEquals("\"-5\"", SpreadsheetExportFormatter.formatCsvCell("-5", neutralizeFormulas = false).let { "\"$it\"" })
         // Multiline text with quotes and semicolons gets RFC 4180 quoting
         assertEquals(
             "\"'=1;\"\"test\"\"\nline2\"",
-            GoogleSheetsCodec.formatCsvCell("=1;\"test\"\nline2"),
+            SpreadsheetExportFormatter.formatCsvCell("=1;\"test\"\nline2"),
         )
     }
 
@@ -435,8 +435,8 @@ class GoogleSheetsSyncTest {
 
         // Ensure exported CSV quotes fields containing commas/quotes/newlines/tabs/CR properly and round-trips
         val parsed = codec.parse(csvBytes)
-        assertTrue(parsed is SheetsParseResult.Success)
-        val restoredSlots = (parsed as SheetsParseResult.Success).data.records.single().feedingSlots
+        assertTrue(parsed is SpreadsheetParseResult.Success)
+        val restoredSlots = (parsed as SpreadsheetParseResult.Success).data.records.single().feedingSlots
         assertEquals(notes.size, restoredSlots.size)
         assertTrue(csvText.contains("\"Μητρικός | line1\n=SUM(A1,B1)\""))
 
@@ -444,9 +444,9 @@ class GoogleSheetsSyncTest {
         val triggerRow = listOf("=1+1", "+cmd", "-cmd", "@SUM(1)", "\tfoo", "\rbar")
         val triggerChars = setOf('=', '+', '-', '@', '\t', '\r')
         triggerRow.forEach { raw ->
-            val neutralized = GoogleSheetsCodec.neutralizeCsvFormula(raw)
+            val neutralized = SpreadsheetExportFormatter.neutralizeCsvFormula(raw)
             assertTrue("Expected apostrophe prefix for $raw", neutralized.startsWith("'"))
-            val formatted = GoogleSheetsCodec.formatCsvCell(raw)
+            val formatted = SpreadsheetExportFormatter.formatCsvCell(raw)
             val unquoted = if (formatted.startsWith("\"") && formatted.endsWith("\"")) {
                 formatted.substring(1, formatted.length - 1).replace("\"\"", "\"")
             } else {
@@ -459,12 +459,12 @@ class GoogleSheetsSyncTest {
     @Test
     fun `csv import enforces upper and lower domain bounds while accepting boundary values`() {
         fun buildCsv(dailyRow: String, slotRows: List<String> = emptyList()): ByteArray = buildString {
-            appendLine("[${GoogleSheetsSchema.SHEET_DAILY_SUMMARY}]")
-            appendLine(GoogleSheetsSchema.DAILY_SUMMARY_HEADERS.joinToString(","))
+            appendLine("[${SpreadsheetSchema.SHEET_DAILY_SUMMARY}]")
+            appendLine(SpreadsheetSchema.DAILY_SUMMARY_HEADERS.joinToString(","))
             appendLine(dailyRow)
             appendLine()
-            appendLine("[${GoogleSheetsSchema.SHEET_FEEDING_SLOTS}]")
-            appendLine(GoogleSheetsSchema.FEEDING_SLOTS_HEADERS.joinToString(","))
+            appendLine("[${SpreadsheetSchema.SHEET_FEEDING_SLOTS}]")
+            appendLine(SpreadsheetSchema.FEEDING_SLOTS_HEADERS.joinToString(","))
             slotRows.forEach { appendLine(it) }
         }.toByteArray(StandardCharsets.UTF_8)
 
@@ -478,52 +478,52 @@ class GoogleSheetsSyncTest {
                 "2026-12-14,4,20:00,500,Συμπλήρωμα",
             ),
         )
-        assertTrue(codec.parse(validLowWeightAndMaxIntake) is SheetsParseResult.Success)
+        assertTrue(codec.parse(validLowWeightAndMaxIntake) is SpreadsheetParseResult.Success)
 
         // Boundary valid: weight=25000
         val validHighWeight = buildCsv("2026-12-14,Ναι,0,0,0,0,25000,Ναι")
-        assertTrue(codec.parse(validHighWeight) is SheetsParseResult.Success)
+        assertTrue(codec.parse(validHighWeight) is SpreadsheetParseResult.Success)
 
         // Reject slot amountMl > 500
         val tooHighSlot = buildCsv(
             dailyRow = "2026-12-14,Όχι,1,501,5,2,3400,Ναι",
             slotRows = listOf("2026-12-14,1,08:00,501,Συμπλήρωμα"),
         )
-        assertTrue(codec.parse(tooHighSlot) is SheetsParseResult.Error)
+        assertTrue(codec.parse(tooHighSlot) is SpreadsheetParseResult.Error)
 
         // Reject daily supplement > 2000 (5 x 450 = 2250)
         val tooHighDailyTotal = buildCsv(
             dailyRow = "2026-12-14,Όχι,5,2250,5,2,3400,Ναι",
             slotRows = (1..5).map { idx -> "2026-12-14,$idx,0${idx + 1}:00,450,Συμπλήρωμα" },
         )
-        assertTrue(codec.parse(tooHighDailyTotal) is SheetsParseResult.Error)
+        assertTrue(codec.parse(tooHighDailyTotal) is SpreadsheetParseResult.Error)
 
         // Reject Table-2-only daily supplement > 2000
         val tooHighTable2Only = buildString {
-            appendLine("[${GoogleSheetsSchema.SHEET_DAILY_SUMMARY}]")
-            appendLine(GoogleSheetsSchema.DAILY_SUMMARY_HEADERS.joinToString(","))
+            appendLine("[${SpreadsheetSchema.SHEET_DAILY_SUMMARY}]")
+            appendLine(SpreadsheetSchema.DAILY_SUMMARY_HEADERS.joinToString(","))
             appendLine()
-            appendLine("[${GoogleSheetsSchema.SHEET_FEEDING_SLOTS}]")
-            appendLine(GoogleSheetsSchema.FEEDING_SLOTS_HEADERS.joinToString(","))
+            appendLine("[${SpreadsheetSchema.SHEET_FEEDING_SLOTS}]")
+            appendLine(SpreadsheetSchema.FEEDING_SLOTS_HEADERS.joinToString(","))
             (1..5).forEach { idx -> appendLine("2026-12-14,$idx,0${idx + 1}:00,450,Συμπλήρωμα") }
         }.toByteArray(StandardCharsets.UTF_8)
-        assertTrue(codec.parse(tooHighTable2Only) is SheetsParseResult.Error)
+        assertTrue(codec.parse(tooHighTable2Only) is SpreadsheetParseResult.Error)
 
         // Reject urine > 40 and stool > 40
-        assertTrue(codec.parse(buildCsv("2026-12-14,Ναι,0,0,41,2,3400,Ναι")) is SheetsParseResult.Error)
-        assertTrue(codec.parse(buildCsv("2026-12-14,Ναι,0,0,5,41,3400,Ναι")) is SheetsParseResult.Error)
+        assertTrue(codec.parse(buildCsv("2026-12-14,Ναι,0,0,41,2,3400,Ναι")) is SpreadsheetParseResult.Error)
+        assertTrue(codec.parse(buildCsv("2026-12-14,Ναι,0,0,5,41,3400,Ναι")) is SpreadsheetParseResult.Error)
 
         // Reject weight < 250 and weight > 25000 (actual and carried-forward)
-        assertTrue(codec.parse(buildCsv("2026-12-14,Ναι,0,0,5,2,249,Ναι")) is SheetsParseResult.Error)
-        assertTrue(codec.parse(buildCsv("2026-12-14,Ναι,0,0,5,2,25001,Ναι")) is SheetsParseResult.Error)
-        assertTrue(codec.parse(buildCsv("2026-12-14,Ναι,0,0,5,2,30000,Όχι")) is SheetsParseResult.Error)
+        assertTrue(codec.parse(buildCsv("2026-12-14,Ναι,0,0,5,2,249,Ναι")) is SpreadsheetParseResult.Error)
+        assertTrue(codec.parse(buildCsv("2026-12-14,Ναι,0,0,5,2,25001,Ναι")) is SpreadsheetParseResult.Error)
+        assertTrue(codec.parse(buildCsv("2026-12-14,Ναι,0,0,5,2,30000,Όχι")) is SpreadsheetParseResult.Error)
 
         // Reject note > 500 chars and > 48 slots per day
         val longNoteCsv = buildCsv(
             dailyRow = "2026-12-14,Ναι,1,0,5,2,3400,Ναι",
             slotRows = listOf("2026-12-14,1,08:00,0,Μητρικός | ${"α".repeat(501)}"),
         )
-        assertTrue(codec.parse(longNoteCsv) is SheetsParseResult.Error)
+        assertTrue(codec.parse(longNoteCsv) is SpreadsheetParseResult.Error)
 
         val tooManySlotsCsv = buildCsv(
             dailyRow = "2026-12-14,Ναι,49,0,5,2,3400,Ναι",
@@ -534,7 +534,7 @@ class GoogleSheetsSyncTest {
                 "2026-12-14,$idx,$hh:$mm,0,Μητρικός"
             },
         )
-        assertTrue(codec.parse(tooManySlotsCsv) is SheetsParseResult.Error)
+        assertTrue(codec.parse(tooManySlotsCsv) is SpreadsheetParseResult.Error)
     }
 
     @Test
@@ -553,20 +553,20 @@ class GoogleSheetsSyncTest {
         }
         val exportedCsv = codec.exportToCsv(listOf(DayRecord(date = d1, feedingSlots = slots)))
         val parsed = codec.parse(exportedCsv)
-        assertTrue(parsed is SheetsParseResult.Success)
+        assertTrue(parsed is SpreadsheetParseResult.Success)
         assertEquals(
             formulaNotes,
-            (parsed as SheetsParseResult.Success).data.records.single().feedingSlots.map { it.note },
+            (parsed as SpreadsheetParseResult.Success).data.records.single().feedingSlots.map { it.note },
         )
 
         // Direct externally-neutralized CSV cells (starting with apostrophe before trigger)
         val rawNeutralizedCsv = buildString {
-            appendLine("[${GoogleSheetsSchema.SHEET_DAILY_SUMMARY}]")
-            appendLine(GoogleSheetsSchema.DAILY_SUMMARY_HEADERS.joinToString(","))
+            appendLine("[${SpreadsheetSchema.SHEET_DAILY_SUMMARY}]")
+            appendLine(SpreadsheetSchema.DAILY_SUMMARY_HEADERS.joinToString(","))
             appendLine("2026-12-16,Ναι,5,0,2,1,3200,Ναι")
             appendLine()
-            appendLine("[${GoogleSheetsSchema.SHEET_FEEDING_SLOTS}]")
-            appendLine(GoogleSheetsSchema.FEEDING_SLOTS_HEADERS.joinToString(","))
+            appendLine("[${SpreadsheetSchema.SHEET_FEEDING_SLOTS}]")
+            appendLine(SpreadsheetSchema.FEEDING_SLOTS_HEADERS.joinToString(","))
             appendLine("2026-12-16,1,08:00,0,'=SUM(A1)")
             appendLine("2026-12-16,2,09:00,0,'+45")
             appendLine("2026-12-16,3,10:00,0,'-10")
@@ -574,10 +574,10 @@ class GoogleSheetsSyncTest {
             appendLine("2026-12-16,5,12:00,0,'αριστερό")
         }.toByteArray(StandardCharsets.UTF_8)
         val parsedRaw = codec.parse(rawNeutralizedCsv)
-        assertTrue(parsedRaw is SheetsParseResult.Success)
+        assertTrue(parsedRaw is SpreadsheetParseResult.Success)
         assertEquals(
             listOf("=SUM(A1)", "+45", "-10", "@note", "'αριστερό"),
-            (parsedRaw as SheetsParseResult.Success).data.records.single().feedingSlots.map { it.note },
+            (parsedRaw as SpreadsheetParseResult.Success).data.records.single().feedingSlots.map { it.note },
         )
     }
 
@@ -597,9 +597,9 @@ class GoogleSheetsSyncTest {
             "'αριστερό" to "'αριστερό",
         )
         for ((original, expectedEncoded) in cases) {
-            val encoded = GoogleSheetsCodec.neutralizeCsvFormula(original)
+            val encoded = SpreadsheetExportFormatter.neutralizeCsvFormula(original)
             assertEquals("encode failed for <$original>", expectedEncoded, encoded)
-            val decoded = GoogleSheetsCodec.deneutralizeCsvFormula(encoded)
+            val decoded = SpreadsheetExportFormatter.deneutralizeCsvFormula(encoded)
             assertEquals("round-trip failed for <$original>", original, decoded)
         }
 
@@ -618,10 +618,10 @@ class GoogleSheetsSyncTest {
         }
         val exportedCsv = codec.exportToCsv(listOf(DayRecord(date = d1, feedingSlots = slots)))
         val parsed = codec.parse(exportedCsv)
-        assertTrue(parsed is SheetsParseResult.Success)
+        assertTrue(parsed is SpreadsheetParseResult.Success)
         assertEquals(
             notes,
-            (parsed as SheetsParseResult.Success).data.records.single().feedingSlots.map { it.note },
+            (parsed as SpreadsheetParseResult.Success).data.records.single().feedingSlots.map { it.note },
         )
     }
 
@@ -632,8 +632,8 @@ class GoogleSheetsSyncTest {
             <?xml version="1.0" encoding="UTF-8"?>
             <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
               <sheets>
-                <sheet name="${GoogleSheetsSchema.SHEET_DAILY_SUMMARY}" sheetId="1" r:id="rId1"/>
-                <sheet name="${GoogleSheetsSchema.SHEET_FEEDING_SLOTS}" sheetId="2" r:id="rId2"/>
+                <sheet name="${SpreadsheetSchema.SHEET_DAILY_SUMMARY}" sheetId="1" r:id="rId1"/>
+                <sheet name="${SpreadsheetSchema.SHEET_FEEDING_SLOTS}" sheetId="2" r:id="rId2"/>
               </sheets>
             </workbook>
         """.trimIndent().toByteArray(StandardCharsets.UTF_8)
@@ -657,7 +657,7 @@ class GoogleSheetsSyncTest {
                 i++
             }
         }
-        assertTrue(codec.parse(raw) is SheetsParseResult.Error)
+        assertTrue(codec.parse(raw) is SpreadsheetParseResult.Error)
     }
 
     @Test
@@ -733,13 +733,13 @@ class GoogleSheetsSyncTest {
         """.trimIndent()
 
         val badWeightXlsx = buildCustomXlsx(sharedStringsXml, dailySheet(weight = 30000), slotsSheet(amountMl = 100))
-        assertTrue(codec.parse(badWeightXlsx) is SheetsParseResult.Error)
+        assertTrue(codec.parse(badWeightXlsx) is SpreadsheetParseResult.Error)
 
         val badSlotXlsx = buildCustomXlsx(sharedStringsXml, dailySheet(weight = 3500), slotsSheet(amountMl = 600))
-        assertTrue(codec.parse(badSlotXlsx) is SheetsParseResult.Error)
+        assertTrue(codec.parse(badSlotXlsx) is SpreadsheetParseResult.Error)
 
         val badUrineXlsx = buildCustomXlsx(sharedStringsXml, dailySheet(weight = 3500, urine = 45), slotsSheet(amountMl = 100))
-        assertTrue(codec.parse(badUrineXlsx) is SheetsParseResult.Error)
+        assertTrue(codec.parse(badUrineXlsx) is SpreadsheetParseResult.Error)
     }
 
     private fun readZipTextEntries(bytes: ByteArray): Map<String, String> {
@@ -775,8 +775,8 @@ class GoogleSheetsSyncTest {
                 <?xml version="1.0" encoding="UTF-8"?>
                 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
                   <sheets>
-                    <sheet name="${GoogleSheetsSchema.SHEET_DAILY_SUMMARY}" sheetId="1" r:id="rId1"/>
-                    <sheet name="${GoogleSheetsSchema.SHEET_FEEDING_SLOTS}" sheetId="2" r:id="rId2"/>
+                    <sheet name="${SpreadsheetSchema.SHEET_DAILY_SUMMARY}" sheetId="1" r:id="rId1"/>
+                    <sheet name="${SpreadsheetSchema.SHEET_FEEDING_SLOTS}" sheetId="2" r:id="rId2"/>
                   </sheets>
                 </workbook>
                 """.trimIndent(),

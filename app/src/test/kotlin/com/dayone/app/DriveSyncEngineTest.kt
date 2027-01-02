@@ -4,7 +4,7 @@ import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.domain.model.FeedingType
 import com.dayone.app.domain.sync.MAX_SYNC_JSON_BYTES
 import com.dayone.app.domain.sync.ProfileConflictResolution
-import com.dayone.app.domain.sync.RecordMergeEngine
+import com.dayone.app.domain.sync.SyncMergeEngine
 import com.dayone.app.domain.sync.SYNC_SCHEMA_VERSION
 import com.dayone.app.domain.sync.SyncDiaperRecord
 import com.dayone.app.domain.sync.SyncFeedingRecord
@@ -30,7 +30,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * Unit tests for [RecordMergeEngine] and [SyncSnapshotCodec] verifying deterministic
+ * Unit tests for [SyncMergeEngine] and [SyncSnapshotCodec] verifying deterministic
  * `(revision, deviceId)` merge, 90-day tombstone retention, strict JSON validation, photo
  * exclusion, and `breast`/`ml` sanitization.
  */
@@ -54,8 +54,8 @@ class DriveSyncEngineTest {
         val snapA = SyncSnapshot(feedings = listOf(slotA))
         val snapB = SyncSnapshot(feedings = listOf(slotB))
 
-        val mergedOnA = RecordMergeEngine.merge(snapA, snapB, deviceA, nowMs) as RecordMergeEngine.MergeOutcome.Merged
-        val mergedOnB = RecordMergeEngine.merge(snapB, snapA, deviceB, nowMs) as RecordMergeEngine.MergeOutcome.Merged
+        val mergedOnA = SyncMergeEngine.merge(snapA, snapB, deviceA, nowMs) as SyncMergeEngine.MergeOutcome.Merged
+        val mergedOnB = SyncMergeEngine.merge(snapB, snapA, deviceB, nowMs) as SyncMergeEngine.MergeOutcome.Merged
 
         assertEquals(2, mergedOnA.snapshot.feedings.size)
         assertTrue(mergedOnA.localChanged)
@@ -70,8 +70,8 @@ class DriveSyncEngineTest {
         val editA = feeding(uuid = sharedUuid, rev = 2, dev = deviceA, minutes = 500, type = FeedingType.SUPPLEMENT, ml = 60, note = "from A")
         val editB = feeding(uuid = sharedUuid, rev = 2, dev = deviceB, minutes = 510, type = FeedingType.SUPPLEMENT, ml = 90, note = "from B")
 
-        val tieOnA = RecordMergeEngine.merge(SyncSnapshot(feedings = listOf(editA)), SyncSnapshot(feedings = listOf(editB)), deviceA, nowMs) as RecordMergeEngine.MergeOutcome.Merged
-        val tieOnB = RecordMergeEngine.merge(SyncSnapshot(feedings = listOf(editB)), SyncSnapshot(feedings = listOf(editA)), deviceB, nowMs) as RecordMergeEngine.MergeOutcome.Merged
+        val tieOnA = SyncMergeEngine.merge(SyncSnapshot(feedings = listOf(editA)), SyncSnapshot(feedings = listOf(editB)), deviceA, nowMs) as SyncMergeEngine.MergeOutcome.Merged
+        val tieOnB = SyncMergeEngine.merge(SyncSnapshot(feedings = listOf(editB)), SyncSnapshot(feedings = listOf(editA)), deviceB, nowMs) as SyncMergeEngine.MergeOutcome.Merged
 
         assertEquals(90, tieOnA.snapshot.feedings.single().amountMl)
         assertEquals("from B", tieOnA.snapshot.feedings.single().note)
@@ -79,8 +79,8 @@ class DriveSyncEngineTest {
 
         // Strictly higher revision wins even with lower deviceId (A rev 3 beats B rev 2)
         val editAHigher = editA.copy(meta = editA.meta.copy(revision = 3), amountMl = 120, note = "A rev 3")
-        val revOnA = RecordMergeEngine.merge(SyncSnapshot(feedings = listOf(editAHigher)), SyncSnapshot(feedings = listOf(editB)), deviceA, nowMs) as RecordMergeEngine.MergeOutcome.Merged
-        val revOnB = RecordMergeEngine.merge(SyncSnapshot(feedings = listOf(editB)), SyncSnapshot(feedings = listOf(editAHigher)), deviceB, nowMs) as RecordMergeEngine.MergeOutcome.Merged
+        val revOnA = SyncMergeEngine.merge(SyncSnapshot(feedings = listOf(editAHigher)), SyncSnapshot(feedings = listOf(editB)), deviceA, nowMs) as SyncMergeEngine.MergeOutcome.Merged
+        val revOnB = SyncMergeEngine.merge(SyncSnapshot(feedings = listOf(editB)), SyncSnapshot(feedings = listOf(editAHigher)), deviceB, nowMs) as SyncMergeEngine.MergeOutcome.Merged
 
         assertEquals(120, revOnA.snapshot.feedings.single().amountMl)
         assertEquals("A rev 3", revOnA.snapshot.feedings.single().note)
@@ -95,12 +95,12 @@ class DriveSyncEngineTest {
             meta = SyncRecordMeta(sharedUuid, revision = 2, deviceId = deviceA, deletedAtEpochMs = nowMs - 10_000L),
         )
 
-        val mergedRecent = RecordMergeEngine.merge(
+        val mergedRecent = SyncMergeEngine.merge(
             local = SyncSnapshot(feedings = listOf(liveOnB)),
             remote = SyncSnapshot(feedings = listOf(recentTombstone)),
             localDeviceId = deviceB,
             nowEpochMs = nowMs,
-        ) as RecordMergeEngine.MergeOutcome.Merged
+        ) as SyncMergeEngine.MergeOutcome.Merged
         assertEquals(1, mergedRecent.snapshot.feedings.size)
         assertTrue(mergedRecent.snapshot.feedings.single().meta.isDeleted)
         assertTrue(mergedRecent.localChanged)
@@ -109,12 +109,12 @@ class DriveSyncEngineTest {
         val expiredTombstone = liveOnB.copy(
             meta = SyncRecordMeta(sharedUuid, revision = 2, deviceId = deviceA, deletedAtEpochMs = nowMs - TOMBSTONE_RETENTION_MS - 1L),
         )
-        val mergedExpired = RecordMergeEngine.merge(
+        val mergedExpired = SyncMergeEngine.merge(
             local = SyncSnapshot(feedings = listOf(expiredTombstone)),
             remote = SyncSnapshot(feedings = listOf(expiredTombstone)),
             localDeviceId = deviceA,
             nowEpochMs = nowMs,
-        ) as RecordMergeEngine.MergeOutcome.Merged
+        ) as SyncMergeEngine.MergeOutcome.Merged
         assertTrue(mergedExpired.snapshot.feedings.isEmpty())
     }
 
@@ -137,32 +137,32 @@ class DriveSyncEngineTest {
             recordAlertsEnabled = true,
         )
 
-        val conflict = RecordMergeEngine.merge(
+        val conflict = SyncMergeEngine.merge(
             SyncSnapshot(infant = localInfant),
             SyncSnapshot(infant = remoteInfant),
             deviceA,
             nowMs,
         )
-        assertTrue(conflict is RecordMergeEngine.MergeOutcome.ProfileConflict)
+        assertTrue(conflict is SyncMergeEngine.MergeOutcome.ProfileConflict)
 
-        val keepLocal = RecordMergeEngine.merge(
+        val keepLocal = SyncMergeEngine.merge(
             SyncSnapshot(infant = localInfant),
             SyncSnapshot(infant = remoteInfant),
             deviceA,
             nowMs,
             profileResolution = ProfileConflictResolution.KEEP_LOCAL,
-        ) as RecordMergeEngine.MergeOutcome.Merged
+        ) as SyncMergeEngine.MergeOutcome.Merged
         assertEquals("Ελένη", keepLocal.snapshot.infant!!.name)
         assertEquals(3L, keepLocal.snapshot.infant.meta.revision)
         assertTrue(keepLocal.remoteNeedsWrite)
 
-        val keepRemote = RecordMergeEngine.merge(
+        val keepRemote = SyncMergeEngine.merge(
             SyncSnapshot(infant = localInfant),
             SyncSnapshot(infant = remoteInfant),
             deviceA,
             nowMs,
             profileResolution = ProfileConflictResolution.KEEP_REMOTE,
-        ) as RecordMergeEngine.MergeOutcome.Merged
+        ) as SyncMergeEngine.MergeOutcome.Merged
         assertEquals("Μαρία", keepRemote.snapshot.infant!!.name)
         assertEquals(remoteInfant.meta.uuid, keepRemote.snapshot.infant.meta.uuid)
         assertTrue(keepRemote.localChanged)

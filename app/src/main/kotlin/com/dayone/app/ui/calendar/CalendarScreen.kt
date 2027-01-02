@@ -79,7 +79,7 @@ import com.dayone.app.ui.components.SummaryShareDialog
 import com.dayone.app.ui.components.dayOnePrimaryCtaBorder
 import com.dayone.app.ui.components.dayOnePrimaryCtaButtonColors
 import com.dayone.app.ui.share.SummarySharePayload
-import com.dayone.app.ui.sheets.DriveSyncWarningBanner
+import com.dayone.app.ui.datamanagement.CloudSyncWarningBanner
 import com.dayone.app.ui.theme.DayOneMotion
 import com.dayone.app.ui.theme.SunGold
 import com.dayone.app.ui.theme.calendarBrandTitleColors
@@ -128,7 +128,7 @@ fun CalendarScreen(
     onClearSelection: () -> Unit,
     onOpenTimeSeries: (YearMonth) -> Unit,
     onOpenBabyProfile: () -> Unit,
-    onOpenGoogleSheetsSync: () -> Unit,
+    onOpenDataManagement: () -> Unit,
     onSnoozeBackupReminder: () -> Unit = {},
     isActive: Boolean = true,
     onOpenWelcome: () -> Unit = {},
@@ -171,7 +171,7 @@ fun CalendarScreen(
                 windowInsets = dayOneTopAppBarWindowInsets(),
                 onOpenWelcome = onOpenWelcome,
                 onOpenBabyProfile = onOpenBabyProfile,
-                onOpenDataManagement = onOpenGoogleSheetsSync,
+                onOpenDataManagement = onOpenDataManagement,
                 onToggleTheme = {
                     haptic.performToggle(!isDarkTheme)
                     onToggleTheme()
@@ -242,15 +242,15 @@ fun CalendarScreen(
                 MonthlySummaryCard(uiState = uiState, isDarkTheme = isDarkTheme)
 
                 if (uiState.showDriveSyncWarning) {
-                    DriveSyncWarningBanner(
-                        onOpenSettings = onOpenGoogleSheetsSync,
+                    CloudSyncWarningBanner(
+                        onOpenSettings = onOpenDataManagement,
                     )
                 }
 
                 if (uiState.showBackupReminder) {
                     BackupReminderBanner(
                         daysSinceLastBackup = uiState.daysSinceLastBackup,
-                        onExportNow = onOpenGoogleSheetsSync,
+                        onExportNow = onOpenDataManagement,
                         onSnooze = onSnoozeBackupReminder,
                     )
                 }

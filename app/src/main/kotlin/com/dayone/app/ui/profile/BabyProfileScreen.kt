@@ -89,7 +89,7 @@ fun BabyProfileScreen(
     onToggleRecordAlerts: (Boolean) -> Unit,
     onSave: () -> Unit,
     onSkipOnboarding: () -> Unit,
-    onOpenGoogleSheetsSync: () -> Unit = {},
+    onOpenDataManagement: () -> Unit = {},
 ) {
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
@@ -401,7 +401,7 @@ fun BabyProfileScreen(
                         thickness = 0.75.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
                     )
-                    HistoryDataManagementSection(onOpenGoogleSheetsSync = onOpenGoogleSheetsSync)
+                    HistoryDataManagementSection(onOpenDataManagement = onOpenDataManagement)
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))

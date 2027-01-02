@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+## [1.2.9] - 2027-01-02
+
+- **Μετονομασία & διάσπαση του `GoogleSheetsSync` σε «Διαχείριση Δεδομένων»:** Τα αρχεία και οι τύποι μετονομάστηκαν και χωρίστηκαν σε σαφείς ευθύνες (`DataManagementScreen`, `DataManagementUiState`, `DataManagementViewModel`, `DataManagementSections`, `DataManagementResetDialogs`, `CloudSyncCard`, `CloudSyncCoordinator`, `SyncMergeEngine`, `ArchiveBackupManager`, `ArchiveBackupGateway`, `SpreadsheetExportFormatter`, `SpreadsheetHistoryUseCase`, πακέτα `ui.datamanagement` και `domain.spreadsheet`), διατηρώντας συμβατότητα παλαιών saved-state tokens (`"google_sheets_sync"` → `DayOneRoute.DataManagement`).
+- **Καθαρισμός νεκρού/διπλότυπου κώδικα & ασφάλεια invariants:** Αφαιρέθηκαν το αχρησιμοποίητο `onExportFullBackupZip` και αχρησιμοποίητα imports, ενοποιήθηκε το ατομικό `tryStartWork()` (`compareAndSet` + `finally` release) σε όλες τις ασύγχρονες ενέργειες του ViewModel και εξήχθησαν κοινά helpers σφαλμάτων/συγχρονισμού/καθαρισμού. Διατηρήθηκαν ανέπαφα ο διαχωρισμός `meraproti-sync.json` από τα backup `.zip`, η εξαίρεση φωτογραφιών από sync, το `ON_RESUME` trigger (`60″` cooldown + single-flight guard + SHA-256 optimistic re-read + tombstones 90 ημερών), το Room schema (`v1`–`v7`), τα `res/drawable*` (7/7), ο κανόνας απαγόρευσης `ml` στον μητρικό θηλασμό και όλα τα `WindowInsets`.
+- **Τεκμηρίωση & έλεγχοι `1.2.9`:** Ενημερώθηκαν τα `docs/MIGRATION_AND_RELEASE.md` (πλήρης πίνακας αντιστοίχισης `GoogleSheetsSync*` → νέα ονόματα και συμβατότητα route) και `docs/release.md`, προστέθηκε KDoc και inline σχόλια στα κρίσιμα invariants, επεκτάθηκαν τα `PreBirthNavigationAndStateSaverTest` (legacy route shim) και `DriveSyncInstrumentedTest` (επιβεβαίωση απουσίας φωτογραφιών και διαχωρισμού από `.zip`), επιβεβαιώθηκαν `7/7` προστατευμένα `SHA-256` drawables, έγκυρα workflow YAMLs και μηδενικά προσωπικά ονόματα, και αναβαθμίστηκε η έκδοση σε `1.2.9` (`versionCode = 37`).
+
+**Full Changelog**: https://github.com/sgkouzias/MeraProti/compare/v1.2.8...v1.2.9
+
 ## [1.2.8] - 2027-01-02
 
 - **Οπτική συνοχή στη «Σύνοψη μήνα» (`CalendarScreen`):** Αντικαταστάθηκε η σκούρα πράσινη επιφάνεια στην κάρτα «Από προηγούμενη ζύγιση» (και ενοποιήθηκαν σε κοινό `MonthlyMeasurementSummaryCard` οι κάρτες βάρους/ύψους) με ουδέτερο/navy-slate surface, διακριτικό περίγραμμα `1 dp` και semantic χρώμα μόνο στο εικονίδιο μεταβολής, σε πλήρη αντιστοιχία με τα info banners της οθόνης καταγραφής σε light και dark theme.

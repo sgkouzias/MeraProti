@@ -5,7 +5,7 @@ import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.domain.model.BabyProfile
 import com.dayone.app.domain.model.DayRecord
 import com.dayone.app.domain.model.WeightDisplay
-import com.dayone.app.domain.sheets.ImportStrategy
+import com.dayone.app.domain.spreadsheet.ImportStrategy
 import com.dayone.app.domain.usecase.ComputeWeightDeltaUseCase
 import com.dayone.app.domain.usecase.ResolveWeightCarryForwardUseCase
 import com.dayone.app.domain.usecase.SaveDayRecordUseCase

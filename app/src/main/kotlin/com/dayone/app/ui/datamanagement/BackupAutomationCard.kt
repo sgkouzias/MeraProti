@@ -1,4 +1,4 @@
-package com.dayone.app.ui.sheets
+package com.dayone.app.ui.datamanagement
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -48,7 +48,7 @@ import java.util.Locale
 private val SHEET_DATE_TIME_FORMATTER: DateTimeFormatter =
     DateTimeFormatter.ofPattern("dd/MM/yyyy, HH:mm", Locale.US)
 
-internal fun formatSheetDateTime(epochMs: Long): String =
+internal fun formatDataManagementDateTime(epochMs: Long): String =
     Instant.ofEpochMilli(epochMs)
         .atZone(ZoneId.systemDefault())
         .format(SHEET_DATE_TIME_FORMATTER)
@@ -70,7 +70,7 @@ internal fun BackupAutomationCard(
     onDismissAutoBackupError: () -> Unit,
 ) {
     val lastBackupLabel = if (settings.lastBackupEpochMs > 0L) {
-        "Τελευταίο backup: ${formatSheetDateTime(settings.lastBackupEpochMs)}"
+        "Τελευταίο backup: ${formatDataManagementDateTime(settings.lastBackupEpochMs)}"
     } else {
         "Τελευταίο backup: Ποτέ"
     }

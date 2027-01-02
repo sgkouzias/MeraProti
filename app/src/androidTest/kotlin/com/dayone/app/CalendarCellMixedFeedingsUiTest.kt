@@ -104,7 +104,7 @@ class CalendarCellMixedFeedingsUiTest {
                             onClearSelection = {},
                             onOpenTimeSeries = {},
                             onOpenBabyProfile = {},
-                            onOpenGoogleSheetsSync = {},
+                            onOpenDataManagement = {},
                         )
                     }
                 }
@@ -575,7 +575,7 @@ class CalendarCellMixedFeedingsUiTest {
                         onClearSelection = {},
                         onOpenTimeSeries = {},
                         onOpenBabyProfile = {},
-                        onOpenGoogleSheetsSync = {},
+                        onOpenDataManagement = {},
                     )
                 }
             }
@@ -1336,7 +1336,7 @@ class CalendarCellMixedFeedingsUiTest {
                             onClearSelection = {},
                             onOpenTimeSeries = {},
                             onOpenBabyProfile = {},
-                            onOpenGoogleSheetsSync = { dataClicks++ },
+                            onOpenDataManagement = { dataClicks++ },
                         )
                     }
                 }

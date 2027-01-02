@@ -38,10 +38,13 @@ import com.dayone.app.di.AppContainer
 import com.dayone.app.domain.formatter.BabyTitleFormatter
 import com.dayone.app.domain.formatter.LastFeedingFormatter
 import com.dayone.app.domain.model.BabyProfile
-import com.dayone.app.domain.sync.DriveSyncCoordinator
+import com.dayone.app.domain.sync.CloudSyncCoordinator
 import com.dayone.app.ui.calendar.CalendarScreen
 import com.dayone.app.ui.calendar.CalendarViewModel
 import com.dayone.app.ui.components.clearBabyAvatarCache
+import com.dayone.app.ui.datamanagement.DataManagementScreen
+import com.dayone.app.ui.datamanagement.DataManagementViewModel
+import com.dayone.app.ui.datamanagement.ProfileConflictDialog
 import com.dayone.app.ui.dayentry.DayEntryScreen
 import com.dayone.app.ui.dayentry.DayEntryViewModel
 import com.dayone.app.ui.navigation.DayOneBackStackSaver
@@ -49,9 +52,6 @@ import com.dayone.app.ui.navigation.DayOneRoute
 import com.dayone.app.ui.profile.BabyProfileScreen
 import com.dayone.app.ui.profile.BabyProfileViewModel
 import com.dayone.app.ui.share.SummaryClipboardHelper
-import com.dayone.app.ui.sheets.GoogleSheetsSyncScreen
-import com.dayone.app.ui.sheets.GoogleSheetsSyncViewModel
-import com.dayone.app.ui.sheets.ProfileConflictDialog
 import com.dayone.app.ui.theme.DayOneMotion
 import com.dayone.app.ui.theme.DayOneTheme
 import com.dayone.app.ui.timeseries.TimeSeriesScreen
@@ -123,11 +123,11 @@ fun DayOneApp(container: AppContainer) {
         )
     }
 
-    val syncRuntimeState by container.driveSyncCoordinator.state.collectAsStateWithLifecycle()
+    val syncRuntimeState by container.cloudSyncCoordinator.state.collectAsStateWithLifecycle()
     val appCoroutineScope = rememberCoroutineScope()
 
-    DriveSyncOnResumeEffect(
-        coordinator = container.driveSyncCoordinator,
+    CloudSyncOnResumeEffect(
+        coordinator = container.cloudSyncCoordinator,
         onResume = { resumeRefreshTick++ },
     )
 
@@ -160,30 +160,30 @@ fun DayOneApp(container: AppContainer) {
         }
 
         val currentConflict = syncRuntimeState.pendingProfileConflict
-        val isSyncScreenVisible = savedBackStack.lastOrNull() is DayOneRoute.GoogleSheetsSync
+        val isSyncScreenVisible = savedBackStack.lastOrNull() is DayOneRoute.DataManagement
         if (currentConflict != null && !isSyncScreenVisible) {
             ProfileConflictDialog(
                 conflict = currentConflict,
                 onResolve = { resolution ->
                     appCoroutineScope.launch {
-                        val _ = container.driveSyncCoordinator.syncNow(profileResolution = resolution)
+                        val _ = container.cloudSyncCoordinator.syncNow(profileResolution = resolution)
                     }
                 },
-                onDismiss = { container.driveSyncCoordinator.dismissProfileConflict() },
+                onDismiss = { container.cloudSyncCoordinator.dismissProfileConflict() },
             )
         }
     }
 }
 
 /**
- * Observes [LocalLifecycleOwner] and invokes [DriveSyncCoordinator.triggerEntrySyncIfEligible]
+ * Observes [LocalLifecycleOwner] and invokes [CloudSyncCoordinator.triggerEntrySyncIfEligible]
  * on every [Lifecycle.Event.ON_RESUME] (both initial launch and returning from background
  * without `Activity.recreate()`), relying on the coordinator's shared cooldown and single-flight
  * guard to suppress duplicate syncs on `Activity.recreate()`.
  */
 @Composable
-internal fun DriveSyncOnResumeEffect(
-    coordinator: DriveSyncCoordinator,
+internal fun CloudSyncOnResumeEffect(
+    coordinator: CloudSyncCoordinator,
     onResume: () -> Unit = {},
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -244,7 +244,7 @@ private fun DayOneNavHost(
             babyProfile?.isOnboardingCompleted == true &&
             babyProfile.birthDate == null &&
             currentRoute !is DayOneRoute.BabyProfile &&
-            currentRoute !is DayOneRoute.GoogleSheetsSync
+            currentRoute !is DayOneRoute.DataManagement
         ) {
             backStack.clear()
             backStack.add(
@@ -359,8 +359,8 @@ private fun DayOneNavHost(
                     onOpenBabyProfile = {
                         pushRoute(DayOneRoute.BabyProfile(isOnboarding = false))
                     },
-                    onOpenGoogleSheetsSync = {
-                        pushRoute(DayOneRoute.GoogleSheetsSync)
+                    onOpenDataManagement = {
+                        pushRoute(DayOneRoute.DataManagement)
                     },
                     onSnoozeBackupReminder = vm::onSnoozeBackupReminder,
                     isActive = isCalendarActive,
@@ -417,7 +417,7 @@ private fun DayOneNavHost(
                                 pushRoute(DayOneRoute.BabyProfile(isOnboarding = false))
                             },
                             onOpenDataManagement = {
-                                pushRoute(DayOneRoute.GoogleSheetsSync)
+                                pushRoute(DayOneRoute.DataManagement)
                             },
                         )
                     }
@@ -467,19 +467,19 @@ private fun DayOneNavHost(
                                     openCalendarAsRoot()
                                 }
                             },
-                            onOpenGoogleSheetsSync = {
-                                pushRoute(DayOneRoute.GoogleSheetsSync)
+                            onOpenDataManagement = {
+                                pushRoute(DayOneRoute.DataManagement)
                             },
                         )
                     }
 
                     is DayOneRoute.Calendar -> Unit
 
-                    is DayOneRoute.GoogleSheetsSync -> {
-                        val vm: GoogleSheetsSyncViewModel = viewModel(
-                            factory = GoogleSheetsSyncViewModel.factory(
-                                syncUseCase = container.syncGoogleSheetsUseCase,
-                                fileManager = container.googleSheetsFileManager,
+                    is DayOneRoute.DataManagement -> {
+                        val vm: DataManagementViewModel = viewModel(
+                            factory = DataManagementViewModel.factory(
+                                spreadsheetHistoryUseCase = container.spreadsheetHistoryUseCase,
+                                archiveBackupManager = container.archiveBackupManager,
                                 resetAllDataUseCase = container.resetAllDataUseCase,
                                 backupSettingsStore = container.backupSettingsStore,
                                 backupZipUseCase = container.backupZipUseCase,
@@ -487,7 +487,7 @@ private fun DayOneNavHost(
                                 autoBackupExecutor = container.autoBackupExecutor,
                                 backupScheduler = container.backupScheduler,
                                 backupMutex = container.backupMutex,
-                                driveSyncCoordinator = container.driveSyncCoordinator,
+                                cloudSyncCoordinator = container.cloudSyncCoordinator,
                                 syncSettingsStore = container.syncSettingsStore,
                                 safSyncFileStorage = container.safSyncFileStorage,
                             ),
@@ -505,13 +505,13 @@ private fun DayOneNavHost(
                             vm.refreshSummary()
                         }
 
-                        GoogleSheetsSyncScreen(
+                        DataManagementScreen(
                             uiState = uiState,
                             onBack = { popRoute(route) },
                             onExport = vm::onExport,
                             onSaveFullBackupZipToUri = vm::onSaveFullBackupZipToUri,
                             onFullBackupZipSaveCancelled = vm::onFullBackupZipSaveCancelled,
-                            buildShareIntent = container.googleSheetsFileManager::buildShareIntent,
+                            buildShareIntent = container.archiveBackupManager::buildShareIntent,
                             onImportFileSelected = vm::onImportFileSelected,
                             onSelectStrategy = vm::onSelectStrategy,
                             onToggleRestoreProfileAndSettings = vm::onToggleRestoreProfileAndSettings,

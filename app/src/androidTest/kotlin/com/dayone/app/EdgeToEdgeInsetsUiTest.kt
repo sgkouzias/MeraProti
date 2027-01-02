@@ -37,8 +37,8 @@ import com.dayone.app.ui.dayentry.DayEntryScreen
 import com.dayone.app.ui.dayentry.DayEntryUiState
 import com.dayone.app.ui.profile.BabyProfileScreen
 import com.dayone.app.ui.profile.BabyProfileUiState
-import com.dayone.app.ui.sheets.GoogleSheetsSyncScreen
-import com.dayone.app.ui.sheets.GoogleSheetsSyncUiState
+import com.dayone.app.ui.datamanagement.DataManagementScreen
+import com.dayone.app.ui.datamanagement.DataManagementUiState
 import com.dayone.app.ui.theme.DayOneTheme
 import com.dayone.app.ui.timeseries.MetricSummaryStats
 import com.dayone.app.ui.timeseries.TimeSeriesScreen
@@ -161,7 +161,7 @@ class EdgeToEdgeInsetsUiTest {
                         onToggleRecordAlerts = {},
                         onSave = {},
                         onSkipOnboarding = {},
-                        onOpenGoogleSheetsSync = {},
+                        onOpenDataManagement = {},
                     )
                 }
             }
@@ -252,12 +252,12 @@ class EdgeToEdgeInsetsUiTest {
     }
 
     @Test
-    fun googleSheetsSyncScreen_rendersTopBarAndExportContentInLandscape() {
+    fun dataManagementScreen_rendersTopBarAndExportContentInLandscape() {
         composeRule.setContent {
             DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(DpSize(780.dp, 360.dp))) {
                 DayOneTheme {
-                    GoogleSheetsSyncScreen(
-                        uiState = GoogleSheetsSyncUiState(),
+                    DataManagementScreen(
+                        uiState = DataManagementUiState(),
                         onBack = {},
                         onExport = { _, _ -> },
                         onSaveFullBackupZipToUri = {},
@@ -359,7 +359,7 @@ class EdgeToEdgeInsetsUiTest {
                         onClearSelection = {},
                         onOpenTimeSeries = {},
                         onOpenBabyProfile = {},
-                        onOpenGoogleSheetsSync = {},
+                        onOpenDataManagement = {},
                     )
                 }
             }

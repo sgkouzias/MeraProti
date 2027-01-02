@@ -33,7 +33,7 @@ sealed interface DayOneRoute {
     ) : DayOneRoute
 
     data class TimeSeries(val referenceMonth: YearMonth) : DayOneRoute
-    data object GoogleSheetsSync : DayOneRoute
+    data object DataManagement : DayOneRoute
 }
 
 private const val ROUTE_DELIMITER = "|"
@@ -51,7 +51,7 @@ internal fun encodeDayOneRoute(route: DayOneRoute): String = when (route) {
         "day_entry$ROUTE_DELIMITER${route.date}$ROUTE_DELIMITER${route.sessionId}"
     is DayOneRoute.TimeSeries ->
         "time_series$ROUTE_DELIMITER${route.referenceMonth}"
-    is DayOneRoute.GoogleSheetsSync -> "google_sheets_sync"
+    is DayOneRoute.DataManagement -> "data_management"
 }
 
 /**
@@ -63,7 +63,8 @@ internal fun decodeDayOneRoute(encoded: String): DayOneRoute? {
     return when (parts.firstOrNull()) {
         "welcome" -> if (parts.size == 1) DayOneRoute.Welcome else null
         "calendar" -> if (parts.size == 1) DayOneRoute.Calendar else null
-        "google_sheets_sync" -> if (parts.size == 1) DayOneRoute.GoogleSheetsSync else null
+        // Compatibility shim: preserve saved back stacks created on <= v1.2.8.
+        "data_management", "google_sheets_sync" -> if (parts.size == 1) DayOneRoute.DataManagement else null
         "baby_profile" -> {
             if (parts.size != 4) return null
             val isOnboarding = parts[1].toBooleanStrictOrNull() ?: return null

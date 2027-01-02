@@ -7,7 +7,7 @@ import com.dayone.app.domain.model.HeightDisplay
 import com.dayone.app.domain.model.WeightDisplay
 import com.dayone.app.domain.model.allowsSupplementMl
 import com.dayone.app.domain.repository.DayOneRepository
-import com.dayone.app.domain.sheets.ImportStrategy
+import com.dayone.app.domain.spreadsheet.ImportStrategy
 import com.dayone.app.domain.sync.SYNC_SCHEMA_VERSION
 import com.dayone.app.domain.sync.SyncDiaperRecord
 import com.dayone.app.domain.sync.SyncFeedingRecord

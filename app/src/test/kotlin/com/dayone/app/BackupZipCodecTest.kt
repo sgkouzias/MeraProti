@@ -16,9 +16,9 @@ import com.dayone.app.domain.model.BabyProfile
 import com.dayone.app.domain.model.DayRecord
 import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
-import com.dayone.app.domain.sheets.GoogleSheetsCodec
-import com.dayone.app.domain.sheets.ImportStrategy
-import com.dayone.app.domain.sheets.SheetsParseResult
+import com.dayone.app.domain.spreadsheet.SpreadsheetExportFormatter
+import com.dayone.app.domain.spreadsheet.ImportStrategy
+import com.dayone.app.domain.spreadsheet.SpreadsheetParseResult
 import com.dayone.app.domain.storage.BabyPhotoStore
 import com.dayone.app.domain.usecase.BackupZipUseCase
 import kotlinx.coroutines.flow.Flow
@@ -41,7 +41,7 @@ import java.util.zip.ZipOutputStream
 
 class BackupZipCodecTest {
 
-    private val sheetsCodec = GoogleSheetsCodec()
+    private val sheetsCodec = SpreadsheetExportFormatter()
     private val zipCodec = BackupZipCodec()
 
     private fun sampleRecords(): List<DayRecord> {
@@ -115,10 +115,10 @@ class BackupZipCodecTest {
         val rawXlsx = sheetsCodec.exportToXlsx(sampleRecords())
         assertFalse(sourceUseCase.isBackupZip(rawXlsx))
 
-        // Verify history.xlsx entry inside zip parses identically via GoogleSheetsCodec
+        // Verify history.xlsx entry inside zip parses identically via SpreadsheetExportFormatter
         val innerXlsx = readZipEntry(zipBytes, ENTRY_HISTORY_XLSX)
         assertNotNull(innerXlsx)
-        assertTrue(sheetsCodec.parse(innerXlsx!!) is SheetsParseResult.Success)
+        assertTrue(sheetsCodec.parse(innerXlsx!!) is SpreadsheetParseResult.Success)
 
         val parsedResult = sourceUseCase.parseBackupZip(zipBytes)
         assertTrue(parsedResult is BackupZipParseResult.Success)

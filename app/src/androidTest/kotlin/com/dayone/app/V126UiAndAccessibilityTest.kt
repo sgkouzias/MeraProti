@@ -379,7 +379,7 @@ class V126UiAndAccessibilityTest {
                     onClearSelection = {},
                     onOpenTimeSeries = {},
                     onOpenBabyProfile = {},
-                    onOpenGoogleSheetsSync = {},
+                    onOpenDataManagement = {},
                 )
             }
         }

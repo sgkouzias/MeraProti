@@ -30,7 +30,7 @@ import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.domain.model.BabyProfile
 import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
-import com.dayone.app.domain.sync.DriveSyncCoordinator
+import com.dayone.app.domain.sync.CloudSyncCoordinator
 import com.dayone.app.domain.sync.DriveSyncSettings
 import com.dayone.app.domain.sync.ProfileConflictPrompt
 import com.dayone.app.domain.sync.SYNC_FILE_DEFAULT_NAME
@@ -44,19 +44,19 @@ import com.dayone.app.domain.sync.SyncSettingsStore
 import com.dayone.app.domain.sync.SyncSnapshotCodec
 import com.dayone.app.domain.sync.SyncUuidGenerator
 import com.dayone.app.domain.sync.TOMBSTONE_RETENTION_MS
-import com.dayone.app.ui.DriveSyncOnResumeEffect
-import com.dayone.app.ui.sheets.DRIVE_SYNC_CANCEL_BUTTON_TAG
-import com.dayone.app.ui.sheets.DRIVE_SYNC_CREATE_BUTTON_TEXT_TAG
-import com.dayone.app.ui.sheets.DRIVE_SYNC_EXISTING_BUTTON_TEXT_TAG
-import com.dayone.app.ui.sheets.DRIVE_SYNC_NOW_BUTTON_TEXT_TAG
-import com.dayone.app.ui.sheets.DRIVE_SYNC_OPT_IN_DIALOG_TAG
-import com.dayone.app.ui.sheets.DRIVE_SYNC_PICK_BUTTON_TEXT_TAG
-import com.dayone.app.ui.sheets.DRIVE_SYNC_SUBTITLE_TAG
-import com.dayone.app.ui.sheets.DRIVE_SYNC_TITLE_TAG
-import com.dayone.app.ui.sheets.DriveSyncCard
-import com.dayone.app.ui.sheets.DriveSyncOptInDialog
-import com.dayone.app.ui.sheets.PROFILE_CONFLICT_DIALOG_TAG
-import com.dayone.app.ui.sheets.ProfileConflictDialog
+import com.dayone.app.ui.CloudSyncOnResumeEffect
+import com.dayone.app.ui.datamanagement.DRIVE_SYNC_CANCEL_BUTTON_TAG
+import com.dayone.app.ui.datamanagement.DRIVE_SYNC_CREATE_BUTTON_TEXT_TAG
+import com.dayone.app.ui.datamanagement.DRIVE_SYNC_EXISTING_BUTTON_TEXT_TAG
+import com.dayone.app.ui.datamanagement.DRIVE_SYNC_NOW_BUTTON_TEXT_TAG
+import com.dayone.app.ui.datamanagement.DRIVE_SYNC_OPT_IN_DIALOG_TAG
+import com.dayone.app.ui.datamanagement.DRIVE_SYNC_PICK_BUTTON_TEXT_TAG
+import com.dayone.app.ui.datamanagement.DRIVE_SYNC_SUBTITLE_TAG
+import com.dayone.app.ui.datamanagement.DRIVE_SYNC_TITLE_TAG
+import com.dayone.app.ui.datamanagement.CloudSyncCard
+import com.dayone.app.ui.datamanagement.CloudSyncOptInDialog
+import com.dayone.app.ui.datamanagement.PROFILE_CONFLICT_DIALOG_TAG
+import com.dayone.app.ui.datamanagement.ProfileConflictDialog
 import com.dayone.app.ui.theme.DayOneTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -176,6 +176,21 @@ class DriveSyncInstrumentedTest {
         assertEquals("Ελένη-Νέο", updatedProfile.name)
         assertEquals("/local/keep_me.jpg", updatedProfile.photoPath)
 
+        // Verify sync JSON payload excludes photos and stays strictly separate from backup ZIP archives.
+        val encodedSyncBytes = SyncSnapshotCodec.encodeToBytes(mergedWithRemoteProfile)
+        val encodedSyncJson = encodedSyncBytes.toString(Charsets.UTF_8)
+        val isZipHeader = encodedSyncBytes.size >= 4 &&
+            encodedSyncBytes[0] == 0x50.toByte() &&
+            encodedSyncBytes[1] == 0x4B.toByte() &&
+            encodedSyncBytes[2] == 0x03.toByte() &&
+            encodedSyncBytes[3] == 0x04.toByte()
+        assertEquals("meraproti-sync.json", SYNC_FILE_DEFAULT_NAME)
+        assertFalse(isZipHeader)
+        assertTrue(encodedSyncJson.trimStart().startsWith("{"))
+        assertFalse(encodedSyncJson.contains("keep_me.jpg"))
+        assertFalse(encodedSyncJson.contains("photoPath"))
+        assertFalse(encodedSyncJson.contains("baby_photo"))
+
         // Expired tombstone was pruned; breast slot tombstone remains active
         val rawSlots = database.dayOneDao().getAllFeedingSlotsRaw()
         assertEquals(2, rawSlots.size)
@@ -242,7 +257,7 @@ class DriveSyncInstrumentedTest {
                         Modifier.width(320.dp)
                     }
                     Box(modifier = modifier) {
-                        DriveSyncCard(
+                        CloudSyncCard(
                             settings = settings,
                             isWorking = false,
                             isSyncing = false,
@@ -303,7 +318,7 @@ class DriveSyncInstrumentedTest {
                         Modifier.width(320.dp)
                     }
                     Box(modifier = modifier) {
-                        DriveSyncOptInDialog(
+                        CloudSyncOptInDialog(
                             onCreateNewFile = {},
                             onPickExistingFile = {},
                             onDismiss = {},
@@ -432,7 +447,7 @@ class DriveSyncInstrumentedTest {
 
     private fun waitForSyncCycleCompletion(
         testScope: CoroutineScope,
-        coordinator: DriveSyncCoordinator,
+        coordinator: CloudSyncCoordinator,
         gateway: CountingSyncGateway,
         settingsStore: CountingSyncSettingsStore,
         minReadCount: Int,
@@ -455,7 +470,7 @@ class DriveSyncInstrumentedTest {
         val clock = InstrumentedMutableClock(fixedInstant.toEpochMilli(), ZoneId.of("Europe/Athens"))
         val gateway = CountingSyncGateway()
         val settingsStore = CountingSyncSettingsStore(deviceA, "content://test/$SYNC_FILE_DEFAULT_NAME")
-        val coordinator = DriveSyncCoordinator(
+        val coordinator = CloudSyncCoordinator(
             repository = repository,
             settingsStore = settingsStore,
             fileGateway = gateway,
@@ -475,7 +490,7 @@ class DriveSyncInstrumentedTest {
             composeRule.setContent {
                 CompositionLocalProvider(LocalLifecycleOwner provides owner) {
                     if (mounted) {
-                        DriveSyncOnResumeEffect(coordinator = coordinator)
+                        CloudSyncOnResumeEffect(coordinator = coordinator)
                     }
                 }
             }
@@ -550,7 +565,7 @@ class DriveSyncInstrumentedTest {
         val clock = InstrumentedMutableClock(fixedInstant.toEpochMilli(), ZoneId.of("Europe/Athens"))
         val gateway = CountingSyncGateway()
         val settingsStore = CountingSyncSettingsStore(deviceA, "content://test/$SYNC_FILE_DEFAULT_NAME")
-        val coordinator = DriveSyncCoordinator(
+        val coordinator = CloudSyncCoordinator(
             repository = repository,
             settingsStore = settingsStore,
             fileGateway = gateway,
@@ -573,7 +588,7 @@ class DriveSyncInstrumentedTest {
             }
             composeRule.setContent {
                 CompositionLocalProvider(LocalLifecycleOwner provides activeOwner) {
-                    DriveSyncOnResumeEffect(coordinator = coordinator)
+                    CloudSyncOnResumeEffect(coordinator = coordinator)
                 }
             }
             waitForSyncCycleCompletion(

@@ -18,8 +18,8 @@ import com.dayone.app.domain.backup.runCatchingExceptCancellation
 import com.dayone.app.domain.model.BabyProfile
 import com.dayone.app.domain.model.allowsSupplementMl
 import com.dayone.app.domain.repository.DayOneRepository
-import com.dayone.app.domain.sheets.GoogleSheetsCodec
-import com.dayone.app.domain.sheets.ImportStrategy
+import com.dayone.app.domain.spreadsheet.SpreadsheetExportFormatter
+import com.dayone.app.domain.spreadsheet.ImportStrategy
 import com.dayone.app.domain.storage.BabyPhotoStore
 import com.dayone.app.domain.validation.DayOneValidator
 import com.dayone.app.domain.validation.ValidationError
@@ -36,7 +36,7 @@ import java.time.LocalDate
  */
 class BackupZipUseCase(
     private val repository: DayOneRepository,
-    private val sheetsCodec: GoogleSheetsCodec,
+    private val sheetsCodec: SpreadsheetExportFormatter,
     private val photoStore: BabyPhotoStore,
     private val settingsStore: BackupSettingsStore,
     private val zipCodec: BackupZipCodec = BackupZipCodec(),

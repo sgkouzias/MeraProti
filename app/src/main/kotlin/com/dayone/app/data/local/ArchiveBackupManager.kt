@@ -8,9 +8,9 @@ import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
 import com.dayone.app.domain.backup.BackupZipTooLargeException
 import com.dayone.app.domain.backup.MAX_BACKUP_ZIP_BYTES
-import com.dayone.app.domain.backup.SheetsExportGateway
+import com.dayone.app.domain.backup.ArchiveBackupGateway
 import com.dayone.app.domain.backup.runCatchingExceptCancellation
-import com.dayone.app.domain.sheets.SheetsFileFormat
+import com.dayone.app.domain.spreadsheet.SpreadsheetFileFormat
 import com.dayone.app.domain.storage.ExportFileCleaner
 import com.dayone.app.ui.share.DaySummaryShareManager
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +24,7 @@ import java.io.OutputStream
 import java.time.LocalDate
 import java.util.UUID
 
-data class ExportedSheetsFile(
+data class ExportedArchiveFile(
     val file: File,
     val contentUri: Uri,
     val mimeType: String,
@@ -151,9 +151,9 @@ internal object NonDestructiveFileWriter {
  * Manages app-private spreadsheet export files, `FileProvider` sharing intents, and bounded import
  * reads for `.xlsx` and `.csv` backups.
  */
-class GoogleSheetsFileManager(
+class ArchiveBackupManager(
     context: Context,
-) : ExportFileCleaner, SheetsExportGateway {
+) : ExportFileCleaner, ArchiveBackupGateway {
 
     private val appContext = context.applicationContext
     private val exportsDir: File by lazy {
@@ -162,17 +162,17 @@ class GoogleSheetsFileManager(
 
     override suspend fun writeExportFile(
         bytes: ByteArray,
-        format: SheetsFileFormat,
+        format: SpreadsheetFileFormat,
         date: LocalDate,
-    ): Result<ExportedSheetsFile> = withContext(Dispatchers.IO) {
+    ): Result<ExportedArchiveFile> = withContext(Dispatchers.IO) {
         runCatchingExceptCancellation {
             val extension = when (format) {
-                SheetsFileFormat.XLSX -> "xlsx"
-                SheetsFileFormat.CSV -> "csv"
+                SpreadsheetFileFormat.XLSX -> "xlsx"
+                SpreadsheetFileFormat.CSV -> "csv"
             }
             val mimeType = when (format) {
-                SheetsFileFormat.XLSX -> MIME_XLSX
-                SheetsFileFormat.CSV -> MIME_CSV
+                SpreadsheetFileFormat.XLSX -> MIME_XLSX
+                SpreadsheetFileFormat.CSV -> MIME_CSV
             }
             val requestedFileName = "MeraProti_Export_${date}.$extension"
             val outFile = NonDestructiveFileWriter.writeLocalFileNonDestructively(
@@ -185,7 +185,7 @@ class GoogleSheetsFileManager(
                 "${appContext.packageName}.fileprovider",
                 outFile,
             )
-            ExportedSheetsFile(
+            ExportedArchiveFile(
                 file = outFile,
                 contentUri = uri,
                 mimeType = mimeType,
@@ -197,7 +197,7 @@ class GoogleSheetsFileManager(
     override suspend fun writeBackupZipFile(
         bytes: ByteArray,
         fileName: String,
-    ): Result<ExportedSheetsFile> = withContext(Dispatchers.IO) {
+    ): Result<ExportedArchiveFile> = withContext(Dispatchers.IO) {
         runCatchingExceptCancellation {
             val outFile = NonDestructiveFileWriter.writeLocalFileNonDestructively(
                 dir = exportsDir,
@@ -210,7 +210,7 @@ class GoogleSheetsFileManager(
                 "${appContext.packageName}.fileprovider",
                 outFile,
             )
-            ExportedSheetsFile(
+            ExportedArchiveFile(
                 file = outFile,
                 contentUri = uri,
                 mimeType = MIME_ZIP,
@@ -219,7 +219,7 @@ class GoogleSheetsFileManager(
         }
     }
 
-    fun buildShareIntent(exported: ExportedSheetsFile): Intent {
+    fun buildShareIntent(exported: ExportedArchiveFile): Intent {
         val sendIntent = Intent(Intent.ACTION_SEND).apply {
             type = exported.mimeType
             putExtra(Intent.EXTRA_STREAM, exported.contentUri)

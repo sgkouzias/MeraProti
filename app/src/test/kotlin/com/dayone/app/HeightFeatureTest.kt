@@ -15,10 +15,10 @@ import com.dayone.app.domain.model.HeightDeltaSummary
 import com.dayone.app.domain.model.HeightDisplay
 import com.dayone.app.domain.model.TimeSeriesMetric
 import com.dayone.app.domain.model.TimeSeriesRange
-import com.dayone.app.domain.sheets.GoogleSheetsCodec
-import com.dayone.app.domain.sheets.GoogleSheetsSchema
-import com.dayone.app.domain.sheets.SheetsFileFormat
-import com.dayone.app.domain.sheets.SheetsParseResult
+import com.dayone.app.domain.spreadsheet.SpreadsheetExportFormatter
+import com.dayone.app.domain.spreadsheet.SpreadsheetSchema
+import com.dayone.app.domain.spreadsheet.SpreadsheetFileFormat
+import com.dayone.app.domain.spreadsheet.SpreadsheetParseResult
 import com.dayone.app.domain.usecase.BuildSelectedDatesSummaryUseCase
 import com.dayone.app.domain.usecase.BuildTimeSeriesUseCase
 import com.dayone.app.domain.usecase.ComputeHeightDeltaUseCase
@@ -451,8 +451,8 @@ class HeightFeatureTest {
     }
 
     @Test
-    fun `GoogleSheetsCodec round-trips height in xlsx and csv, accepts legacy sheets, and rejects out-of-range height`() {
-        val codec = GoogleSheetsCodec(ResolveWeightCarryForwardUseCase(), DayOneValidator(fixedClock))
+    fun `SpreadsheetExportFormatter round-trips height in xlsx and csv, accepts legacy sheets, and rejects out-of-range height`() {
+        val codec = SpreadsheetExportFormatter(ResolveWeightCarryForwardUseCase(), DayOneValidator(fixedClock))
         val d1 = LocalDate.of(2026, 12, 10)
         val d2 = LocalDate.of(2026, 12, 11)
         val records = listOf(
@@ -460,43 +460,43 @@ class HeightFeatureTest {
             DayRecord(date = d2, urineCount = 3), // height carried forward, actual = Όχι
         )
 
-        val xlsxParsed = codec.parse(codec.exportToXlsx(records)) as SheetsParseResult.Success
-        assertEquals(SheetsFileFormat.XLSX, xlsxParsed.data.format)
+        val xlsxParsed = codec.parse(codec.exportToXlsx(records)) as SpreadsheetParseResult.Success
+        assertEquals(SpreadsheetFileFormat.XLSX, xlsxParsed.data.format)
         assertEquals(1, xlsxParsed.data.actualHeightsCount)
         assertEquals(525, xlsxParsed.data.records[0].heightMm)
         assertTrue(xlsxParsed.data.records[0].isActualHeightMeasurement)
         assertNull(xlsxParsed.data.records[1].heightMm)
         assertFalse(xlsxParsed.data.records[1].isActualHeightMeasurement)
 
-        val csvParsed = codec.parse(codec.exportToCsv(records)) as SheetsParseResult.Success
-        assertEquals(SheetsFileFormat.CSV, csvParsed.data.format)
+        val csvParsed = codec.parse(codec.exportToCsv(records)) as SpreadsheetParseResult.Success
+        assertEquals(SpreadsheetFileFormat.CSV, csvParsed.data.format)
         assertEquals(1, csvParsed.data.actualHeightsCount)
         assertEquals(525, csvParsed.data.records[0].heightMm)
 
         // Legacy CSV without height columns remains valid
         val legacyCsv = """
-            [${GoogleSheetsSchema.SHEET_DAILY_SUMMARY}]
-            ${GoogleSheetsSchema.REQUIRED_DAILY_SUMMARY_HEADERS.joinToString(",")}
+            [${SpreadsheetSchema.SHEET_DAILY_SUMMARY}]
+            ${SpreadsheetSchema.REQUIRED_DAILY_SUMMARY_HEADERS.joinToString(",")}
             2026-12-10,Ναι,1,0,3,1,3400,Ναι
 
-            [${GoogleSheetsSchema.SHEET_FEEDING_SLOTS}]
-            ${GoogleSheetsSchema.FEEDING_SLOTS_HEADERS.joinToString(",")}
+            [${SpreadsheetSchema.SHEET_FEEDING_SLOTS}]
+            ${SpreadsheetSchema.FEEDING_SLOTS_HEADERS.joinToString(",")}
         """.trimIndent().toByteArray(StandardCharsets.UTF_8)
         val legacyParsed = codec.parse(legacyCsv)
-        assertTrue(legacyParsed is SheetsParseResult.Success)
-        assertNull((legacyParsed as SheetsParseResult.Success).data.records.single().heightMm)
+        assertTrue(legacyParsed is SpreadsheetParseResult.Success)
+        assertNull((legacyParsed as SpreadsheetParseResult.Success).data.records.single().heightMm)
 
         // Out-of-range height rejected
         val invalidHeightCsv = """
-            [${GoogleSheetsSchema.SHEET_DAILY_SUMMARY}]
-            ${GoogleSheetsSchema.DAILY_SUMMARY_HEADERS.joinToString(",")}
+            [${SpreadsheetSchema.SHEET_DAILY_SUMMARY}]
+            ${SpreadsheetSchema.DAILY_SUMMARY_HEADERS.joinToString(",")}
             2026-12-10,Ναι,0,0,3,1,3400,Ναι,,250,Ναι
 
-            [${GoogleSheetsSchema.SHEET_FEEDING_SLOTS}]
-            ${GoogleSheetsSchema.FEEDING_SLOTS_HEADERS.joinToString(",")}
+            [${SpreadsheetSchema.SHEET_FEEDING_SLOTS}]
+            ${SpreadsheetSchema.FEEDING_SLOTS_HEADERS.joinToString(",")}
         """.trimIndent().toByteArray(StandardCharsets.UTF_8)
         val invalidParsed = codec.parse(invalidHeightCsv)
-        assertTrue(invalidParsed is SheetsParseResult.Error)
+        assertTrue(invalidParsed is SpreadsheetParseResult.Error)
     }
 
     @Test

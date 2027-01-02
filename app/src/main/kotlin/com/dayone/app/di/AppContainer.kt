@@ -8,7 +8,7 @@ import com.dayone.app.data.backup.SafBackupStorage
 import com.dayone.app.data.backup.WorkManagerBackupScheduler
 import com.dayone.app.data.local.AndroidBabyPhotoStore
 import com.dayone.app.data.local.DayOneDatabase
-import com.dayone.app.data.local.GoogleSheetsFileManager
+import com.dayone.app.data.local.ArchiveBackupManager
 import com.dayone.app.data.repository.DayOneRepositoryImpl
 import com.dayone.app.data.settings.DataStoreThemePreferenceStore
 import com.dayone.app.data.sync.DataStoreSyncSettingsStore
@@ -17,10 +17,10 @@ import com.dayone.app.domain.backup.BackupScheduler
 import com.dayone.app.domain.backup.BackupSettingsStore
 import com.dayone.app.domain.backup.BackupZipCodec
 import com.dayone.app.domain.repository.DayOneRepository
-import com.dayone.app.domain.sheets.GoogleSheetsCodec
 import com.dayone.app.domain.settings.ThemePreferenceStore
+import com.dayone.app.domain.spreadsheet.SpreadsheetExportFormatter
 import com.dayone.app.domain.storage.BabyPhotoStore
-import com.dayone.app.domain.sync.DriveSyncCoordinator
+import com.dayone.app.domain.sync.CloudSyncCoordinator
 import com.dayone.app.domain.sync.SyncSettingsStore
 import com.dayone.app.domain.usecase.BackupZipUseCase
 import com.dayone.app.domain.usecase.BuildSelectedDatesSummaryUseCase
@@ -34,7 +34,7 @@ import com.dayone.app.domain.usecase.ResolveHeightCarryForwardUseCase
 import com.dayone.app.domain.usecase.ResolveWeightCarryForwardUseCase
 import com.dayone.app.domain.usecase.ResetAllDataUseCase
 import com.dayone.app.domain.usecase.SaveDayRecordUseCase
-import com.dayone.app.domain.usecase.SyncGoogleSheetsUseCase
+import com.dayone.app.domain.usecase.SpreadsheetHistoryUseCase
 import com.dayone.app.domain.validation.DayOneValidator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -81,12 +81,12 @@ class AppContainer(context: Context) {
             onDataChanged = { backupSettingsStore.recordDataChanged() },
             clock = clock,
             deviceIdProvider = { syncSettingsStore.getOrCreateDeviceId() },
-            onLocalDataMutatedForSync = { driveSyncCoordinator.onLocalDataMutated() },
+            onLocalDataMutatedForSync = { cloudSyncCoordinator.onLocalDataMutated() },
         )
     }
 
-    val driveSyncCoordinator: DriveSyncCoordinator by lazy {
-        DriveSyncCoordinator(
+    val cloudSyncCoordinator: CloudSyncCoordinator by lazy {
+        CloudSyncCoordinator(
             repository = repository,
             settingsStore = syncSettingsStore,
             fileGateway = safSyncFileStorage,
@@ -94,7 +94,7 @@ class AppContainer(context: Context) {
                 val zipBytes = backupMutex.withLock {
                     backupZipUseCase.createBackupZip()
                 }
-                googleSheetsFileManager.writeBackupZipFile(bytes = zipBytes, fileName = fileName)
+                archiveBackupManager.writeBackupZipFile(bytes = zipBytes, fileName = fileName)
                     .map { it.displayName }
             },
             scope = appScope,
@@ -140,15 +140,15 @@ class AppContainer(context: Context) {
     val detectHistoricalRecordsUseCase: DetectHistoricalRecordsUseCase =
         DetectHistoricalRecordsUseCase()
 
-    val googleSheetsCodec: GoogleSheetsCodec =
-        GoogleSheetsCodec(resolveWeightCarryForwardUseCase, validator, resolveHeightCarryForwardUseCase)
+    val spreadsheetExportFormatter: SpreadsheetExportFormatter =
+        SpreadsheetExportFormatter(resolveWeightCarryForwardUseCase, validator, resolveHeightCarryForwardUseCase)
 
-    val syncGoogleSheetsUseCase: SyncGoogleSheetsUseCase by lazy {
-        SyncGoogleSheetsUseCase(repository, googleSheetsCodec)
+    val spreadsheetHistoryUseCase: SpreadsheetHistoryUseCase by lazy {
+        SpreadsheetHistoryUseCase(repository, spreadsheetExportFormatter)
     }
 
-    val googleSheetsFileManager: GoogleSheetsFileManager by lazy {
-        GoogleSheetsFileManager(appContext)
+    val archiveBackupManager: ArchiveBackupManager by lazy {
+        ArchiveBackupManager(appContext)
     }
 
     val backupZipCodec: BackupZipCodec = BackupZipCodec()
@@ -156,7 +156,7 @@ class AppContainer(context: Context) {
     val backupZipUseCase: BackupZipUseCase by lazy {
         BackupZipUseCase(
             repository = repository,
-            sheetsCodec = googleSheetsCodec,
+            sheetsCodec = spreadsheetExportFormatter,
             photoStore = babyPhotoStore,
             settingsStore = backupSettingsStore,
             zipCodec = backupZipCodec,
@@ -187,7 +187,7 @@ class AppContainer(context: Context) {
         ResetAllDataUseCase(
             repository = repository,
             photoStore = babyPhotoStore,
-            exportFileCleaner = googleSheetsFileManager,
+            exportFileCleaner = archiveBackupManager,
         )
     }
 }

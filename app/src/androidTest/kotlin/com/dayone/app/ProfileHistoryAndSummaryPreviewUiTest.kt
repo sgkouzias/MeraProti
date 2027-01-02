@@ -135,7 +135,7 @@ class ProfileHistoryAndSummaryPreviewUiTest {
                     onClearSelection = {},
                     onOpenTimeSeries = {},
                     onOpenBabyProfile = {},
-                    onOpenGoogleSheetsSync = {},
+                    onOpenDataManagement = {},
                 )
             }
         }
@@ -164,7 +164,7 @@ class ProfileHistoryAndSummaryPreviewUiTest {
                     onToggleRecordAlerts = {},
                     onSave = {},
                     onSkipOnboarding = {},
-                    onOpenGoogleSheetsSync = {},
+                    onOpenDataManagement = {},
                 )
             }
         }
@@ -197,7 +197,7 @@ class ProfileHistoryAndSummaryPreviewUiTest {
                     onToggleRecordAlerts = {},
                     onSave = {},
                     onSkipOnboarding = {},
-                    onOpenGoogleSheetsSync = { clicks.incrementAndGet() },
+                    onOpenDataManagement = { clicks.incrementAndGet() },
                 )
             }
         }
@@ -279,7 +279,7 @@ class ProfileHistoryAndSummaryPreviewUiTest {
                             onToggleRecordAlerts = {},
                             onSave = {},
                             onSkipOnboarding = {},
-                            onOpenGoogleSheetsSync = {},
+                            onOpenDataManagement = {},
                         )
                     }
                 }
@@ -573,7 +573,7 @@ class ProfileHistoryAndSummaryPreviewUiTest {
                     onToggleRecordAlerts = {},
                     onSave = {},
                     onSkipOnboarding = {},
-                    onOpenGoogleSheetsSync = {},
+                    onOpenDataManagement = {},
                 )
             }
         }

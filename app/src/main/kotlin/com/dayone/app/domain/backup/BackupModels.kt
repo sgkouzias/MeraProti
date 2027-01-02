@@ -1,7 +1,7 @@
 package com.dayone.app.domain.backup
 
 import com.dayone.app.domain.model.BabyGender
-import com.dayone.app.domain.sheets.ParsedSheetsImport
+import com.dayone.app.domain.spreadsheet.ParsedSpreadsheetImport
 import kotlinx.coroutines.CancellationException
 import java.time.Instant
 import java.time.LocalDate
@@ -73,7 +73,7 @@ data class BackupMetadataPayload(
 
 /** Validated contents extracted from a `meraproti_backup_*.zip` archive. */
 data class ParsedBackupZip(
-    val sheetsImport: ParsedSheetsImport,
+    val sheetsImport: ParsedSpreadsheetImport,
     val metadata: BackupMetadataPayload? = null,
     val babyPhotoBytes: ByteArray? = null,
 ) {

@@ -3,8 +3,9 @@ package com.dayone.app.domain.sync
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Persistence contract for opt-in Google Drive SAF sync settings, stable per-device UUID, and
- * sync status indicators (kept strictly separate from backup DataStore settings).
+ * Persistence contract for opt-in cloud SAF record sync settings (`meraproti-sync.json`,
+ * excluding photos), stable per-device UUID, and sync status indicators — kept strictly separate
+ * from full `.zip` backup DataStore settings.
  */
 interface SyncSettingsStore {
     fun observeSettings(): Flow<DriveSyncSettings>

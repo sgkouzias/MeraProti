@@ -5,7 +5,7 @@ import com.dayone.app.domain.model.DayRecord
 import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.HeightDisplay
 import com.dayone.app.domain.model.WeightDisplay
-import com.dayone.app.domain.sheets.ImportStrategy
+import com.dayone.app.domain.spreadsheet.ImportStrategy
 import com.dayone.app.domain.sync.SyncSnapshot
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow

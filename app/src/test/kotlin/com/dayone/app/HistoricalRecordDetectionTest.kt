@@ -6,7 +6,7 @@ import com.dayone.app.domain.model.DayRecord
 import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
 import com.dayone.app.domain.model.TimeSeriesMetric
-import com.dayone.app.domain.sheets.ImportStrategy
+import com.dayone.app.domain.spreadsheet.ImportStrategy
 import com.dayone.app.domain.usecase.DetectHistoricalRecordsUseCase
 import com.dayone.app.domain.usecase.ManageFeedingSlotUseCase
 import com.dayone.app.domain.usecase.RecordExtremumType

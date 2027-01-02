@@ -1,4 +1,4 @@
-package com.dayone.app.domain.sheets
+package com.dayone.app.domain.spreadsheet
 
 import com.dayone.app.domain.model.DayRecord
 import com.dayone.app.domain.model.FeedingSlot
@@ -18,16 +18,16 @@ enum class ImportStrategy {
 /**
  * Supported spreadsheet backup formats for local offline export and import.
  */
-enum class SheetsFileFormat {
+enum class SpreadsheetFileFormat {
     XLSX,
     CSV,
 }
 
 /**
- * Validated import payload returned by [GoogleSheetsCodec.parse] before database persistence.
+ * Validated import payload returned by [SpreadsheetExportFormatter.parse] before database persistence.
  */
-data class ParsedSheetsImport(
-    val format: SheetsFileFormat,
+data class ParsedSpreadsheetImport(
+    val format: SpreadsheetFileFormat,
     val records: List<DayRecord>,
     val totalSlotsCount: Int,
     val actualWeightsCount: Int,
@@ -39,18 +39,18 @@ data class ParsedSheetsImport(
 /**
  * Outcome of parsing and validating an `.xlsx` or `.csv` spreadsheet byte array.
  */
-sealed interface SheetsParseResult {
+sealed interface SpreadsheetParseResult {
     /** Successful parse carrying validated [data]. */
-    data class Success(val data: ParsedSheetsImport) : SheetsParseResult
+    data class Success(val data: ParsedSpreadsheetImport) : SpreadsheetParseResult
 
     /** Failed parse carrying a localized Greek error [message]. */
-    data class Error(val message: String) : SheetsParseResult
+    data class Error(val message: String) : SpreadsheetParseResult
 }
 
 /**
  * Canonical Greek sheet names and column headers shared across CSV and XLSX codecs.
  */
-object GoogleSheetsSchema {
+object SpreadsheetSchema {
     const val SHEET_DAILY_SUMMARY = "Ημερήσια_Σύνοψη"
     const val SHEET_FEEDING_SLOTS = "Χρονικά_Διαστήματα_Ταΐσματος"
     const val KPI_SUPPLEMENT_PER_FEEDING_HEADER = "Συμπλήρωμα_ανά_Θηλασμό_ml"
@@ -83,7 +83,7 @@ object GoogleSheetsSchema {
 }
 
 /**
- * Typed cell value emitted by [GoogleSheetsValidationHelpers.buildExportTables] for CSV/XLSX writers.
+ * Typed cell value emitted by [SpreadsheetValidationHelpers.buildExportTables] for CSV/XLSX writers.
  */
 internal sealed interface ExportCell {
     data class TextCell(val text: String) : ExportCell

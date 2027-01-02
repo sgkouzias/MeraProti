@@ -1,4 +1,4 @@
-package com.dayone.app.ui.sheets
+package com.dayone.app.ui.datamanagement
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -78,7 +78,7 @@ internal const val DRIVE_SYNC_CANCEL_BUTTON_TAG = "drive_sync_cancel_button"
  * (`1.5f`), or landscape viewports.
  */
 @Composable
-internal fun DriveSyncCard(
+internal fun CloudSyncCard(
     settings: DriveSyncSettings,
     isWorking: Boolean,
     isSyncing: Boolean,
@@ -92,7 +92,7 @@ internal fun DriveSyncCard(
         !settings.syncEnabled -> "Απενεργοποιημένος (προαιρετικό)"
         settings.isPermissionRevoked || settings.lastSyncError != null -> "Δεν συγχρονίστηκε"
         settings.lastSyncSuccessEpochMs > 0L ->
-            "Τελευταίος: ${formatSheetDateTime(settings.lastSyncSuccessEpochMs)}"
+            "Τελευταίος: ${formatDataManagementDateTime(settings.lastSyncSuccessEpochMs)}"
         else -> "Ενεργός — αναμένει συγχρονισμό"
     }
 
@@ -317,7 +317,7 @@ private fun DriveSyncNowButton(
  * Clearly documents plaintext storage, what leaves the device (no photos), and dual-parent setup.
  */
 @Composable
-internal fun DriveSyncOptInDialog(
+internal fun CloudSyncOptInDialog(
     onCreateNewFile: () -> Unit,
     onPickExistingFile: () -> Unit,
     onDismiss: () -> Unit,
@@ -483,7 +483,7 @@ private fun ProfileOptionSummary(
 
 /** Discreet clickable banner shown on the calendar when opt-in Drive sync failed or needs attention. */
 @Composable
-internal fun DriveSyncWarningBanner(
+internal fun CloudSyncWarningBanner(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {

@@ -1,4 +1,4 @@
-package com.dayone.app.ui.sheets
+package com.dayone.app.ui.datamanagement
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
@@ -27,8 +27,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.dayone.app.domain.sheets.ImportStrategy
-import com.dayone.app.domain.sheets.ParsedSheetsImport
+import com.dayone.app.domain.spreadsheet.ImportStrategy
+import com.dayone.app.domain.spreadsheet.ParsedSpreadsheetImport
 import com.dayone.app.ui.components.AutoSizeSingleLineText
 import com.dayone.app.ui.theme.DayOneMotion
 import com.dayone.app.ui.theme.buildLabelValueText
@@ -43,7 +43,7 @@ import com.dayone.app.ui.util.GreekFormatters
 @Composable
 internal fun ImportPreviewCard(
     fileName: String,
-    parsed: ParsedSheetsImport,
+    parsed: ParsedSpreadsheetImport,
     selectedStrategy: ImportStrategy,
     isWorking: Boolean,
     hasBackupMetadata: Boolean = false,

@@ -1,4 +1,4 @@
-package com.dayone.app.domain.sheets
+package com.dayone.app.domain.spreadsheet
 
 import com.dayone.app.domain.formatter.GREEK_LOCALE
 import com.dayone.app.domain.formatter.HeightFormatter
@@ -23,13 +23,13 @@ import kotlin.math.roundToInt
 
 /**
  * Shared schema-matching, table-building, parsing, and domain-validation helpers used by
- * [GoogleSheetsCodec] for both CSV and XLSX workflows.
+ * [SpreadsheetExportFormatter] for both CSV and XLSX workflows.
  *
  * Enforces domain invariants including the `breast`/`ml` disallow rule (aligned with the `v1.2.0`
  * snapshot import validator): explicit breastfeeding (`Μητρικός`/`breast`) rows with positive `ml`
  * are rejected on import, and legacy records export `0` ml for breastfeeding entries.
  */
-internal class GoogleSheetsValidationHelpers(
+internal class SpreadsheetValidationHelpers(
     private val resolveWeightCarryForward: ResolveWeightCarryForwardUseCase = ResolveWeightCarryForwardUseCase(),
     private val validator: DayOneValidator = DayOneValidator(),
     private val resolveHeightCarryForward: ResolveHeightCarryForwardUseCase = ResolveHeightCarryForwardUseCase(),
@@ -126,25 +126,25 @@ internal class GoogleSheetsValidationHelpers(
     }
 
     /**
-     * Validates raw table matrices extracted from CSV or XLSX and constructs a [SheetsParseResult].
+     * Validates raw table matrices extracted from CSV or XLSX and constructs a [SpreadsheetParseResult].
      */
     fun buildValidatedImport(
-        format: SheetsFileFormat,
+        format: SpreadsheetFileFormat,
         dailyTableRows: List<List<String>>,
         slotTableRows: List<List<String>>,
-    ): SheetsParseResult {
+    ): SpreadsheetParseResult {
         val cleanDaily = dailyTableRows.filter { row -> row.any { it.isNotBlank() } }
         val cleanSlots = slotTableRows.filter { row -> row.any { it.isNotBlank() } }
 
         val dailyIndices = cleanDaily.firstOrNull()?.let(::resolveDailyHeaderIndices)
         if (dailyIndices == null) {
-            return SheetsParseResult.Error(
-                "Οι επικεφαλίδες του πίνακα «${GoogleSheetsSchema.SHEET_DAILY_SUMMARY}» δεν συμφωνούν με το σχήμα: ${GoogleSheetsSchema.REQUIRED_DAILY_SUMMARY_HEADERS.joinToString(", ")}.",
+            return SpreadsheetParseResult.Error(
+                "Οι επικεφαλίδες του πίνακα «${SpreadsheetSchema.SHEET_DAILY_SUMMARY}» δεν συμφωνούν με το σχήμα: ${SpreadsheetSchema.REQUIRED_DAILY_SUMMARY_HEADERS.joinToString(", ")}.",
             )
         }
-        if (cleanSlots.isEmpty() || !rowMatchesHeaders(cleanSlots.first(), GoogleSheetsSchema.FEEDING_SLOTS_HEADERS)) {
-            return SheetsParseResult.Error(
-                "Οι επικεφαλίδες του πίνακα «${GoogleSheetsSchema.SHEET_FEEDING_SLOTS}» δεν συμφωνούν με το σχήμα: ${GoogleSheetsSchema.FEEDING_SLOTS_HEADERS.joinToString(", ")}.",
+        if (cleanSlots.isEmpty() || !rowMatchesHeaders(cleanSlots.first(), SpreadsheetSchema.FEEDING_SLOTS_HEADERS)) {
+            return SpreadsheetParseResult.Error(
+                "Οι επικεφαλίδες του πίνακα «${SpreadsheetSchema.SHEET_FEEDING_SLOTS}» δεν συμφωνούν με το σχήμα: ${SpreadsheetSchema.FEEDING_SLOTS_HEADERS.joinToString(", ")}.",
             )
         }
 
@@ -157,32 +157,32 @@ internal class GoogleSheetsValidationHelpers(
             val timeStr = row.getOrElse(2) { "" }.trim()
             val amountStr = row.getOrElse(3) { "" }.trim()
             val rawNoteCell = row.getOrElse(4) { "" }.trim()
-            val noteRaw = if (format == SheetsFileFormat.CSV) {
-                GoogleSheetsCsvCodec.deneutralizeFormula(rawNoteCell)
+            val noteRaw = if (format == SpreadsheetFileFormat.CSV) {
+                SpreadsheetCsvCodec.deneutralizeFormula(rawNoteCell)
             } else {
                 rawNoteCell
             }
 
             val date = parseFlexibleDate(dateStr)
-                ?: return SheetsParseResult.Error("Μη έγκυρη ημερομηνία «$dateStr» στον πίνακα «${GoogleSheetsSchema.SHEET_FEEDING_SLOTS}» (γραμμή $rowNum).")
+                ?: return SpreadsheetParseResult.Error("Μη έγκυρη ημερομηνία «$dateStr» στον πίνακα «${SpreadsheetSchema.SHEET_FEEDING_SLOTS}» (γραμμή $rowNum).")
 
             val seqNum = parseNonNegativeInt(seqStr)
-                ?: return SheetsParseResult.Error("Μη έγκυρος αύξων αριθμός «$seqStr» στον πίνακα διαστημάτων (γραμμή $rowNum).")
+                ?: return SpreadsheetParseResult.Error("Μη έγκυρος αύξων αριθμός «$seqStr» στον πίνακα διαστημάτων (γραμμή $rowNum).")
             if (seqNum < 1) {
-                return SheetsParseResult.Error("Ο αύξων αριθμός ταΐσματος πρέπει να είναι >= 1 ($date, γραμμή $rowNum).")
+                return SpreadsheetParseResult.Error("Ο αύξων αριθμός ταΐσματος πρέπει να είναι >= 1 ($date, γραμμή $rowNum).")
             }
 
             val timeMinutes = parseFlexibleTimeMinutes(timeStr)
-                ?: return SheetsParseResult.Error("Μη έγκυρη ώρα έναρξης «$timeStr» στον πίνακα διαστημάτων (γραμμή $rowNum, αναμένεται HH:mm).")
+                ?: return SpreadsheetParseResult.Error("Μη έγκυρη ώρα έναρξης «$timeStr» στον πίνακα διαστημάτων (γραμμή $rowNum, αναμένεται HH:mm).")
 
             val amountMl = if (amountStr.isBlank()) {
                 0
             } else {
                 parseNonNegativeInt(amountStr)
-                    ?: return SheetsParseResult.Error("Μη έγκυρο ποσό ml «$amountStr» στον πίνακα διαστημάτων (γραμμή $rowNum).")
+                    ?: return SpreadsheetParseResult.Error("Μη έγκυρο ποσό ml «$amountStr» στον πίνακα διαστημάτων (γραμμή $rowNum).")
             }
             if (amountMl > DayOneValidator.MAX_SLOT_AMOUNT_ML) {
-                return SheetsParseResult.Error(
+                return SpreadsheetParseResult.Error(
                     "Το ποσό ml «$amountMl» στον πίνακα διαστημάτων υπερβαίνει το όριο των ${DayOneValidator.MAX_SLOT_AMOUNT_ML} ml ανά γεύμα (γραμμή $rowNum).",
                 )
             }
@@ -199,7 +199,7 @@ internal class GoogleSheetsValidationHelpers(
             )
             val slotValidation = validator.validateSlotFields(slot)
             if (slotValidation is ValidationResult.Invalid) {
-                return SheetsParseResult.Error(
+                return SpreadsheetParseResult.Error(
                     validationErrorImportMessage(slotValidation.reason, "γραμμή $rowNum, $date"),
                 )
             }
@@ -224,34 +224,34 @@ internal class GoogleSheetsValidationHelpers(
             val actualHeightStr = dailyIndices.actualHeightIdx?.let { row.getOrElse(it) { "" }.trim() }.orEmpty()
 
             val date = parseFlexibleDate(dateStr)
-                ?: return SheetsParseResult.Error("Μη έγκυρη ημερομηνία «$dateStr» στον πίνακα «${GoogleSheetsSchema.SHEET_DAILY_SUMMARY}» (γραμμή $rowNum).")
+                ?: return SpreadsheetParseResult.Error("Μη έγκυρη ημερομηνία «$dateStr» στον πίνακα «${SpreadsheetSchema.SHEET_DAILY_SUMMARY}» (γραμμή $rowNum).")
 
             if (dailyByDate.containsKey(date)) {
-                return SheetsParseResult.Error("Διπλότυπη ημερομηνία «$date» στον πίνακα «${GoogleSheetsSchema.SHEET_DAILY_SUMMARY}».")
+                return SpreadsheetParseResult.Error("Διπλότυπη ημερομηνία «$date» στον πίνακα «${SpreadsheetSchema.SHEET_DAILY_SUMMARY}».")
             }
 
             // Validated for schema compliance; hasBreastMilk is derived automatically from imported slots.
             parseGreekBoolean(breastMilkStr)
-                ?: return SheetsParseResult.Error("Μη έγκυρη τιμή «$breastMilkStr» στη στήλη Μητρικός_Θηλασμός (γραμμή $rowNum, αναμένεται Ναι/Όχι).")
+                ?: return SpreadsheetParseResult.Error("Μη έγκυρη τιμή «$breastMilkStr» στη στήλη Μητρικός_Θηλασμός (γραμμή $rowNum, αναμένεται Ναι/Όχι).")
 
             if (feedCountStr.isNotBlank()) {
                 parseNonNegativeInt(feedCountStr)
-                    ?: return SheetsParseResult.Error("Μη έγκυρο Πλήθος_Θηλασμών «$feedCountStr» (γραμμή $rowNum).")
+                    ?: return SpreadsheetParseResult.Error("Μη έγκυρο Πλήθος_Θηλασμών «$feedCountStr» (γραμμή $rowNum).")
             }
 
             if (suppSumStr.isNotBlank()) {
                 parseNonNegativeInt(suppSumStr)
-                    ?: return SheetsParseResult.Error("Μη έγκυρο Σύνολο_Συμπληρώματος_ml «$suppSumStr» (γραμμή $rowNum).")
+                    ?: return SpreadsheetParseResult.Error("Μη έγκυρο Σύνολο_Συμπληρώματος_ml «$suppSumStr» (γραμμή $rowNum).")
             }
 
             val urineCount = if (urineStr.isBlank()) {
                 0
             } else {
                 parseNonNegativeInt(urineStr)
-                    ?: return SheetsParseResult.Error("Μη έγκυρη τιμή Ούρηση «$urineStr» (γραμμή $rowNum).")
+                    ?: return SpreadsheetParseResult.Error("Μη έγκυρη τιμή Ούρηση «$urineStr» (γραμμή $rowNum).")
             }
             if (urineCount > DayOneValidator.MAX_DIAPER_COUNT) {
-                return SheetsParseResult.Error(
+                return SpreadsheetParseResult.Error(
                     "Η τιμή Ούρηση «$urineCount» υπερβαίνει το όριο των ${DayOneValidator.MAX_DIAPER_COUNT} ανά ημέρα (γραμμή $rowNum).",
                 )
             }
@@ -260,10 +260,10 @@ internal class GoogleSheetsValidationHelpers(
                 0
             } else {
                 parseNonNegativeInt(stoolStr)
-                    ?: return SheetsParseResult.Error("Μη έγκυρη τιμή Κένωση «$stoolStr» (γραμμή $rowNum).")
+                    ?: return SpreadsheetParseResult.Error("Μη έγκυρη τιμή Κένωση «$stoolStr» (γραμμή $rowNum).")
             }
             if (stoolCount > DayOneValidator.MAX_DIAPER_COUNT) {
-                return SheetsParseResult.Error(
+                return SpreadsheetParseResult.Error(
                     "Η τιμή Κένωση «$stoolCount» υπερβαίνει το όριο των ${DayOneValidator.MAX_DIAPER_COUNT} ανά ημέρα (γραμμή $rowNum).",
                 )
             }
@@ -272,12 +272,12 @@ internal class GoogleSheetsValidationHelpers(
                 null
             } else {
                 parsePositiveFloat(weightStr)
-                    ?: return SheetsParseResult.Error("Μη έγκυρο Βάρος_g «$weightStr» (γραμμή $rowNum, πρέπει να είναι θετικός αριθμός).")
+                    ?: return SpreadsheetParseResult.Error("Μη έγκυρο Βάρος_g «$weightStr» (γραμμή $rowNum, πρέπει να είναι θετικός αριθμός).")
             }
             if (parsedWeight != null &&
                 (parsedWeight < DayOneValidator.MIN_WEIGHT_GRAMS || parsedWeight > DayOneValidator.MAX_WEIGHT_GRAMS)
             ) {
-                return SheetsParseResult.Error(
+                return SpreadsheetParseResult.Error(
                     "Το Βάρος_g «$weightStr» είναι εκτός επιτρεπτού εύρους 250 – 25.000 g (γραμμή $rowNum).",
                 )
             }
@@ -285,32 +285,32 @@ internal class GoogleSheetsValidationHelpers(
             val isActualWeight = when {
                 actualWeightStr.isBlank() -> false
                 else -> parseGreekBoolean(actualWeightStr)
-                    ?: return SheetsParseResult.Error("Μη έγκυρη τιμή Πραγματική_Ζύγιση «$actualWeightStr» (γραμμή $rowNum, αναμένεται Ναι/Όχι).")
+                    ?: return SpreadsheetParseResult.Error("Μη έγκυρη τιμή Πραγματική_Ζύγιση «$actualWeightStr» (γραμμή $rowNum, αναμένεται Ναι/Όχι).")
             }
 
             if (isActualWeight && parsedWeight == null) {
-                return SheetsParseResult.Error("Δηλώθηκε Πραγματική_Ζύγιση = Ναι χωρίς τιμή βάρους για την ημέρα $date (γραμμή $rowNum).")
+                return SpreadsheetParseResult.Error("Δηλώθηκε Πραγματική_Ζύγιση = Ναι χωρίς τιμή βάρους για την ημέρα $date (γραμμή $rowNum).")
             }
 
             val parsedHeightMm = when (val heightParsed = HeightFormatter.parseInputCm(heightStr)) {
                 HeightInputParseResult.Empty -> null
                 HeightInputParseResult.InvalidFormat,
                 HeightInputParseResult.NonPositive ->
-                    return SheetsParseResult.Error("Μη έγκυρο Ύψος_cm «$heightStr» (γραμμή $rowNum, πρέπει να είναι θετικός αριθμός).")
+                    return SpreadsheetParseResult.Error("Μη έγκυρο Ύψος_cm «$heightStr» (γραμμή $rowNum, πρέπει να είναι θετικός αριθμός).")
                 is HeightInputParseResult.Parsed -> heightParsed.heightMm
             }
             if (parsedHeightMm != null && parsedHeightMm !in DayOneValidator.MIN_HEIGHT_MM..DayOneValidator.MAX_HEIGHT_MM) {
-                return SheetsParseResult.Error(
+                return SpreadsheetParseResult.Error(
                     "Το Ύψος_cm «$heightStr» είναι εκτός επιτρεπτού εύρους ${DayOneValidator.MIN_HEIGHT_CM} – ${DayOneValidator.MAX_HEIGHT_CM} cm (γραμμή $rowNum).",
                 )
             }
             val isActualHeight = when {
                 actualHeightStr.isBlank() -> false
                 else -> parseGreekBoolean(actualHeightStr)
-                    ?: return SheetsParseResult.Error("Μη έγκυρη τιμή Πραγματική_Μέτρηση_Ύψους «$actualHeightStr» (γραμμή $rowNum, αναμένεται Ναι/Όχι).")
+                    ?: return SpreadsheetParseResult.Error("Μη έγκυρη τιμή Πραγματική_Μέτρηση_Ύψους «$actualHeightStr» (γραμμή $rowNum, αναμένεται Ναι/Όχι).")
             }
             if (isActualHeight && parsedHeightMm == null) {
-                return SheetsParseResult.Error("Δηλώθηκε Πραγματική_Μέτρηση_Ύψους = Ναι χωρίς τιμή ύψους για την ημέρα $date (γραμμή $rowNum).")
+                return SpreadsheetParseResult.Error("Δηλώθηκε Πραγματική_Μέτρηση_Ύψους = Ναι χωρίς τιμή ύψους για την ημέρα $date (γραμμή $rowNum).")
             }
 
             val slotsForDay = parsedSlotsByDate[date]
@@ -330,7 +330,7 @@ internal class GoogleSheetsValidationHelpers(
             )
             val recordValidation = validator.validateDayRecord(dayRecord)
             if (recordValidation is ValidationResult.Invalid) {
-                return SheetsParseResult.Error(
+                return SpreadsheetParseResult.Error(
                     validationErrorImportMessage(recordValidation.reason, "γραμμή $rowNum, $date"),
                 )
             }
@@ -349,7 +349,7 @@ internal class GoogleSheetsValidationHelpers(
                 )
                 val recordValidation = validator.validateDayRecord(dayRecord)
                 if (recordValidation is ValidationResult.Invalid) {
-                    return SheetsParseResult.Error(
+                    return SpreadsheetParseResult.Error(
                         validationErrorImportMessage(recordValidation.reason, date.toString()),
                     )
                 }
@@ -359,15 +359,15 @@ internal class GoogleSheetsValidationHelpers(
 
         val finalRecords = dailyByDate.values.sortedBy { it.date }
         if (finalRecords.isEmpty()) {
-            return SheetsParseResult.Error("Δεν βρέθηκαν καταχωρήσεις ημερών για εισαγωγή στο αρχείο.")
+            return SpreadsheetParseResult.Error("Δεν βρέθηκαν καταχωρήσεις ημερών για εισαγωγή στο αρχείο.")
         }
 
         val totalSlots = finalRecords.sumOf { it.feedingSlots.size }
         val actualWeights = finalRecords.count { it.isActualWeightMeasurement && it.weightGrams != null }
         val actualHeights = finalRecords.count { it.isActualHeightMeasurement && it.heightMm != null }
 
-        return SheetsParseResult.Success(
-            ParsedSheetsImport(
+        return SpreadsheetParseResult.Success(
+            ParsedSpreadsheetImport(
                 format = format,
                 records = finalRecords,
                 totalSlotsCount = totalSlots,
@@ -525,7 +525,7 @@ internal class GoogleSheetsValidationHelpers(
     companion object {
         private val TIME_REGEX = Regex("^(\\d{1,2}):(\\d{2})(?::\\d{2})?$")
         private val OPTIONAL_KPI_HEADER_ALIASES = setOf(
-            GoogleSheetsSchema.KPI_SUPPLEMENT_PER_FEEDING_HEADER.lowercase(GREEK_LOCALE),
+            SpreadsheetSchema.KPI_SUPPLEMENT_PER_FEEDING_HEADER.lowercase(GREEK_LOCALE),
             "συμπλήρωμα_ανά_θηλασμό",
             "συμπληρωμα_ανα_θηλασμο_ml",
             "συμπληρωμα_ανα_θηλασμο",
@@ -536,14 +536,14 @@ internal class GoogleSheetsValidationHelpers(
         )
 
         private val OPTIONAL_HEIGHT_HEADER_ALIASES = setOf(
-            GoogleSheetsSchema.HEIGHT_CM_HEADER.lowercase(GREEK_LOCALE),
+            SpreadsheetSchema.HEIGHT_CM_HEADER.lowercase(GREEK_LOCALE),
             "υψος_cm",
             "ύψος (cm)",
             "υψος (cm)",
             "height_cm",
         )
         private val OPTIONAL_ACTUAL_HEIGHT_HEADER_ALIASES = setOf(
-            GoogleSheetsSchema.ACTUAL_HEIGHT_HEADER.lowercase(GREEK_LOCALE),
+            SpreadsheetSchema.ACTUAL_HEIGHT_HEADER.lowercase(GREEK_LOCALE),
             "πραγματικη_μετρηση_υψους",
             "is_actual_height",
         )
@@ -557,7 +557,7 @@ internal class GoogleSheetsValidationHelpers(
                     headerMap[trimmed] = idx
                 }
             }
-            val req = GoogleSheetsSchema.REQUIRED_DAILY_SUMMARY_HEADERS
+            val req = SpreadsheetSchema.REQUIRED_DAILY_SUMMARY_HEADERS
             val dateIdx = headerMap[req[0]] ?: return null
             val breastMilkIdx = headerMap[req[1]] ?: return null
             val feedCountIdx = headerMap[req[2]] ?: return null

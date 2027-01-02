@@ -13,10 +13,10 @@ import com.dayone.app.domain.model.ResolvedDaySummary
 import com.dayone.app.domain.model.TimeSeriesMetric
 import com.dayone.app.domain.model.TimeSeriesRange
 import com.dayone.app.domain.model.computeSupplementPerFeedingMl
-import com.dayone.app.domain.sheets.GoogleSheetsCodec
-import com.dayone.app.domain.sheets.GoogleSheetsSchema
-import com.dayone.app.domain.sheets.ImportStrategy
-import com.dayone.app.domain.sheets.SheetsParseResult
+import com.dayone.app.domain.spreadsheet.SpreadsheetExportFormatter
+import com.dayone.app.domain.spreadsheet.SpreadsheetSchema
+import com.dayone.app.domain.spreadsheet.ImportStrategy
+import com.dayone.app.domain.spreadsheet.SpreadsheetParseResult
 import com.dayone.app.domain.storage.BabyPhotoStore
 import com.dayone.app.domain.usecase.BuildTimeSeriesUseCase
 import com.dayone.app.domain.usecase.DetectHistoricalRecordsUseCase
@@ -24,7 +24,7 @@ import com.dayone.app.domain.usecase.ManageFeedingSlotUseCase
 import com.dayone.app.domain.usecase.RecordExtremumType
 import com.dayone.app.domain.usecase.ResolveWeightCarryForwardUseCase
 import com.dayone.app.domain.usecase.SaveDayRecordUseCase
-import com.dayone.app.domain.usecase.SyncGoogleSheetsUseCase
+import com.dayone.app.domain.usecase.SpreadsheetHistoryUseCase
 import com.dayone.app.ui.dayentry.DayEntryUiState
 import com.dayone.app.ui.dayentry.DayEntryViewModel
 import com.dayone.app.ui.profile.BabyProfileViewModel
@@ -57,7 +57,7 @@ import java.util.zip.ZipOutputStream
 class SupplementPerFeedingKpiTest {
 
     private val testDispatcher = UnconfinedTestDispatcher()
-    private val codec = GoogleSheetsCodec(ResolveWeightCarryForwardUseCase())
+    private val codec = SpreadsheetExportFormatter(ResolveWeightCarryForwardUseCase())
     private val detector = DetectHistoricalRecordsUseCase()
 
     @Before
@@ -485,12 +485,12 @@ class SupplementPerFeedingKpiTest {
         val xlsxBytes = codec.exportToXlsx(records)
         val entries = readZipEntries(xlsxBytes)
         val sheet1 = entries["xl/worksheets/sheet1.xml"] ?: ""
-        assertTrue(sheet1.contains(GoogleSheetsSchema.KPI_SUPPLEMENT_PER_FEEDING_HEADER))
+        assertTrue(sheet1.contains(SpreadsheetSchema.KPI_SUPPLEMENT_PER_FEEDING_HEADER))
         assertTrue(sheet1.contains("22.5"))
 
         val parsed = codec.parse(xlsxBytes)
-        assertTrue(parsed is SheetsParseResult.Success)
-        val parsedRecords = (parsed as SheetsParseResult.Success).data.records
+        assertTrue(parsed is SpreadsheetParseResult.Success)
+        val parsedRecords = (parsed as SpreadsheetParseResult.Success).data.records
         assertEquals(22.5f, parsedRecords[0].supplementPerFeedingMl!!, 0.001f)
         assertNull(parsedRecords[1].supplementPerFeedingMl)
     }
@@ -592,11 +592,11 @@ class SupplementPerFeedingKpiTest {
 
             val xlsxBytes = buildCustomXlsx(sharedStringsXml, sheet1Xml, sheet2Xml)
             val repo = FakeDayOneRepository()
-            val sync = SyncGoogleSheetsUseCase(repo, codec)
+            val sync = SpreadsheetHistoryUseCase(repo, codec)
 
             val parsedResult = sync.parseImport(xlsxBytes)
-            assertTrue(parsedResult is SheetsParseResult.Success)
-            val parsed = (parsedResult as SheetsParseResult.Success).data
+            assertTrue(parsedResult is SpreadsheetParseResult.Success)
+            val parsed = (parsedResult as SpreadsheetParseResult.Success).data
             sync.applyImport(parsed.records, ImportStrategy.REPLACE_ALL)
 
             val stored = repo.getAllDayRecords()
@@ -720,8 +720,8 @@ class SupplementPerFeedingKpiTest {
 
             val xlsxBytes = buildCustomXlsx(sharedStringsXml, sheet1Xml, sheet2Xml)
             val result = codec.parse(xlsxBytes)
-            assertTrue(result is SheetsParseResult.Success)
-            val records = (result as SheetsParseResult.Success).data.records
+            assertTrue(result is SpreadsheetParseResult.Success)
+            val records = (result as SpreadsheetParseResult.Success).data.records
             assertEquals(2, records.size)
             assertEquals(75, records[0].supplementMl)
             assertEquals(37.5f, records[0].supplementPerFeedingMl!!, 0.001f)
@@ -735,19 +735,19 @@ class SupplementPerFeedingKpiTest {
     @Test
     fun `imports legacy csv without KPI column and auto-calculates KPI`() {
         val legacyCsv = """
-            [${GoogleSheetsSchema.SHEET_DAILY_SUMMARY}]
-            ${GoogleSheetsSchema.REQUIRED_DAILY_SUMMARY_HEADERS.joinToString(",")}
+            [${SpreadsheetSchema.SHEET_DAILY_SUMMARY}]
+            ${SpreadsheetSchema.REQUIRED_DAILY_SUMMARY_HEADERS.joinToString(",")}
             2026-12-14,Ναι,2,90,5,2,3400,Ναι
 
-            [${GoogleSheetsSchema.SHEET_FEEDING_SLOTS}]
-            ${GoogleSheetsSchema.FEEDING_SLOTS_HEADERS.joinToString(",")}
+            [${SpreadsheetSchema.SHEET_FEEDING_SLOTS}]
+            ${SpreadsheetSchema.FEEDING_SLOTS_HEADERS.joinToString(",")}
             2026-12-14,1,08:00,40,Μικτό
             2026-12-14,2,12:00,50,Συμπλήρωμα
         """.trimIndent().toByteArray(StandardCharsets.UTF_8)
 
         val result = codec.parse(legacyCsv)
-        assertTrue(result is SheetsParseResult.Success)
-        val record = (result as SheetsParseResult.Success).data.records.single()
+        assertTrue(result is SpreadsheetParseResult.Success)
+        val record = (result as SpreadsheetParseResult.Success).data.records.single()
         assertEquals(90, record.supplementMl)
         assertEquals(45f, record.supplementPerFeedingMl!!, 0.001f)
     }
@@ -785,8 +785,8 @@ class SupplementPerFeedingKpiTest {
                 <?xml version="1.0" encoding="UTF-8"?>
                 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
                   <sheets>
-                    <sheet name="${GoogleSheetsSchema.SHEET_DAILY_SUMMARY}" sheetId="1" r:id="rId1"/>
-                    <sheet name="${GoogleSheetsSchema.SHEET_FEEDING_SLOTS}" sheetId="2" r:id="rId2"/>
+                    <sheet name="${SpreadsheetSchema.SHEET_DAILY_SUMMARY}" sheetId="1" r:id="rId1"/>
+                    <sheet name="${SpreadsheetSchema.SHEET_FEEDING_SLOTS}" sheetId="2" r:id="rId2"/>
                   </sheets>
                 </workbook>
                 """.trimIndent(),

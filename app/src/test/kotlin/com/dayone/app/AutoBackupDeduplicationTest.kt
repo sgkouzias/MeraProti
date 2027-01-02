@@ -9,7 +9,7 @@ import com.dayone.app.data.backup.SafDocEntry
 import com.dayone.app.data.backup.WorkManagerBackupScheduler
 import com.dayone.app.data.backup.computePeriodicAutoBackupSpec
 import com.dayone.app.data.backup.resolveAutoBackupWorkResult
-import com.dayone.app.data.local.ExportedSheetsFile
+import com.dayone.app.data.local.ExportedArchiveFile
 import com.dayone.app.domain.backup.AutoBackupRunResult
 import com.dayone.app.domain.backup.BackupAppSettingsSnapshot
 import com.dayone.app.domain.backup.BackupReminderPolicy
@@ -20,21 +20,21 @@ import com.dayone.app.domain.backup.BackupZipCodec
 import com.dayone.app.domain.backup.MILLIS_PER_DAY
 import com.dayone.app.domain.backup.SafBackupGateway
 import com.dayone.app.domain.backup.SafBackupWriteResult
-import com.dayone.app.domain.backup.SheetsExportGateway
+import com.dayone.app.domain.backup.ArchiveBackupGateway
 import com.dayone.app.domain.model.DayRecord
 import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
-import com.dayone.app.domain.sheets.GoogleSheetsCodec
-import com.dayone.app.domain.sheets.ImportStrategy
-import com.dayone.app.domain.sheets.SheetsFileFormat
+import com.dayone.app.domain.spreadsheet.SpreadsheetExportFormatter
+import com.dayone.app.domain.spreadsheet.ImportStrategy
+import com.dayone.app.domain.spreadsheet.SpreadsheetFileFormat
 import com.dayone.app.domain.storage.BabyPhotoStore
 import com.dayone.app.domain.storage.ExportFileCleaner
 import com.dayone.app.domain.usecase.BackupZipUseCase
 import com.dayone.app.domain.usecase.ResetAllDataUseCase
 import com.dayone.app.domain.usecase.ResolveWeightCarryForwardUseCase
-import com.dayone.app.domain.usecase.SyncGoogleSheetsUseCase
+import com.dayone.app.domain.usecase.SpreadsheetHistoryUseCase
 import com.dayone.app.domain.validation.DayOneValidator
-import com.dayone.app.ui.sheets.GoogleSheetsSyncViewModel
+import com.dayone.app.ui.datamanagement.DataManagementViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -62,7 +62,7 @@ import java.time.LocalDate
 class AutoBackupDeduplicationTest {
 
     private val testDispatcher = StandardTestDispatcher()
-    private val sheetsCodec = GoogleSheetsCodec(ResolveWeightCarryForwardUseCase(), DayOneValidator())
+    private val sheetsCodec = SpreadsheetExportFormatter(ResolveWeightCarryForwardUseCase(), DayOneValidator())
     private val zipCodec = BackupZipCodec()
 
     @Before
@@ -381,9 +381,9 @@ class AutoBackupDeduplicationTest {
         val zipUseCase = BackupZipUseCase(repo, sheetsCodec, DedupPhotoStore(), settings, zipCodec)
         val executor = AutoBackupExecutor(settings, zipUseCase, saf, clockEpochMs = { now })
 
-        val vm = GoogleSheetsSyncViewModel(
-            syncUseCase = SyncGoogleSheetsUseCase(repo, sheetsCodec),
-            fileManager = DedupExportGateway(),
+        val vm = DataManagementViewModel(
+            spreadsheetHistoryUseCase = SpreadsheetHistoryUseCase(repo, sheetsCodec),
+            archiveBackupManager = DedupExportGateway(),
             resetAllDataUseCase = ResetAllDataUseCase(repo, DedupPhotoStore(), DedupExportCleaner()),
             backupSettingsStore = settings,
             backupZipUseCase = zipUseCase,
@@ -581,13 +581,13 @@ class AutoBackupDeduplicationTest {
         override suspend fun deleteAllPhotos() {}
     }
 
-    private class DedupExportGateway : SheetsExportGateway {
+    private class DedupExportGateway : ArchiveBackupGateway {
         override suspend fun writeExportFile(
             bytes: ByteArray,
-            format: SheetsFileFormat,
+            format: SpreadsheetFileFormat,
             date: LocalDate,
-        ): Result<ExportedSheetsFile> = Result.failure(UnsupportedOperationException())
-        override suspend fun writeBackupZipFile(bytes: ByteArray, fileName: String): Result<ExportedSheetsFile> =
+        ): Result<ExportedArchiveFile> = Result.failure(UnsupportedOperationException())
+        override suspend fun writeBackupZipFile(bytes: ByteArray, fileName: String): Result<ExportedArchiveFile> =
             Result.failure(UnsupportedOperationException())
         override suspend fun writeZipToUri(uri: Uri, bytes: ByteArray): Result<String> =
             Result.failure(UnsupportedOperationException())

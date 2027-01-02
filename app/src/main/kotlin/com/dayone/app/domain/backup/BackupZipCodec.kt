@@ -1,9 +1,9 @@
 package com.dayone.app.domain.backup
 
 import com.dayone.app.domain.json.StrictJson
-import com.dayone.app.domain.sheets.GoogleSheetsCodec
-import com.dayone.app.domain.sheets.GoogleSheetsXlsxCodec
-import com.dayone.app.domain.sheets.SheetsParseResult
+import com.dayone.app.domain.spreadsheet.SpreadsheetExportFormatter
+import com.dayone.app.domain.spreadsheet.SpreadsheetXlsxCodec
+import com.dayone.app.domain.spreadsheet.SpreadsheetParseResult
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.OutputStream
@@ -46,7 +46,7 @@ class BackupZipCodec {
      * full backup `.zip` bundles from raw `.xlsx` workbooks).
      */
     fun isBackupZip(bytes: ByteArray): Boolean {
-        if (!GoogleSheetsXlsxCodec.isZipArchive(bytes)) return false
+        if (!SpreadsheetXlsxCodec.isZipArchive(bytes)) return false
         return runCatching {
             var count = 0
             ZipInputStream(ByteArrayInputStream(bytes), StandardCharsets.UTF_8).use { zip ->
@@ -70,8 +70,8 @@ class BackupZipCodec {
      * entry-count, size, JPEG-header, and path-traversal guards, delegating `history.xlsx`
      * validation to [sheetsCodec].
      */
-    fun decode(bytes: ByteArray, sheetsCodec: GoogleSheetsCodec): BackupZipParseResult {
-        if (!GoogleSheetsXlsxCodec.isZipArchive(bytes)) {
+    fun decode(bytes: ByteArray, sheetsCodec: SpreadsheetExportFormatter): BackupZipParseResult {
+        if (!SpreadsheetXlsxCodec.isZipArchive(bytes)) {
             return BackupZipParseResult.Error("Το επιλεγμένο αρχείο δεν είναι έγκυρο .zip αντίγραφο.")
         }
 
@@ -89,8 +89,8 @@ class BackupZipCodec {
             )
 
         val sheetsImport = when (val result = sheetsCodec.parse(historyBytes)) {
-            is SheetsParseResult.Success -> result.data
-            is SheetsParseResult.Error -> return BackupZipParseResult.Error(
+            is SpreadsheetParseResult.Success -> result.data
+            is SpreadsheetParseResult.Error -> return BackupZipParseResult.Error(
                 "Μη έγκυρο $ENTRY_HISTORY_XLSX μέσα στο .zip: ${result.message}",
             )
         }

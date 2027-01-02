@@ -9,7 +9,7 @@ import com.dayone.app.data.backup.SafAtomicZipWriter
 import com.dayone.app.data.backup.SafDirectoryOps
 import com.dayone.app.data.backup.SafDocEntry
 import com.dayone.app.data.backup.resolveAutoBackupWorkResult
-import com.dayone.app.data.local.ExportedSheetsFile
+import com.dayone.app.data.local.ExportedArchiveFile
 import com.dayone.app.domain.backup.AutoBackupRunResult
 import com.dayone.app.domain.backup.BackupAppSettingsSnapshot
 import com.dayone.app.domain.backup.BackupMetadataPayload
@@ -28,26 +28,26 @@ import com.dayone.app.domain.backup.ParsedBackupZip
 import com.dayone.app.domain.backup.SafBackupGateway
 import com.dayone.app.domain.backup.SafBackupWriteException
 import com.dayone.app.domain.backup.SafBackupWriteResult
-import com.dayone.app.domain.backup.SheetsExportGateway
+import com.dayone.app.domain.backup.ArchiveBackupGateway
 import com.dayone.app.domain.backup.resolveRecordedBackupEpochMs
 import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.domain.model.BabyProfile
 import com.dayone.app.domain.model.DayRecord
 import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
-import com.dayone.app.domain.sheets.GoogleSheetsCodec
-import com.dayone.app.domain.sheets.ImportStrategy
-import com.dayone.app.domain.sheets.SheetsFileFormat
-import com.dayone.app.domain.sheets.SheetsParseResult
+import com.dayone.app.domain.spreadsheet.SpreadsheetExportFormatter
+import com.dayone.app.domain.spreadsheet.ImportStrategy
+import com.dayone.app.domain.spreadsheet.SpreadsheetFileFormat
+import com.dayone.app.domain.spreadsheet.SpreadsheetParseResult
 import com.dayone.app.domain.storage.BabyPhotoStore
 import com.dayone.app.domain.storage.ExportFileCleaner
 import com.dayone.app.domain.usecase.BackupZipUseCase
 import com.dayone.app.domain.usecase.ResetAllDataUseCase
-import com.dayone.app.domain.usecase.SyncGoogleSheetsUseCase
+import com.dayone.app.domain.usecase.SpreadsheetHistoryUseCase
 import com.dayone.app.ui.share.ClipboardOps
 import com.dayone.app.ui.share.DelayedTaskScheduler
 import com.dayone.app.ui.share.SummaryClipboardController
-import com.dayone.app.ui.sheets.GoogleSheetsSyncViewModel
+import com.dayone.app.ui.datamanagement.DataManagementViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -86,7 +86,7 @@ class BackupP0HardeningTest {
     val tempFolder = TemporaryFolder()
 
     private val testDispatcher = StandardTestDispatcher()
-    private val sheetsCodec = GoogleSheetsCodec()
+    private val sheetsCodec = SpreadsheetExportFormatter()
     private val zipCodec = BackupZipCodec()
 
     @Before
@@ -231,7 +231,7 @@ class BackupP0HardeningTest {
         val useCase = BackupZipUseCase(repo, sheetsCodec, photoStore, settingsStore, zipCodec)
 
         val parsed = ParsedBackupZip(
-            sheetsImport = (sheetsCodec.parse(sheetsCodec.exportToXlsx(listOf(sampleDay()))) as SheetsParseResult.Success).data,
+            sheetsImport = (sheetsCodec.parse(sheetsCodec.exportToXlsx(listOf(sampleDay()))) as SpreadsheetParseResult.Success).data,
             metadata = BackupMetadataPayload(
                 exportedAtEpochMs = 100L,
                 profile = BackupProfileSnapshot(name = "Νέο", hasPhoto = true),
@@ -256,7 +256,7 @@ class BackupP0HardeningTest {
         val originalDay = sampleDay(LocalDate.of(2026, 12, 1), note = "original")
         val existingPhotoPath = "/data/files/baby_photos/existing.jpg"
         val incomingParsed = ParsedBackupZip(
-            sheetsImport = (sheetsCodec.parse(sheetsCodec.exportToXlsx(listOf(sampleDay(LocalDate.of(2026, 12, 20))))) as SheetsParseResult.Success).data,
+            sheetsImport = (sheetsCodec.parse(sheetsCodec.exportToXlsx(listOf(sampleDay(LocalDate.of(2026, 12, 20))))) as SpreadsheetParseResult.Success).data,
             metadata = BackupMetadataPayload(
                 exportedAtEpochMs = 200L,
                 profile = BackupProfileSnapshot(name = "Νέο", hasPhoto = true),
@@ -318,16 +318,16 @@ class BackupP0HardeningTest {
         val repo = FakeDayOneRepository()
         repo.importDayRecords(listOf(sampleDay()), ImportStrategy.REPLACE_ALL)
         val settings = TestBackupSettingsStore(BackupSettings(lastBackupEpochMs = 0L, reminderEnabled = true))
-        val exportGateway = FakeSheetsExportGateway()
+        val exportGateway = FakeArchiveBackupGateway()
         val safGateway = FakeSafBackupGateway()
         val scheduler = FakeBackupScheduler()
         val zipUseCase = BackupZipUseCase(repo, sheetsCodec, TestPhotoStore(), settings, zipCodec)
         val executor = AutoBackupExecutor(settings, zipUseCase, safGateway)
 
         var now = 1_000_000L
-        val vm = GoogleSheetsSyncViewModel(
-            syncUseCase = SyncGoogleSheetsUseCase(repo, sheetsCodec),
-            fileManager = exportGateway,
+        val vm = DataManagementViewModel(
+            spreadsheetHistoryUseCase = SpreadsheetHistoryUseCase(repo, sheetsCodec),
+            archiveBackupManager = exportGateway,
             resetAllDataUseCase = ResetAllDataUseCase(repo, TestPhotoStore(), FakeExportCleaner()),
             backupSettingsStore = settings,
             backupZipUseCase = zipUseCase,
@@ -339,13 +339,13 @@ class BackupP0HardeningTest {
 
         // XLSX & CSV export must NOT advance lastBackupEpochMs
         var xlsxReady = false
-        vm.exportSheets(SheetsFileFormat.XLSX) {
+        vm.exportSheets(SpreadsheetFileFormat.XLSX) {
             Result.success("export.xlsx" to { xlsxReady = true })
         }
         advanceUntilIdle()
         assertTrue(xlsxReady)
         var csvReady = false
-        vm.exportSheets(SheetsFileFormat.CSV) {
+        vm.exportSheets(SpreadsheetFileFormat.CSV) {
             Result.success("export.csv" to { csvReady = true })
         }
         advanceUntilIdle()
@@ -394,7 +394,7 @@ class BackupP0HardeningTest {
         val sharedMutex = Mutex()
         val writeEntered = CompletableDeferred<Unit>()
         val releaseWrite = CompletableDeferred<Unit>()
-        val exportGateway = FakeSheetsExportGateway(
+        val exportGateway = FakeArchiveBackupGateway(
             onWriteZip = {
                 writeEntered.complete(Unit)
                 releaseWrite.await()
@@ -404,9 +404,9 @@ class BackupP0HardeningTest {
         val zipUseCase = BackupZipUseCase(repo, sheetsCodec, TestPhotoStore(), settings, zipCodec)
         val executor = AutoBackupExecutor(settings, zipUseCase, safGateway, sharedMutex) { 5_000L }
 
-        val vm = GoogleSheetsSyncViewModel(
-            syncUseCase = SyncGoogleSheetsUseCase(repo, sheetsCodec),
-            fileManager = exportGateway,
+        val vm = DataManagementViewModel(
+            spreadsheetHistoryUseCase = SpreadsheetHistoryUseCase(repo, sheetsCodec),
+            archiveBackupManager = exportGateway,
             resetAllDataUseCase = ResetAllDataUseCase(repo, TestPhotoStore(), FakeExportCleaner()),
             backupSettingsStore = settings,
             backupZipUseCase = zipUseCase,
@@ -527,9 +527,9 @@ class BackupP0HardeningTest {
             val safGateway = FakeSafBackupGateway()
             val scheduler = FakeBackupScheduler()
             val zipUseCase = BackupZipUseCase(repo, sheetsCodec, TestPhotoStore(), settings, zipCodec)
-            val vm = GoogleSheetsSyncViewModel(
-                syncUseCase = SyncGoogleSheetsUseCase(repo, sheetsCodec),
-                fileManager = FakeSheetsExportGateway(),
+            val vm = DataManagementViewModel(
+                spreadsheetHistoryUseCase = SpreadsheetHistoryUseCase(repo, sheetsCodec),
+                archiveBackupManager = FakeArchiveBackupGateway(),
                 resetAllDataUseCase = ResetAllDataUseCase(repo, TestPhotoStore(), FakeExportCleaner()),
                 backupSettingsStore = settings,
                 backupZipUseCase = zipUseCase,
@@ -589,7 +589,7 @@ class BackupP0HardeningTest {
         val originalDay = sampleDay(LocalDate.of(2026, 12, 1), note = "original")
         val existingPhotoPath = "/data/files/baby_photos/existing.jpg"
         val incomingParsed = ParsedBackupZip(
-            sheetsImport = (sheetsCodec.parse(sheetsCodec.exportToXlsx(listOf(sampleDay(LocalDate.of(2026, 12, 20))))) as SheetsParseResult.Success).data,
+            sheetsImport = (sheetsCodec.parse(sheetsCodec.exportToXlsx(listOf(sampleDay(LocalDate.of(2026, 12, 20))))) as SpreadsheetParseResult.Success).data,
             metadata = BackupMetadataPayload(
                 exportedAtEpochMs = 200L,
                 profile = BackupProfileSnapshot(name = "Νέο", hasPhoto = true),
@@ -641,9 +641,9 @@ class BackupP0HardeningTest {
             applySettingsFailure = IOException("Settings store down")
         }
         val zipUseCase = BackupZipUseCase(repo, sheetsCodec, photoStore, settings, zipCodec)
-        val vm = GoogleSheetsSyncViewModel(
-            syncUseCase = SyncGoogleSheetsUseCase(repo, sheetsCodec),
-            fileManager = FakeSheetsExportGateway(),
+        val vm = DataManagementViewModel(
+            spreadsheetHistoryUseCase = SpreadsheetHistoryUseCase(repo, sheetsCodec),
+            archiveBackupManager = FakeArchiveBackupGateway(),
             resetAllDataUseCase = ResetAllDataUseCase(repo, photoStore, FakeExportCleaner()),
             backupSettingsStore = settings,
             backupZipUseCase = zipUseCase,
@@ -708,9 +708,9 @@ class BackupP0HardeningTest {
         val safGateway = FakeSafBackupGateway()
         val zipUseCase = BackupZipUseCase(repo, sheetsCodec, TestPhotoStore(), settings, zipCodec, clockEpochMs = { 2_000L })
         val executor = AutoBackupExecutor(settings, zipUseCase, safGateway, sharedMutex) { 2_000L }
-        val vm = GoogleSheetsSyncViewModel(
-            syncUseCase = SyncGoogleSheetsUseCase(repo, sheetsCodec),
-            fileManager = FakeSheetsExportGateway(),
+        val vm = DataManagementViewModel(
+            spreadsheetHistoryUseCase = SpreadsheetHistoryUseCase(repo, sheetsCodec),
+            archiveBackupManager = FakeArchiveBackupGateway(),
             resetAllDataUseCase = ResetAllDataUseCase(repo, TestPhotoStore(), FakeExportCleaner()),
             backupSettingsStore = settings,
             backupZipUseCase = zipUseCase,
@@ -773,9 +773,9 @@ class BackupP0HardeningTest {
         )
         val zipUseCase = BackupZipUseCase(repo, sheetsCodec, TestPhotoStore(), settings, zipCodec, clockEpochMs = { 2_000L })
         val executor = AutoBackupExecutor(settings, zipUseCase, safGateway, sharedMutex) { 2_000L }
-        val vm = GoogleSheetsSyncViewModel(
-            syncUseCase = SyncGoogleSheetsUseCase(repo, sheetsCodec),
-            fileManager = FakeSheetsExportGateway(),
+        val vm = DataManagementViewModel(
+            spreadsheetHistoryUseCase = SpreadsheetHistoryUseCase(repo, sheetsCodec),
+            archiveBackupManager = FakeArchiveBackupGateway(),
             resetAllDataUseCase = ResetAllDataUseCase(repo, TestPhotoStore(), FakeExportCleaner()),
             backupSettingsStore = settings,
             backupZipUseCase = zipUseCase,
@@ -821,9 +821,9 @@ class BackupP0HardeningTest {
             BackupSettings(lastBackupEpochMs = 0L, lastDataChangeEpochMs = 1_000L),
         )
         val zipUseCase = BackupZipUseCase(repo, sheetsCodec, TestPhotoStore(), settings, zipCodec, clockEpochMs = { 2_000L })
-        val vm = GoogleSheetsSyncViewModel(
-            syncUseCase = SyncGoogleSheetsUseCase(repo, sheetsCodec),
-            fileManager = FakeSheetsExportGateway(),
+        val vm = DataManagementViewModel(
+            spreadsheetHistoryUseCase = SpreadsheetHistoryUseCase(repo, sheetsCodec),
+            archiveBackupManager = FakeArchiveBackupGateway(),
             resetAllDataUseCase = ResetAllDataUseCase(repo, TestPhotoStore(), FakeExportCleaner()),
             backupSettingsStore = settings,
             backupZipUseCase = zipUseCase,
@@ -888,9 +888,9 @@ class BackupP0HardeningTest {
         assertEquals(ListenableWorker.Result.failure(), resolveAutoBackupWorkResult(errorResult, runAttemptCount = 0))
 
         // Manual save must also report the clear size-limit error without advancing timestamp.
-        val vm = GoogleSheetsSyncViewModel(
-            syncUseCase = SyncGoogleSheetsUseCase(repo, sheetsCodec),
-            fileManager = FakeSheetsExportGateway(),
+        val vm = DataManagementViewModel(
+            spreadsheetHistoryUseCase = SpreadsheetHistoryUseCase(repo, sheetsCodec),
+            archiveBackupManager = FakeArchiveBackupGateway(),
             resetAllDataUseCase = ResetAllDataUseCase(repo, TestPhotoStore(), FakeExportCleaner()),
             backupSettingsStore = settings,
             backupZipUseCase = tinyLimitUseCase,
@@ -1026,9 +1026,9 @@ class BackupP0HardeningTest {
 
         val warningSaf = FakeSafBackupGateway(rotationWarning = "Δεν ήταν δυνατή η διαγραφή 1 παλαιού backup.")
         val warningExecutor = AutoBackupExecutor(settings, zipUseCase, warningSaf) { 2_000L }
-        val vm = GoogleSheetsSyncViewModel(
-            syncUseCase = SyncGoogleSheetsUseCase(repo, sheetsCodec),
-            fileManager = FakeSheetsExportGateway(),
+        val vm = DataManagementViewModel(
+            spreadsheetHistoryUseCase = SpreadsheetHistoryUseCase(repo, sheetsCodec),
+            archiveBackupManager = FakeArchiveBackupGateway(),
             resetAllDataUseCase = ResetAllDataUseCase(repo, TestPhotoStore(), FakeExportCleaner()),
             backupSettingsStore = settings,
             backupZipUseCase = zipUseCase,
@@ -1071,9 +1071,9 @@ class BackupP0HardeningTest {
         val safGateway = FakeSafBackupGateway()
         val scheduler = FakeBackupScheduler()
         val zipUseCase = BackupZipUseCase(failingRepo, sheetsCodec, TestPhotoStore(), settings, zipCodec)
-        val vm = GoogleSheetsSyncViewModel(
-            syncUseCase = SyncGoogleSheetsUseCase(failingRepo, sheetsCodec),
-            fileManager = FakeSheetsExportGateway(),
+        val vm = DataManagementViewModel(
+            spreadsheetHistoryUseCase = SpreadsheetHistoryUseCase(failingRepo, sheetsCodec),
+            archiveBackupManager = FakeArchiveBackupGateway(),
             resetAllDataUseCase = ResetAllDataUseCase(failingRepo, TestPhotoStore(), FakeExportCleaner()),
             backupSettingsStore = settings,
             backupZipUseCase = zipUseCase,
@@ -1120,9 +1120,9 @@ class BackupP0HardeningTest {
         )
         val scheduler = FakeBackupScheduler()
         val zipUseCase = BackupZipUseCase(repo, sheetsCodec, TestPhotoStore(), settings, zipCodec)
-        val vm = GoogleSheetsSyncViewModel(
-            syncUseCase = SyncGoogleSheetsUseCase(repo, sheetsCodec),
-            fileManager = FakeSheetsExportGateway(),
+        val vm = DataManagementViewModel(
+            spreadsheetHistoryUseCase = SpreadsheetHistoryUseCase(repo, sheetsCodec),
+            archiveBackupManager = FakeArchiveBackupGateway(),
             resetAllDataUseCase = ResetAllDataUseCase(repo, TestPhotoStore(), FakeExportCleaner()),
             backupSettingsStore = settings,
             backupZipUseCase = zipUseCase,
@@ -1321,17 +1321,17 @@ private class TestBackupSettingsStore(
     }
 }
 
-private class FakeSheetsExportGateway(
+private class FakeArchiveBackupGateway(
     private val onWriteZip: suspend () -> Unit = {},
-) : SheetsExportGateway {
+) : ArchiveBackupGateway {
     var writeZipFailure: Throwable? = null
 
     override suspend fun writeExportFile(
         bytes: ByteArray,
-        format: SheetsFileFormat,
+        format: SpreadsheetFileFormat,
         date: LocalDate,
-    ): Result<ExportedSheetsFile> = Result.success(
-        ExportedSheetsFile(
+    ): Result<ExportedArchiveFile> = Result.success(
+        ExportedArchiveFile(
             file = File("/tmp/export.${format.name.lowercase()}"),
             contentUri = Uri.EMPTY,
             mimeType = "application/octet-stream",
@@ -1339,9 +1339,9 @@ private class FakeSheetsExportGateway(
         ),
     )
 
-    override suspend fun writeBackupZipFile(bytes: ByteArray, fileName: String): Result<ExportedSheetsFile> =
+    override suspend fun writeBackupZipFile(bytes: ByteArray, fileName: String): Result<ExportedArchiveFile> =
         Result.success(
-            ExportedSheetsFile(
+            ExportedArchiveFile(
                 file = File("/tmp/$fileName"),
                 contentUri = Uri.EMPTY,
                 mimeType = "application/zip",

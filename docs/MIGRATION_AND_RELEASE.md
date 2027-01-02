@@ -55,7 +55,32 @@
 
 ## 5. Snapshot Import & Sync (`v1.2.0`) — Κανόνας `breast`/`ml`
 
-Ο `SyncSnapshotCodec` (`v1.2.0`) εφαρμόζει το ίδιο invariant (`FeedingType.allowsSupplementMl`) με τα `DayOneValidator`, `GoogleSheetsValidationHelpers` και `BackupZipUseCase`:
+Ο `SyncSnapshotCodec` (`v1.2.0`) εφαρμόζει το ίδιο invariant (`FeedingType.allowsSupplementMl`) με τα `DayOneValidator`, `SpreadsheetValidationHelpers` και `BackupZipUseCase`:
 
 - **Καθαρισμός πριν την αποθήκευση/merge:** Κάθε εγγραφή `FeedingType.BREAST` με θετικό `amountMl` (`> 0`) στο `meraproti-sync.json` καθαρίζεται ρητά σε `amountMl = null` (με καταμέτρηση `sanitizedBreastMlCount`), ενώ στις τοπικές εγγραφές/imports απορρίπτεται αυστηρά με `ValidationError.BREAST_FEEDING_ML_NOT_ALLOWED`.
 - **Συμβατότητα παλαιών snapshots/DB:** Τυχόν τιμές `amountMl = 0` σε `BREAST` εγγραφές κανονικοποιούνται σε `null` μέσω `FeedingSlot.sanitizeForPersistence()`, ενώ το mapping παλαιών γραμμών βάσης (`FeedingSlotEntity.toDomain()`) αποκρύπτει με ασφάλεια τυχόν legacy `ml` χωρίς crash.
+
+## 6. Αρχιτεκτονική Διαχείρισης Δεδομένων & Αντιστοίχιση (`v1.2.9`)
+
+Στην έκδοση `v1.2.9` (`versionCode = 37`) τα ιστορικά ονόματα `GoogleSheetsSync*` μετονομάστηκαν και διασπάστηκαν σε σαφείς ευθύνες χωρίς αλλαγή συμπεριφοράς, σχήματος βάσης ή format αρχείων:
+
+| Παλιό όνομα (`<= v1.2.8`) | Νέο όνομα (`v1.2.9`) | Ευθύνη |
+| --- | --- | --- |
+| `ui/sheets/GoogleSheetsSyncScreen.kt` | `ui/datamanagement/DataManagementScreen.kt`, `DataManagementSections.kt`, `DataManagementResetDialogs.kt` | Οθόνη «Διαχείριση Δεδομένων», κάρτες εξαγωγής/εισαγωγής/reset και διάλογοι επιβεβαίωσης |
+| `ui/sheets/GoogleSheetsSyncViewModel.kt` | `ui/datamanagement/DataManagementUiState.kt`, `DataManagementViewModel.kt` | Αμετάβλητη κατάσταση UI και συντονισμός export/import/backup/sync/reset με ατομικό `tryStartWork()` |
+| `ui/sheets/GoogleSheetsImportPreviewCard.kt` | `ui/datamanagement/DataManagementImportPreviewCard.kt` | Προεπισκόπηση εισαγωγής `.zip`/`.xlsx`/`.csv` και επιλογή στρατηγικής |
+| `ui/sheets/BackupAutomationCard.kt` | `ui/datamanagement/BackupAutomationCard.kt` | Κάρτα υπενθύμισης backup & αυτόματου SAF `.zip` |
+| `ui/sheets/DriveSyncCard.kt` (`DriveSyncCard`, `DriveSyncOptInDialog`, `DriveSyncWarningBanner`) | `ui/datamanagement/CloudSyncCard.kt` (`CloudSyncCard`, `CloudSyncOptInDialog`, `CloudSyncWarningBanner`) | Κάρτα/διάλογος opt-in συγχρονισμού (`meraproti-sync.json`) και banner προειδοποίησης (διατηρούνται ίδια test tags) |
+| `domain/sync/DriveSyncCoordinator.kt` (`DriveSyncRuntimeState`) | `domain/sync/CloudSyncCoordinator.kt` (`CloudSyncRuntimeState`) | Συντονισμός 5 βημάτων συγχρονισμού (`ON_RESUME` cooldown `60″`, single-flight guard, debounce `15″`, SHA-256 optimistic re-read, προ-sync `.zip`) |
+| `domain/sync/RecordMergeEngine.kt` | `domain/sync/SyncMergeEngine.kt` | Ντετερμινιστικό merge ανά `UUID` / `revision` / `deviceId`, tombstones 90 ημερών και καθαρισμός `breast`/`ml` |
+| `domain/sync/SyncSettingsStore.kt` | `domain/sync/SyncSettingsStore.kt` (διατηρήθηκε) | Συμβόλαιο ρυθμίσεων cloud SAF sync (ξεχωριστό από backup DataStore) |
+| `data/local/GoogleSheetsFileManager.kt` (`ExportedSheetsFile`) | `data/local/ArchiveBackupManager.kt` (`ExportedArchiveFile`) | Μη καταστροφική εγγραφή, verification read-back, `FileProvider` intents και bounded imports (25 MB) |
+| `domain/backup/SheetsExportGateway.kt` | `domain/backup/ArchiveBackupGateway.kt` | Αφαίρεση I/O εξαγωγών/αντιγράφων για unit testability |
+| `domain/usecase/SyncGoogleSheetsUseCase.kt` | `domain/usecase/SpreadsheetHistoryUseCase.kt` | Use case εξαγωγής/εισαγωγής ιστορικού `.xlsx`/`.csv` |
+| `domain/sheets/GoogleSheetsCodec.kt`, `GoogleSheetsCsvCodec.kt`, `GoogleSheetsXlsxCodec.kt`, `GoogleSheetsValidationHelpers.kt`, `GoogleSheetsModels.kt` | `domain/spreadsheet/SpreadsheetExportFormatter.kt`, `SpreadsheetCsvCodec.kt`, `SpreadsheetXlsxCodec.kt`, `SpreadsheetValidationHelpers.kt`, `SpreadsheetModels.kt` | Facade και codecs `.xlsx`/`.csv`, formula neutralization, XXE-hardened XML parsing, domain bounds και schema (`SpreadsheetSchema`) |
+| `DayOneRoute.GoogleSheetsSync` | `DayOneRoute.DataManagement` | Route «Διαχείριση Δεδομένων» με serialization token `"data_management"` |
+| `DriveSyncOnResumeEffect` | `CloudSyncOnResumeEffect` | Lifecycle `ON_RESUME` observer με κοινό cooldown & single-flight guard |
+
+### Compatibility Shim & Κρίσιμα Invariants
+- **Legacy Route Shim:** Το `decodeDayOneRoute` στο `DayOneRoute.kt` δέχεται τόσο `"data_management"` όσο και το παλαιό token `"google_sheets_sync"` (από saved state εκδόσεων `<= v1.2.8`), αποδίδοντας και τα δύο στο `DayOneRoute.DataManagement`.
+- **Αμετάβλητα Invariants:** Ο διαχωρισμός του `meraproti-sync.json` από τα backup `.zip`, η εξαίρεση φωτογραφιών από sync, τα ελληνικά ονόματα φύλλων/στηλών (`Ημερήσια_Σύνοψη`, `Χρονικά_Διαστήματα_Ταΐσματος`), το Room schema (`v1`–`v7`), το `ml` disallow στον μητρικό θηλασμό και όλα τα security/CI gates παραμένουν πλήρως ανέπαφα.

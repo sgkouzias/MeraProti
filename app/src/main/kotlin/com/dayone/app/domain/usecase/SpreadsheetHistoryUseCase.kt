@@ -2,16 +2,16 @@ package com.dayone.app.domain.usecase
 
 import com.dayone.app.domain.model.DayRecord
 import com.dayone.app.domain.repository.DayOneRepository
-import com.dayone.app.domain.sheets.GoogleSheetsCodec
-import com.dayone.app.domain.sheets.ImportStrategy
-import com.dayone.app.domain.sheets.SheetsParseResult
+import com.dayone.app.domain.spreadsheet.SpreadsheetExportFormatter
+import com.dayone.app.domain.spreadsheet.ImportStrategy
+import com.dayone.app.domain.spreadsheet.SpreadsheetParseResult
 
 /**
  * Coordinates exporting DayOne records to `.xlsx`/`.csv` and parsing/importing spreadsheet backups.
  */
-class SyncGoogleSheetsUseCase(
+class SpreadsheetHistoryUseCase(
     private val repository: DayOneRepository,
-    private val codec: GoogleSheetsCodec,
+    private val formatter: SpreadsheetExportFormatter,
 ) {
 
     /** Returns `(dayRecordsCount, feedingSlotsCount)` currently persisted in the database. */
@@ -23,17 +23,17 @@ class SyncGoogleSheetsUseCase(
     /** Exports all persisted day records as a Google Sheets-compatible `.xlsx` workbook. */
     suspend fun exportXlsx(): ByteArray {
         val records = repository.getAllDayRecords()
-        return codec.exportToXlsx(records)
+        return formatter.exportToXlsx(records)
     }
 
     /** Exports all persisted day records as UTF-8 `.csv` bytes. */
     suspend fun exportCsv(): ByteArray {
         val records = repository.getAllDayRecords()
-        return codec.exportToCsv(records)
+        return formatter.exportToCsv(records)
     }
 
-    /** Parses spreadsheet [bytes] (`.xlsx` or `.csv`) into a [SheetsParseResult]. */
-    fun parseImport(bytes: ByteArray): SheetsParseResult = codec.parse(bytes)
+    /** Parses spreadsheet [bytes] (`.xlsx` or `.csv`) into a [SpreadsheetParseResult]. */
+    fun parseImport(bytes: ByteArray): SpreadsheetParseResult = formatter.parse(bytes)
 
     /** Persists parsed [records] using [strategy] (`MERGE_UPSERT` or `REPLACE_ALL`). */
     suspend fun applyImport(records: List<DayRecord>, strategy: ImportStrategy) {

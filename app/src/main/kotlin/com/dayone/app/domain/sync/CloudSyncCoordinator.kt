@@ -20,8 +20,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** Ephemeral runtime state exposed by [DriveSyncCoordinator] for UI progress and conflict dialogs. */
-data class DriveSyncRuntimeState(
+/** Ephemeral runtime state exposed by [CloudSyncCoordinator] for UI progress and conflict dialogs. */
+data class CloudSyncRuntimeState(
     val isSyncing: Boolean = false,
     val pendingProfileConflict: ProfileConflictPrompt? = null,
 )
@@ -34,7 +34,7 @@ data class DriveSyncRuntimeState(
  * 1. **Read & validate** the remote file (size, strict UTF-8, schema version, domain sanitization).
  *    Empty bytes are treated as [SyncSnapshot.EMPTY]; corrupt/truncated files abort safely without
  *    touching the local database or overwriting the remote file.
- * 2. **Merge** with local Room state via [RecordMergeEngine] (single-transaction write via
+ * 2. **Merge** with local Room state via [SyncMergeEngine] (single-transaction write via
  *    [DayOneRepository.applyMergedSyncSnapshot]). If both devices hold distinct active infant
  *    profile UUIDs, pauses with [SyncRunResult.ProfileConflict] so the user decides.
  * 3. **Pre-first-sync safety backup:** Before the very first merge completes, invokes
@@ -57,7 +57,7 @@ data class DriveSyncRuntimeState(
  * - **Mutation debounce ([mutationDebounceMs]):** Coalesces rapid local edits (10–30 s window)
  *   into a single background sync without blocking the UI.
  */
-class DriveSyncCoordinator(
+class CloudSyncCoordinator(
     private val repository: DayOneRepository,
     private val settingsStore: SyncSettingsStore,
     private val fileGateway: SyncFileGateway,
@@ -69,8 +69,8 @@ class DriveSyncCoordinator(
     private val onSyncDataMerged: suspend () -> Unit = {},
 ) {
     private val syncMutex = Mutex()
-    private val _state = MutableStateFlow(DriveSyncRuntimeState())
-    val state: StateFlow<DriveSyncRuntimeState> = _state.asStateFlow()
+    private val _state = MutableStateFlow(CloudSyncRuntimeState())
+    val state: StateFlow<CloudSyncRuntimeState> = _state.asStateFlow()
 
     @Volatile
     private var lastEntryCheckEpochMs: Long = 0L
@@ -90,11 +90,13 @@ class DriveSyncCoordinator(
         val now: Long
         val previous: Long
         synchronized(entryTriggerLock) {
+            // Single-flight guard: suppress overlapping foreground syncs across resume/recreate.
             if (_state.value.isSyncing || syncMutex.isLocked || foregroundSyncJob?.isActive == true) {
                 return
             }
             now = clock.millis()
             previous = lastEntryCheckEpochMs
+            // Shared entry cooldown (default 60 s) prevents redundant SAF/network checks on rapid resumes.
             if (previous > 0L && now - previous < entryCooldownMs) {
                 return
             }
@@ -180,7 +182,7 @@ class DriveSyncCoordinator(
     suspend fun resetLocalSyncState() {
         cancelPendingDebounce()
         cancelPendingForegroundSync()
-        _state.update { DriveSyncRuntimeState() }
+        _state.update { CloudSyncRuntimeState() }
         synchronized(entryTriggerLock) {
             lastEntryCheckEpochMs = 0L
         }
@@ -253,12 +255,13 @@ class DriveSyncCoordinator(
             var appliedAnyLocalMerge = false
             var activeResolution = profileResolution
             val tombstoneCutoff = now - TOMBSTONE_RETENTION_MS
+            // Sync payload (meraproti-sync.json) is strictly separate from backup .zip and excludes photos.
 
             for (attempt in 0..MAX_CONCURRENT_WRITE_RETRIES) {
                 val localSnapshot = repository.getSyncDatabaseSnapshot(deviceId)
 
                 // 2. Merge deterministically
-                val outcome = RecordMergeEngine.merge(
+                val outcome = SyncMergeEngine.merge(
                     local = localSnapshot,
                     remote = remoteSnapshot,
                     localDeviceId = deviceId,
@@ -267,7 +270,7 @@ class DriveSyncCoordinator(
                 )
 
                 val mergedOutcome = when (outcome) {
-                    is RecordMergeEngine.MergeOutcome.ProfileConflict -> {
+                    is SyncMergeEngine.MergeOutcome.ProfileConflict -> {
                         val prompt = ProfileConflictPrompt(
                             localProfile = outcome.localProfile,
                             remoteProfile = outcome.remoteProfile,
@@ -275,7 +278,7 @@ class DriveSyncCoordinator(
                         _state.update { it.copy(pendingProfileConflict = prompt) }
                         return@withLock SyncRunResult.ProfileConflict(prompt)
                     }
-                    is RecordMergeEngine.MergeOutcome.Merged -> outcome
+                    is SyncMergeEngine.MergeOutcome.Merged -> outcome
                 }
 
                 // 3. Automatic local backup ZIP BEFORE first merge commits anything
@@ -319,7 +322,8 @@ class DriveSyncCoordinator(
                     }
 
                     if (reRead.sha256Hex != currentRemoteHash) {
-                        // Concurrent write detected from the other parent! Re-decode & re-merge.
+                        // Optimistic re-read invariant: concurrent write detected via SHA-256 mismatch;
+                        // re-decode and re-merge instead of overwriting the other parent's update.
                         if (attempt >= MAX_CONCURRENT_WRITE_RETRIES) {
                             val message = "Δεν συγχρονίστηκε: το αρχείο ενημερώθηκε ταυτόχρονα από άλλη συσκευή. Δοκιμάστε ξανά."
                             settingsStore.recordSyncFailure(now, message, permissionRevoked = false)

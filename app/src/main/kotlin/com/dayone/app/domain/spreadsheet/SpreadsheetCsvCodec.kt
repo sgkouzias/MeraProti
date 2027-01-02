@@ -1,4 +1,4 @@
-package com.dayone.app.domain.sheets
+package com.dayone.app.domain.spreadsheet
 
 import java.nio.charset.StandardCharsets
 
@@ -18,7 +18,7 @@ internal sealed interface CsvDecodeResult {
  * Encodes and decodes dual-section UTF-8 CSV backups with RFC 4180 quoting and spreadsheet formula
  * injection neutralization.
  */
-internal object GoogleSheetsCsvCodec {
+internal object SpreadsheetCsvCodec {
 
     private val FORMULA_TRIGGER_CHARS = charArrayOf('=', '+', '-', '@', '\t', '\r')
 
@@ -33,15 +33,15 @@ internal object GoogleSheetsCsvCodec {
         val sb = StringBuilder()
         sb.append('\uFEFF')
 
-        sb.append(csvRow(listOf("[${GoogleSheetsSchema.SHEET_DAILY_SUMMARY}]"))).append("\r\n")
-        sb.append(csvRow(GoogleSheetsSchema.DAILY_SUMMARY_HEADERS)).append("\r\n")
+        sb.append(csvRow(listOf("[${SpreadsheetSchema.SHEET_DAILY_SUMMARY}]"))).append("\r\n")
+        sb.append(csvRow(SpreadsheetSchema.DAILY_SUMMARY_HEADERS)).append("\r\n")
         dailyRows.forEach { row ->
             sb.append(csvExportRow(row)).append("\r\n")
         }
 
         sb.append("\r\n")
-        sb.append(csvRow(listOf("[${GoogleSheetsSchema.SHEET_FEEDING_SLOTS}]"))).append("\r\n")
-        sb.append(csvRow(GoogleSheetsSchema.FEEDING_SLOTS_HEADERS)).append("\r\n")
+        sb.append(csvRow(listOf("[${SpreadsheetSchema.SHEET_FEEDING_SLOTS}]"))).append("\r\n")
+        sb.append(csvRow(SpreadsheetSchema.FEEDING_SLOTS_HEADERS)).append("\r\n")
         slotRows.forEach { row ->
             sb.append(csvExportRow(row)).append("\r\n")
         }
@@ -64,20 +64,20 @@ internal object GoogleSheetsCsvCodec {
         val allRows = parseRecords(rawText, delimiter)
 
         val dailyHeaderIdx = allRows.indexOfFirst {
-            GoogleSheetsValidationHelpers.resolveDailyHeaderIndices(it) != null
+            SpreadsheetValidationHelpers.resolveDailyHeaderIndices(it) != null
         }
         if (dailyHeaderIdx < 0) {
             return CsvDecodeResult.Error(
-                "Δεν βρέθηκαν οι έγκυρες επικεφαλίδες για τον πίνακα «${GoogleSheetsSchema.SHEET_DAILY_SUMMARY}».",
+                "Δεν βρέθηκαν οι έγκυρες επικεφαλίδες για τον πίνακα «${SpreadsheetSchema.SHEET_DAILY_SUMMARY}».",
             )
         }
 
         val slotsHeaderIdx = allRows.indexOfFirst {
-            GoogleSheetsValidationHelpers.rowMatchesHeaders(it, GoogleSheetsSchema.FEEDING_SLOTS_HEADERS)
+            SpreadsheetValidationHelpers.rowMatchesHeaders(it, SpreadsheetSchema.FEEDING_SLOTS_HEADERS)
         }
         if (slotsHeaderIdx < 0) {
             return CsvDecodeResult.Error(
-                "Δεν βρέθηκαν οι έγκυρες επικεφαλίδες για τον πίνακα «${GoogleSheetsSchema.SHEET_FEEDING_SLOTS}».",
+                "Δεν βρέθηκαν οι έγκυρες επικεφαλίδες για τον πίνακα «${SpreadsheetSchema.SHEET_FEEDING_SLOTS}».",
             )
         }
 
@@ -85,9 +85,9 @@ internal object GoogleSheetsCsvCodec {
         val slotsEnd = if (dailyHeaderIdx > slotsHeaderIdx) dailyHeaderIdx else allRows.size
 
         val dailyRows = allRows.subList(dailyHeaderIdx, dailyEnd)
-            .filterNot(GoogleSheetsValidationHelpers::isSectionMarkerOrBlank)
+            .filterNot(SpreadsheetValidationHelpers::isSectionMarkerOrBlank)
         val slotsRows = allRows.subList(slotsHeaderIdx, slotsEnd)
-            .filterNot(GoogleSheetsValidationHelpers::isSectionMarkerOrBlank)
+            .filterNot(SpreadsheetValidationHelpers::isSectionMarkerOrBlank)
 
         return CsvDecodeResult.Success(dailyRows = dailyRows, slotRows = slotsRows)
     }

@@ -91,7 +91,7 @@ class V128MonthlySummaryCohesionUiTest {
                         onClearSelection = {},
                         onOpenTimeSeries = {},
                         onOpenBabyProfile = {},
-                        onOpenGoogleSheetsSync = {},
+                        onOpenDataManagement = {},
                     )
                 }
             }

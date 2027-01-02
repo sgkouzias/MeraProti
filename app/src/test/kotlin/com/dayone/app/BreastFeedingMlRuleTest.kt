@@ -12,12 +12,12 @@ import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
 import com.dayone.app.domain.model.effectiveSupplementMl
 import com.dayone.app.domain.model.sanitizeForPersistence
-import com.dayone.app.domain.sheets.GoogleSheetsCodec
-import com.dayone.app.domain.sheets.GoogleSheetsSchema
-import com.dayone.app.domain.sheets.ImportStrategy
-import com.dayone.app.domain.sheets.ParsedSheetsImport
-import com.dayone.app.domain.sheets.SheetsFileFormat
-import com.dayone.app.domain.sheets.SheetsParseResult
+import com.dayone.app.domain.spreadsheet.SpreadsheetExportFormatter
+import com.dayone.app.domain.spreadsheet.SpreadsheetSchema
+import com.dayone.app.domain.spreadsheet.ImportStrategy
+import com.dayone.app.domain.spreadsheet.ParsedSpreadsheetImport
+import com.dayone.app.domain.spreadsheet.SpreadsheetFileFormat
+import com.dayone.app.domain.spreadsheet.SpreadsheetParseResult
 import com.dayone.app.domain.storage.BabyPhotoStore
 import com.dayone.app.domain.usecase.BackupZipUseCase
 import com.dayone.app.domain.usecase.ManageFeedingSlotUseCase
@@ -269,41 +269,41 @@ class BreastFeedingMlRuleTest {
         assertEquals(0, record.supplementMl)
         assertEquals(0, legacyInMemorySlot.effectiveSupplementMl)
 
-        val codec = GoogleSheetsCodec(ResolveWeightCarryForwardUseCase())
+        val codec = SpreadsheetExportFormatter(ResolveWeightCarryForwardUseCase())
         val csvBytes = codec.exportToCsv(listOf(record))
         val csvText = csvBytes.toString(StandardCharsets.UTF_8)
         assertTrue(csvText.contains("$day,1,12:00,0,Μητρικός"))
         val csvParsed = codec.parse(csvBytes)
-        assertTrue(csvParsed is SheetsParseResult.Success)
-        assertNull((csvParsed as SheetsParseResult.Success).data.records.single().feedingSlots.single().amountMl)
+        assertTrue(csvParsed is SpreadsheetParseResult.Success)
+        assertNull((csvParsed as SpreadsheetParseResult.Success).data.records.single().feedingSlots.single().amountMl)
 
         val xlsxBytes = codec.exportToXlsx(listOf(record))
         val xlsxParsed = codec.parse(xlsxBytes)
-        assertTrue(xlsxParsed is SheetsParseResult.Success)
-        assertNull((xlsxParsed as SheetsParseResult.Success).data.records.single().feedingSlots.single().amountMl)
+        assertTrue(xlsxParsed is SpreadsheetParseResult.Success)
+        assertNull((xlsxParsed as SpreadsheetParseResult.Success).data.records.single().feedingSlots.single().amountMl)
     }
 
     @Test
     fun `csv xlsx and snapshot backup import reject breast rows with positive ml without mutating state`() = runTest {
-        val codec = GoogleSheetsCodec(ResolveWeightCarryForwardUseCase())
+        val codec = SpreadsheetExportFormatter(ResolveWeightCarryForwardUseCase())
         val invalidCsv = buildString {
-            appendLine("[${GoogleSheetsSchema.SHEET_DAILY_SUMMARY}]")
-            appendLine(GoogleSheetsSchema.DAILY_SUMMARY_HEADERS.joinToString(","))
+            appendLine("[${SpreadsheetSchema.SHEET_DAILY_SUMMARY}]")
+            appendLine(SpreadsheetSchema.DAILY_SUMMARY_HEADERS.joinToString(","))
             appendLine("$day,Ναι,1,40,3,1,3400,Ναι")
             appendLine()
-            appendLine("[${GoogleSheetsSchema.SHEET_FEEDING_SLOTS}]")
-            appendLine(GoogleSheetsSchema.FEEDING_SLOTS_HEADERS.joinToString(","))
+            appendLine("[${SpreadsheetSchema.SHEET_FEEDING_SLOTS}]")
+            appendLine(SpreadsheetSchema.FEEDING_SLOTS_HEADERS.joinToString(","))
             appendLine("$day,1,08:00,40,Μητρικός")
         }.toByteArray(StandardCharsets.UTF_8)
 
         val csvResult = codec.parse(invalidCsv)
-        assertTrue(csvResult is SheetsParseResult.Error)
-        assertTrue((csvResult as SheetsParseResult.Error).message.contains("μητρικό"))
+        assertTrue(csvResult is SpreadsheetParseResult.Error)
+        assertTrue((csvResult as SpreadsheetParseResult.Error).message.contains("μητρικό"))
 
         // XLSX with explicit BREAST + 40 ml rejected as well
         val invalidXlsx = buildInvalidBreastMlXlsx(day.toString())
         val xlsxResult = codec.parse(invalidXlsx)
-        assertTrue(xlsxResult is SheetsParseResult.Error)
+        assertTrue(xlsxResult is SpreadsheetParseResult.Error)
 
         // BackupZipUseCase pre-flight validation rejects legacy/crafted snapshot without modifying repo
         val repo = FakeDayOneRepository()
@@ -317,8 +317,8 @@ class BreastFeedingMlRuleTest {
             settingsStore = settingsStore,
         )
         val invalidParsed = ParsedBackupZip(
-            sheetsImport = ParsedSheetsImport(
-                format = SheetsFileFormat.XLSX,
+            sheetsImport = ParsedSpreadsheetImport(
+                format = SpreadsheetFileFormat.XLSX,
                 records = listOf(
                     DayRecord(
                         date = day,
@@ -370,8 +370,8 @@ class BreastFeedingMlRuleTest {
                 <?xml version="1.0" encoding="UTF-8"?>
                 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
                   <sheets>
-                    <sheet name="${GoogleSheetsSchema.SHEET_DAILY_SUMMARY}" sheetId="1" r:id="rId1"/>
-                    <sheet name="${GoogleSheetsSchema.SHEET_FEEDING_SLOTS}" sheetId="2" r:id="rId2"/>
+                    <sheet name="${SpreadsheetSchema.SHEET_DAILY_SUMMARY}" sheetId="1" r:id="rId1"/>
+                    <sheet name="${SpreadsheetSchema.SHEET_FEEDING_SLOTS}" sheetId="2" r:id="rId2"/>
                   </sheets>
                 </workbook>
                 """.trimIndent(),

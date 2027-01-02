@@ -1,25 +1,25 @@
 package com.dayone.app.domain.backup
 
 import android.net.Uri
-import com.dayone.app.data.local.ExportedSheetsFile
-import com.dayone.app.domain.sheets.SheetsFileFormat
+import com.dayone.app.data.local.ExportedArchiveFile
+import com.dayone.app.domain.spreadsheet.SpreadsheetFileFormat
 import java.time.LocalDate
 
 /**
  * Abstraction over local export file writes, direct SAF document saves, and bounded import reads
  * so sync/backup ViewModel logic stays testable without Android `Context`.
  */
-interface SheetsExportGateway {
+interface ArchiveBackupGateway {
     suspend fun writeExportFile(
         bytes: ByteArray,
-        format: SheetsFileFormat,
+        format: SpreadsheetFileFormat,
         date: LocalDate = LocalDate.now(),
-    ): Result<ExportedSheetsFile>
+    ): Result<ExportedArchiveFile>
 
     suspend fun writeBackupZipFile(
         bytes: ByteArray,
         fileName: String,
-    ): Result<ExportedSheetsFile>
+    ): Result<ExportedArchiveFile>
 
     suspend fun writeZipToUri(
         uri: Uri,

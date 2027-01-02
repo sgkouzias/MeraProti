@@ -22,7 +22,7 @@ import com.dayone.app.domain.model.allowsSupplementMl
  * - **Domain Invariant:** Exclusive breastfeeding (`FeedingType.BREAST`) entries are always
  *   sanitized with `amountMl = null` inside merged output.
  */
-object RecordMergeEngine {
+object SyncMergeEngine {
 
     /** Result of attempting to merge a local and remote [SyncSnapshot]. */
     sealed interface MergeOutcome {
@@ -233,6 +233,8 @@ object RecordMergeEngine {
                 remoteWins(metaOf(l), metaOf(r)) -> r
                 else -> l
             }
+            // Invariant: retain active tombstones for 90 days so deletions cannot resurrect;
+            // prune only after deletedAtEpochMs <= tombstoneCutoffEpochMs.
             if (!metaOf(winner).isExpiredTombstone(tombstoneCutoffEpochMs)) {
                 merged.add(winner)
             }
@@ -248,6 +250,7 @@ object RecordMergeEngine {
     private fun canonicalizeFeedings(items: List<SyncFeedingRecord>): List<SyncFeedingRecord> =
         items
             .map { slot ->
+                // Invariant: exclusive breastfeeding (BREAST) must never persist positive supplement ml.
                 slot.copy(
                     amountMl = if (slot.feedingType.allowsSupplementMl) slot.amountMl else null,
                     note = slot.note.trim(),

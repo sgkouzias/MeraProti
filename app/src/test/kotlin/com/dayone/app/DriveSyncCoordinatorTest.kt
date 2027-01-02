@@ -4,7 +4,7 @@ import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.domain.model.BabyProfile
 import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
-import com.dayone.app.domain.sync.DriveSyncCoordinator
+import com.dayone.app.domain.sync.CloudSyncCoordinator
 import com.dayone.app.domain.sync.DriveSyncSettings
 import com.dayone.app.domain.sync.ProfileConflictResolution
 import com.dayone.app.domain.sync.SYNC_FILE_DEFAULT_NAME
@@ -37,13 +37,13 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * End-to-end two-device simulations for [DriveSyncCoordinator] covering offline adds, edits,
+ * End-to-end two-device simulations for [CloudSyncCoordinator] covering offline adds, edits,
  * tombstones, optimistic re-read under concurrent writes, corrupt Drive files, revoked SAF
  * permissions, automatic pre-first-sync backup ZIP, profile UUID conflict picker, entry cooldown,
  * mutation debounce, disable, and reset behavior.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class DriveSyncCoordinatorTest {
+class CloudSyncCoordinatorTest {
 
     private val sharedUri = "content://com.google.android.apps.docs.storage/document/shared"
     private val zone = ZoneId.of("Europe/Athens")
@@ -172,7 +172,7 @@ class DriveSyncCoordinatorTest {
         val backupsA = mutableListOf<String>()
         val backupsB = mutableListOf<String>()
 
-        val coordA = DriveSyncCoordinator(
+        val coordA = CloudSyncCoordinator(
             repository = repoA,
             settingsStore = settingsA,
             fileGateway = FakeSyncFileGateway(drive),
@@ -180,7 +180,7 @@ class DriveSyncCoordinatorTest {
             scope = backgroundScope,
             clock = makeClock(nowMs),
         )
-        val coordB = DriveSyncCoordinator(
+        val coordB = CloudSyncCoordinator(
             repository = repoB,
             settingsStore = settingsB,
             fileGateway = FakeSyncFileGateway(drive),
@@ -235,7 +235,7 @@ class DriveSyncCoordinatorTest {
             }
         }
 
-        val coordA = DriveSyncCoordinator(
+        val coordA = CloudSyncCoordinator(
             repository = repoA,
             settingsStore = settingsA,
             fileGateway = FakeSyncFileGateway(drive),
@@ -259,7 +259,7 @@ class DriveSyncCoordinatorTest {
         val settings = FakeSyncSettingsStore(deviceA, sharedUri)
         repo.addFeedingSlot(FeedingSlot(dayDate = today, timeMinutesOfDay = 480, feedingType = FeedingType.BREAST))
 
-        val coord = DriveSyncCoordinator(
+        val coord = CloudSyncCoordinator(
             repository = repo,
             settingsStore = settings,
             fileGateway = FakeSyncFileGateway(drive),
@@ -281,7 +281,7 @@ class DriveSyncCoordinatorTest {
         val drive = InMemoryDriveFile().apply { revoked = true }
         val repo = FakeDayOneRepository(deviceId = deviceA)
         val settings = FakeSyncSettingsStore(deviceA, sharedUri)
-        val coord = DriveSyncCoordinator(
+        val coord = CloudSyncCoordinator(
             repository = repo,
             settingsStore = settings,
             fileGateway = FakeSyncFileGateway(drive),
@@ -309,7 +309,7 @@ class DriveSyncCoordinatorTest {
         repoB.saveBabyProfile(BabyProfile(name = "Αρχείου", gender = BabyGender.BOY, birthDate = birthDate, isOnboardingCompleted = true))
         drive.bytes = SyncSnapshotCodec.encodeToBytes(repoB.getSyncDatabaseSnapshot(deviceB))
 
-        val coordA = DriveSyncCoordinator(
+        val coordA = CloudSyncCoordinator(
             repository = repoA,
             settingsStore = settingsA,
             fileGateway = FakeSyncFileGateway(drive),
@@ -341,7 +341,7 @@ class DriveSyncCoordinatorTest {
         val settings = FakeSyncSettingsStore(deviceA, sharedUri)
         val gateway = FakeSyncFileGateway(drive)
 
-        val coord = DriveSyncCoordinator(
+        val coord = CloudSyncCoordinator(
             repository = repo,
             settingsStore = settings,
             fileGateway = gateway,
@@ -394,7 +394,7 @@ class DriveSyncCoordinatorTest {
         val repoB = FakeDayOneRepository(deviceId = deviceB, clockEpochMs = { clock.millis() })
         val settingsA = FakeSyncSettingsStore(deviceA, sharedUri)
 
-        val coordA = DriveSyncCoordinator(
+        val coordA = CloudSyncCoordinator(
             repository = repoA,
             settingsStore = settingsA,
             fileGateway = FakeSyncFileGateway(drive),
@@ -446,7 +446,7 @@ class DriveSyncCoordinatorTest {
         val repo = FakeDayOneRepository(deviceId = deviceA, clockEpochMs = { clock.millis() })
         val settings = FakeSyncSettingsStore(deviceA, sharedUri)
 
-        val coord = DriveSyncCoordinator(
+        val coord = CloudSyncCoordinator(
             repository = repo,
             settingsStore = settings,
             fileGateway = FakeSyncFileGateway(drive),
@@ -485,7 +485,7 @@ class DriveSyncCoordinatorTest {
         settings.setSyncEnabled(false)
         repo.addFeedingSlot(FeedingSlot(dayDate = today, timeMinutesOfDay = 480, feedingType = FeedingType.BREAST, note = "Local"))
 
-        val coord = DriveSyncCoordinator(
+        val coord = CloudSyncCoordinator(
             repository = repo,
             settingsStore = settings,
             fileGateway = FakeSyncFileGateway(drive),

@@ -391,7 +391,7 @@ class SelectedDatesSummaryTest {
                         },
                     ),
                 ),
-                strategy = com.dayone.app.domain.sheets.ImportStrategy.REPLACE_ALL,
+                strategy = com.dayone.app.domain.spreadsheet.ImportStrategy.REPLACE_ALL,
             )
 
             val vm = CalendarViewModel(

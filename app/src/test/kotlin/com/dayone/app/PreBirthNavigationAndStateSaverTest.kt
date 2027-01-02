@@ -280,12 +280,14 @@ class PreBirthNavigationAndStateSaverTest {
             DayOneRoute.BabyProfile(isOnboarding = false, requiresBirthDateCompletion = true, sessionId = 12345L),
             DayOneRoute.DayEntry(date = LocalDate.of(2026, 12, 20), sessionId = 98765L),
             DayOneRoute.TimeSeries(referenceMonth = YearMonth.of(2026, 11)),
-            DayOneRoute.GoogleSheetsSync,
+            DayOneRoute.DataManagement,
         )
 
         routes.forEach { route ->
             assertEquals(route, decodeDayOneRoute(encodeDayOneRoute(route)))
         }
+        // Compatibility shim: legacy token saved by <= v1.2.8 decodes cleanly to DataManagement.
+        assertEquals(DayOneRoute.DataManagement, decodeDayOneRoute("google_sheets_sync"))
 
         val encoded = routes.map(::encodeDayOneRoute) + listOf(
             "unknown_route",

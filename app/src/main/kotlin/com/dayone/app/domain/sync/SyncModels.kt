@@ -175,7 +175,7 @@ data class ProfileConflictPrompt(
     val remoteProfile: SyncInfantRecord,
 )
 
-/** Outcome of a single [DriveSyncCoordinator.syncNow] execution. */
+/** Outcome of a single [CloudSyncCoordinator.syncNow] execution. */
 sealed interface SyncRunResult {
     data class Success(
         val mergedAtEpochMs: Long,

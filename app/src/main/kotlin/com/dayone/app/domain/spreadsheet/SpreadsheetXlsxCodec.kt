@@ -1,4 +1,4 @@
-package com.dayone.app.domain.sheets
+package com.dayone.app.domain.spreadsheet
 
 import org.w3c.dom.Element
 import org.w3c.dom.Node
@@ -27,7 +27,7 @@ internal sealed interface XlsxDecodeResult {
  * Encodes and decodes minimal OOXML `.xlsx` workbooks using bounded ZIP extraction and
  * XXE-hardened DOM XML parsing.
  */
-internal object GoogleSheetsXlsxCodec {
+internal object SpreadsheetXlsxCodec {
 
     private const val REL_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
     private const val MAX_XLSX_ENTRIES = 128
@@ -57,7 +57,7 @@ internal object GoogleSheetsXlsxCodec {
                 zip,
                 "xl/worksheets/sheet1.xml",
                 buildWorksheetXml(
-                    headers = GoogleSheetsSchema.DAILY_SUMMARY_HEADERS,
+                    headers = SpreadsheetSchema.DAILY_SUMMARY_HEADERS,
                     rows = dailyRows,
                     colWidths = listOf(14, 20, 18, 25, 11, 11, 12, 20, 26, 12, 26),
                 ),
@@ -66,7 +66,7 @@ internal object GoogleSheetsXlsxCodec {
                 zip,
                 "xl/worksheets/sheet2.xml",
                 buildWorksheetXml(
-                    headers = GoogleSheetsSchema.FEEDING_SLOTS_HEADERS,
+                    headers = SpreadsheetSchema.FEEDING_SLOTS_HEADERS,
                     rows = slotRows,
                     colWidths = listOf(14, 16, 14, 17, 34),
                 ),
@@ -108,29 +108,29 @@ internal object GoogleSheetsXlsxCodec {
             return XlsxDecodeResult.Error("Σφάλμα κατά την ανάγνωση φύλλων εργασίας .xlsx.")
         }
 
-        val dailyPath = sheetNameToPath[GoogleSheetsSchema.SHEET_DAILY_SUMMARY]
+        val dailyPath = sheetNameToPath[SpreadsheetSchema.SHEET_DAILY_SUMMARY]
             ?: return XlsxDecodeResult.Error(
-                "Λείπει η καρτέλα «${GoogleSheetsSchema.SHEET_DAILY_SUMMARY}» από το αρχείο .xlsx.",
+                "Λείπει η καρτέλα «${SpreadsheetSchema.SHEET_DAILY_SUMMARY}» από το αρχείο .xlsx.",
             )
-        val slotsPath = sheetNameToPath[GoogleSheetsSchema.SHEET_FEEDING_SLOTS]
+        val slotsPath = sheetNameToPath[SpreadsheetSchema.SHEET_FEEDING_SLOTS]
             ?: return XlsxDecodeResult.Error(
-                "Λείπει η καρτέλα «${GoogleSheetsSchema.SHEET_FEEDING_SLOTS}» από το αρχείο .xlsx.",
+                "Λείπει η καρτέλα «${SpreadsheetSchema.SHEET_FEEDING_SLOTS}» από το αρχείο .xlsx.",
             )
 
         val dailySheetBytes = entries[dailyPath]
-            ?: return XlsxDecodeResult.Error("Δεν βρέθηκαν δεδομένα για την καρτέλα «${GoogleSheetsSchema.SHEET_DAILY_SUMMARY}».")
+            ?: return XlsxDecodeResult.Error("Δεν βρέθηκαν δεδομένα για την καρτέλα «${SpreadsheetSchema.SHEET_DAILY_SUMMARY}».")
         val slotsSheetBytes = entries[slotsPath]
-            ?: return XlsxDecodeResult.Error("Δεν βρέθηκαν δεδομένα για την καρτέλα «${GoogleSheetsSchema.SHEET_FEEDING_SLOTS}».")
+            ?: return XlsxDecodeResult.Error("Δεν βρέθηκαν δεδομένα για την καρτέλα «${SpreadsheetSchema.SHEET_FEEDING_SLOTS}».")
 
         val dailyRawRows = try {
             parseWorksheetRows(dailySheetBytes, sharedStrings)
         } catch (_: Exception) {
-            return XlsxDecodeResult.Error("Σφάλμα ανάγνωσης της καρτέλας «${GoogleSheetsSchema.SHEET_DAILY_SUMMARY}».")
+            return XlsxDecodeResult.Error("Σφάλμα ανάγνωσης της καρτέλας «${SpreadsheetSchema.SHEET_DAILY_SUMMARY}».")
         }
         val slotsRawRows = try {
             parseWorksheetRows(slotsSheetBytes, sharedStrings)
         } catch (_: Exception) {
-            return XlsxDecodeResult.Error("Σφάλμα ανάγνωσης της καρτέλας «${GoogleSheetsSchema.SHEET_FEEDING_SLOTS}».")
+            return XlsxDecodeResult.Error("Σφάλμα ανάγνωσης της καρτέλας «${SpreadsheetSchema.SHEET_FEEDING_SLOTS}».")
         }
 
         return XlsxDecodeResult.Success(dailyRows = dailyRawRows, slotRows = slotsRawRows)
@@ -367,8 +367,8 @@ internal object GoogleSheetsXlsxCodec {
         <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
         <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
           <sheets>
-            <sheet name="${escapeXml(GoogleSheetsSchema.SHEET_DAILY_SUMMARY)}" sheetId="1" r:id="rId1"/>
-            <sheet name="${escapeXml(GoogleSheetsSchema.SHEET_FEEDING_SLOTS)}" sheetId="2" r:id="rId2"/>
+            <sheet name="${escapeXml(SpreadsheetSchema.SHEET_DAILY_SUMMARY)}" sheetId="1" r:id="rId1"/>
+            <sheet name="${escapeXml(SpreadsheetSchema.SHEET_FEEDING_SLOTS)}" sheetId="2" r:id="rId2"/>
           </sheets>
         </workbook>
     """.trimIndent()

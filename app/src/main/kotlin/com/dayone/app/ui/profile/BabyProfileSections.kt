@@ -581,7 +581,7 @@ internal fun BirthDateSection(
 
 @Composable
 internal fun HistoryDataManagementSection(
-    onOpenGoogleSheetsSync: () -> Unit,
+    onOpenDataManagement: () -> Unit,
 ) {
     val titleAutoSize = remember {
         TextAutoSize.StepBased(
@@ -597,7 +597,7 @@ internal fun HistoryDataManagementSection(
             style = MaterialTheme.typography.titleMedium,
         )
         Surface(
-            onClick = onOpenGoogleSheetsSync,
+            onClick = onOpenDataManagement,
             shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(

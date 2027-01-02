@@ -19,7 +19,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.dayone.app.data.backup.DataStoreBackupSettingsStore
 import com.dayone.app.data.local.AndroidBabyPhotoStore
 import com.dayone.app.data.local.DayOneDatabase
-import com.dayone.app.data.local.GoogleSheetsFileManager
+import com.dayone.app.data.local.ArchiveBackupManager
 import com.dayone.app.data.repository.DayOneRepositoryImpl
 import com.dayone.app.domain.backup.BackupAppSettingsSnapshot
 import com.dayone.app.domain.backup.BackupMetadataPayload
@@ -44,10 +44,10 @@ import com.dayone.app.domain.model.TimeSeriesMetric
 import com.dayone.app.domain.model.TimeSeriesPoint
 import com.dayone.app.domain.model.TimeSeriesRange
 import com.dayone.app.domain.model.WeightDisplay
-import com.dayone.app.domain.sheets.GoogleSheetsCodec
-import com.dayone.app.domain.sheets.ImportStrategy
-import com.dayone.app.domain.sheets.SheetsFileFormat
-import com.dayone.app.domain.sheets.SheetsParseResult
+import com.dayone.app.domain.spreadsheet.SpreadsheetExportFormatter
+import com.dayone.app.domain.spreadsheet.ImportStrategy
+import com.dayone.app.domain.spreadsheet.SpreadsheetFileFormat
+import com.dayone.app.domain.spreadsheet.SpreadsheetParseResult
 import com.dayone.app.domain.usecase.BackupZipUseCase
 import com.dayone.app.domain.usecase.ResetAllDataUseCase
 import com.dayone.app.ui.share.ChartShareInput
@@ -83,10 +83,10 @@ class BackupResetAndShareInstrumentedTest {
     private lateinit var database: DayOneDatabase
     private lateinit var repository: DayOneRepositoryImpl
     private lateinit var photoStore: AndroidBabyPhotoStore
-    private lateinit var fileManager: GoogleSheetsFileManager
+    private lateinit var fileManager: ArchiveBackupManager
     private lateinit var settingsStore: DataStoreBackupSettingsStore
     private lateinit var tempDataStoreDir: File
-    private val sheetsCodec = GoogleSheetsCodec()
+    private val sheetsCodec = SpreadsheetExportFormatter()
     private val zipCodec = BackupZipCodec()
 
     private val context
@@ -99,7 +99,7 @@ class BackupResetAndShareInstrumentedTest {
             .build()
         repository = DayOneRepositoryImpl(database.dayOneDao())
         photoStore = AndroidBabyPhotoStore(context)
-        fileManager = GoogleSheetsFileManager(context)
+        fileManager = ArchiveBackupManager(context)
         tempDataStoreDir = File(context.cacheDir, "ds_test_${UUID.randomUUID()}").apply { mkdirs() }
         val dataStore = PreferenceDataStoreFactory.create(
             corruptionHandler = DataStoreBackupSettingsStore.createCorruptionHandler(),
@@ -205,7 +205,7 @@ class BackupResetAndShareInstrumentedTest {
 
         // Attempt restore with undecodable baby_photo.jpg -> must fail without losing existing data/photo
         val corruptParsed = ParsedBackupZip(
-            sheetsImport = (sheetsCodec.parse(sheetsCodec.exportToXlsx(listOf(sampleDay(date.plusDays(1))))) as SheetsParseResult.Success).data,
+            sheetsImport = (sheetsCodec.parse(sheetsCodec.exportToXlsx(listOf(sampleDay(date.plusDays(1))))) as SpreadsheetParseResult.Success).data,
             metadata = BackupMetadataPayload(
                 exportedAtEpochMs = 2_000L,
                 profile = BackupProfileSnapshot(name = "Κατεστραμμένο", hasPhoto = true),
@@ -438,7 +438,7 @@ class BackupResetAndShareInstrumentedTest {
 
         // 3. Spreadsheet export share intent via FileProvider
         val csvBytes = sheetsCodec.exportToCsv(listOf(sampleDay(d16)))
-        val exported = fileManager.writeExportFile(csvBytes, SheetsFileFormat.CSV, d16).getOrThrow()
+        val exported = fileManager.writeExportFile(csvBytes, SpreadsheetFileFormat.CSV, d16).getOrThrow()
         val sheetChooser = fileManager.buildShareIntent(exported)
         assertFileProviderShareIntentGrantAndReadBack(
             chooserIntent = sheetChooser,

@@ -32,9 +32,9 @@ import com.dayone.app.ui.calendar.CALENDAR_TOP_BAR_PROFILE_TAG
 import com.dayone.app.ui.calendar.CALENDAR_TOP_BAR_THEME_TAG
 import com.dayone.app.ui.dayentry.STOOL_GAP_WARNING_BANNER_TAG
 import com.dayone.app.ui.dayentry.STOOL_GAP_WARNING_TEXT_TAG
-import com.dayone.app.ui.sheets.DRIVE_SYNC_CREATE_BUTTON_TEXT_TAG
-import com.dayone.app.ui.sheets.DRIVE_SYNC_OPT_IN_DIALOG_TAG
-import com.dayone.app.ui.sheets.DRIVE_SYNC_PICK_BUTTON_TEXT_TAG
+import com.dayone.app.ui.datamanagement.DRIVE_SYNC_CREATE_BUTTON_TEXT_TAG
+import com.dayone.app.ui.datamanagement.DRIVE_SYNC_OPT_IN_DIALOG_TAG
+import com.dayone.app.ui.datamanagement.DRIVE_SYNC_PICK_BUTTON_TEXT_TAG
 import com.dayone.app.ui.util.GreekFormatters
 import com.dayone.app.ui.welcome.WELCOME_BABY_PROFILE_BUTTON_TAG
 import com.dayone.app.ui.welcome.WELCOME_CALENDAR_BUTTON_TAG
