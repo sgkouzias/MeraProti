@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -65,6 +66,16 @@ internal fun WeightSection(
             OutlinedTextField(
                 value = uiState.weightGramsText,
                 onValueChange = onWeightGramsChange,
+                enabled = !uiState.isViewOnly,
+                readOnly = uiState.isViewOnly,
+                colors = OutlinedTextFieldDefaults.colors(
+                    disabledTextColor = MaterialTheme.colorScheme.onSurface,
+                    disabledBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                    disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    disabledSuffixColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    disabledSupportingTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    disabledPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
                 textStyle = MaterialTheme.typography.bodyLarge.tabularNumbers().copy(
                     fontWeight = FontWeight.SemiBold,
                 ),
@@ -112,10 +123,12 @@ internal fun WeightSection(
                     )
                 }
 
-                ClearMeasurementButton(
-                    label = "Καθαρισμός ζύγισης",
-                    onClick = onClearTodayWeight,
-                )
+                if (!uiState.isViewOnly) {
+                    ClearMeasurementButton(
+                        label = "Καθαρισμός ζύγισης",
+                        onClick = onClearTodayWeight,
+                    )
+                }
             }
         }
     }

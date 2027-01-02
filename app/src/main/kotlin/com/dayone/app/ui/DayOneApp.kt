@@ -603,6 +603,7 @@ private fun DayOneNavHost(
                             onUndoDeleteSlot = vm::onUndoDeleteSlot,
                             onDismissUndoDeleteSlot = vm::onDismissUndoDeleteSlot,
                             onClearSlotDialogError = vm::onClearSlotDialogError,
+                            onToggleViewOnly = vm::onToggleViewOnly,
                         )
                     }
 

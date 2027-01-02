@@ -13,6 +13,7 @@ import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,6 +66,16 @@ internal fun HeightSection(
             OutlinedTextField(
                 value = uiState.heightCmText,
                 onValueChange = onHeightCmChange,
+                enabled = !uiState.isViewOnly,
+                readOnly = uiState.isViewOnly,
+                colors = OutlinedTextFieldDefaults.colors(
+                    disabledTextColor = MaterialTheme.colorScheme.onSurface,
+                    disabledBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                    disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    disabledSuffixColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    disabledSupportingTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    disabledPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
                 textStyle = MaterialTheme.typography.bodyLarge.tabularNumbers().copy(
                     fontWeight = FontWeight.SemiBold,
                 ),
@@ -144,10 +155,12 @@ internal fun HeightSection(
                     )
                 }
 
-                ClearMeasurementButton(
-                    label = "Καθαρισμός ύψους",
-                    onClick = onClearTodayHeight,
-                )
+                if (!uiState.isViewOnly) {
+                    ClearMeasurementButton(
+                        label = "Καθαρισμός ύψους",
+                        onClick = onClearTodayHeight,
+                    )
+                }
             }
         }
     }

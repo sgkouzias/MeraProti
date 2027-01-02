@@ -109,6 +109,7 @@ data class DayEntryUiState(
     val editingSlot: FeedingSlot? = null,
     val slotDialogError: String? = null,
     val pendingUndoDeletedSlot: PendingDeletedFeedingSlot? = null,
+    val isViewOnly: Boolean = false,
 ) {
     val hasBreastMilk: Boolean
         get() = hasBreastMilkInSlots(feedingSlots)
@@ -245,6 +246,7 @@ class DayEntryViewModel(
         DayEntryUiState(
             date = restoredInitialDate,
             today = LocalDate.now(clock),
+            isViewOnly = savedStateHandle.get<Boolean>(KEY_VIEW_ONLY) == true,
         ),
     )
     val uiState: StateFlow<DayEntryUiState> = _uiState.asStateFlow()
@@ -439,6 +441,8 @@ class DayEntryViewModel(
         savedStateHandle[KEY_SESSION_ID] = sessionId
         onSelectDate(date)
         if (openAddSlotDialog) {
+            // Explicit quick-add entry (e.g. Welcome shortcut) leaves view-only mode so logging works.
+            onSetViewOnly(false)
             viewModelScope.launch {
                 val resolvedLatest = latestRecordedFeedingType
                     ?: runCatching { repository.observeLatestFeedingSlot().first()?.feedingType }
@@ -449,6 +453,34 @@ class DayEntryViewModel(
                 if (activeSessionId == sessionId) {
                     onOpenAddSlotDialog()
                 }
+            }
+        }
+    }
+
+    /** Toggles read-only inspection mode (`view_only`), persisted across recreation via [savedStateHandle]. */
+    fun onToggleViewOnly() {
+        onSetViewOnly(!_uiState.value.isViewOnly)
+    }
+
+    /**
+     * Enables or disables read-only mode (`view_only`) without mutating persisted database rows.
+     *
+     * When enabled, dismisses any open feeding-slot dialog and clears pending Undo Snackbar state
+     * so no accidental mutations can be triggered while inspecting an entry.
+     */
+    fun onSetViewOnly(enabled: Boolean) {
+        savedStateHandle[KEY_VIEW_ONLY] = enabled
+        _uiState.update { current ->
+            if (enabled) {
+                current.copy(
+                    isViewOnly = true,
+                    isSlotDialogOpen = false,
+                    editingSlot = null,
+                    slotDialogError = null,
+                    pendingUndoDeletedSlot = null,
+                )
+            } else {
+                current.copy(isViewOnly = false)
             }
         }
     }
@@ -561,11 +593,13 @@ class DayEntryViewModel(
     }
 
     fun onUrineCountChange(newCount: Int) {
+        if (_uiState.value.isViewOnly) return
         val clamped = newCount.coerceIn(DayOneValidator.MIN_DIAPER_COUNT, DayOneValidator.MAX_DIAPER_COUNT)
         persistDiaperCount(targetUrine = clamped)
     }
 
     fun onStoolCountChange(newCount: Int) {
+        if (_uiState.value.isViewOnly) return
         val clamped = newCount.coerceIn(DayOneValidator.MIN_DIAPER_COUNT, DayOneValidator.MAX_DIAPER_COUNT)
         persistDiaperCount(targetStool = clamped)
     }
@@ -692,6 +726,7 @@ class DayEntryViewModel(
     }
 
     fun onWeightGramsChange(raw: String) {
+        if (_uiState.value.isViewOnly) return
         val filtered = raw.filter { it.isDigit() || it == '.' || it == ',' }
         hasUnsavedWeightEdit = true
         _uiState.update { current ->
@@ -707,6 +742,7 @@ class DayEntryViewModel(
     }
 
     fun onClearTodayWeight() {
+        if (_uiState.value.isViewOnly) return
         viewModelScope.launch {
             val state = _uiState.value
             val preservedHeightMm = latestPersistedRecord?.heightMm
@@ -763,6 +799,7 @@ class DayEntryViewModel(
     }
 
     fun onHeightCmChange(raw: String) {
+        if (_uiState.value.isViewOnly) return
         val filtered = raw.filter { it.isDigit() || it == '.' || it == ',' }
         hasUnsavedHeightEdit = true
         _uiState.update { current ->
@@ -785,6 +822,7 @@ class DayEntryViewModel(
     }
 
     fun onClearTodayHeight() {
+        if (_uiState.value.isViewOnly) return
         viewModelScope.launch {
             val state = _uiState.value
             val preservedWeight = latestPersistedRecord?.weightGrams
@@ -843,7 +881,7 @@ class DayEntryViewModel(
     }
 
     fun onSaveRecord() {
-        if (isSavingRecord) return
+        if (_uiState.value.isViewOnly || isSavingRecord) return
         isSavingRecord = true
         viewModelScope.launch {
             try {
@@ -959,6 +997,7 @@ class DayEntryViewModel(
 
     fun onOpenAddSlotDialog() {
         val state = _uiState.value
+        if (state.isViewOnly) return
         val now = LocalTime.now(clock)
         val defaultType = latestRecordedFeedingType
             ?: state.feedingSlots.lastOrNull()?.feedingType
@@ -981,6 +1020,7 @@ class DayEntryViewModel(
     }
 
     fun onOpenEditSlotDialog(slot: FeedingSlot) {
+        if (_uiState.value.isViewOnly) return
         _uiState.update {
             it.copy(
                 isSlotDialogOpen = true,
@@ -1011,7 +1051,7 @@ class DayEntryViewModel(
         amountMlRaw: String,
         note: String,
     ) {
-        if (isSavingSlot) return
+        if (_uiState.value.isViewOnly || isSavingSlot) return
         val stateSnapshot = _uiState.value
         val editing = stateSnapshot.editingSlot ?: return
         isSavingSlot = true
@@ -1117,6 +1157,7 @@ class DayEntryViewModel(
     }
 
     fun onDeleteSlot(slotId: Long) {
+        if (_uiState.value.isViewOnly) return
         viewModelScope.launch {
             val state = _uiState.value
             val deletedSlot = state.feedingSlots.firstOrNull { it.id == slotId }
@@ -1150,6 +1191,7 @@ class DayEntryViewModel(
     }
 
     fun onUndoDeleteSlot(slot: FeedingSlot) {
+        if (_uiState.value.isViewOnly) return
         viewModelScope.launch {
             _uiState.update { it.copy(pendingUndoDeletedSlot = null) }
             val result = try {
@@ -1294,6 +1336,7 @@ class DayEntryViewModel(
     companion object {
         internal const val KEY_DATE = "day_entry_date"
         internal const val KEY_SESSION_ID = "day_entry_session_id"
+        internal const val KEY_VIEW_ONLY = "day_entry_view_only"
         internal const val DIAPER_SAVE_FAILED_MESSAGE =
             "Δεν ήταν δυνατή η αποθήκευση. Δοκιμάστε ξανά."
         internal const val RECORD_SAVE_FAILED_MESSAGE =

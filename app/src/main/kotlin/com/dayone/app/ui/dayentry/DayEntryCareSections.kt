@@ -253,6 +253,7 @@ internal fun DiapersSection(
     onUrineCountChange: (Int) -> Unit,
     onStoolCountChange: (Int) -> Unit,
     stoolGapWarningMessage: String? = null,
+    isViewOnly: Boolean = false,
 ) {
     DayOneSectionCard {
         Column(
@@ -271,6 +272,7 @@ internal fun DiapersSection(
                 count = urineCount,
                 accentContainer = MaterialTheme.dayOneColors.urineContainer,
                 onAccentContainer = MaterialTheme.dayOneColors.onUrineContainer,
+                isViewOnly = isViewOnly,
                 onDecrement = { onUrineCountChange((urineCount - 1).coerceAtLeast(0)) },
                 onIncrement = { onUrineCountChange(urineCount + 1) },
             )
@@ -284,6 +286,7 @@ internal fun DiapersSection(
                 count = stoolCount,
                 accentContainer = MaterialTheme.dayOneColors.stoolContainer,
                 onAccentContainer = MaterialTheme.dayOneColors.onStoolContainer,
+                isViewOnly = isViewOnly,
                 onDecrement = { onStoolCountChange((stoolCount - 1).coerceAtLeast(0)) },
                 onIncrement = { onStoolCountChange(stoolCount + 1) },
             )
@@ -350,6 +353,7 @@ private fun DiaperCounterRow(
     count: Int,
     accentContainer: Color,
     onAccentContainer: Color,
+    isViewOnly: Boolean,
     onDecrement: () -> Unit,
     onIncrement: () -> Unit,
 ) {
@@ -411,7 +415,7 @@ private fun DiaperCounterRow(
                     haptic.performSelectionTick()
                     onDecrement()
                 },
-                enabled = count > 0,
+                enabled = !isViewOnly && count > 0,
                 interactionSource = decInteraction,
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -420,6 +424,7 @@ private fun DiaperCounterRow(
                     .graphicsLayer {
                         scaleX = decScale
                         scaleY = decScale
+                        alpha = if (isViewOnly) 0.35f else 1f
                     },
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -460,6 +465,7 @@ private fun DiaperCounterRow(
                     haptic.performSelectionTick()
                     onIncrement()
                 },
+                enabled = !isViewOnly,
                 interactionSource = incInteraction,
                 shape = RoundedCornerShape(12.dp),
                 color = accentContainer,
@@ -468,6 +474,7 @@ private fun DiaperCounterRow(
                     .graphicsLayer {
                         scaleX = incScale
                         scaleY = incScale
+                        alpha = if (isViewOnly) 0.35f else 1f
                     },
             ) {
                 Box(contentAlignment = Alignment.Center) {

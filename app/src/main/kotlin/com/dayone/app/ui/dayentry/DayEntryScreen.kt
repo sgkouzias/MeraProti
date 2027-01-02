@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Summarize
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -57,9 +58,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -82,12 +88,15 @@ import com.dayone.app.ui.theme.dayOneScaffoldWindowInsets
 import com.dayone.app.ui.theme.dayOneTopAppBarWindowInsets
 import com.dayone.app.ui.theme.performSegmentSwitch
 import com.dayone.app.ui.theme.performSelectionTick
+import com.dayone.app.ui.theme.resolveDayOneInfoBannerStyle
 import com.dayone.app.ui.theme.tabularNumbers
 import com.dayone.app.ui.util.GreekFormatters
 import java.time.LocalDate
 
 internal const val DAY_ENTRY_FEEDBACK_BANNER_TAG = "day_entry_feedback_banner"
 internal const val DAY_ENTRY_SAVE_BUTTON_TAG = "day_entry_save_button"
+internal const val DAY_ENTRY_VIEW_ONLY_BUTTON_TAG = "day_entry_view_only_button"
+internal const val DAY_ENTRY_VIEW_ONLY_BANNER_TAG = "day_entry_view_only_banner"
 
 /**
  * Daily care entry screen for a single date, hosting feeding slots, breast-milk/supplement summary,
@@ -115,6 +124,7 @@ fun DayEntryScreen(
     onUndoDeleteSlot: (FeedingSlot) -> Unit = {},
     onDismissUndoDeleteSlot: (Long) -> Unit = {},
     onClearSlotDialogError: () -> Unit = {},
+    onToggleViewOnly: () -> Unit = {},
 ) {
     var showShareDialog by rememberSaveable { mutableStateOf(false) }
     var pendingNavigationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -122,8 +132,8 @@ fun DayEntryScreen(
     val layoutDirection = LocalLayoutDirection.current
 
     val pendingUndo = uiState.pendingUndoDeletedSlot
-    LaunchedEffect(pendingUndo?.eventId) {
-        if (pendingUndo != null) {
+    LaunchedEffect(pendingUndo?.eventId, uiState.isViewOnly) {
+        if (pendingUndo != null && !uiState.isViewOnly) {
             snackbarHostState.currentSnackbarData?.dismiss()
             val timeText = GreekFormatters.formatTimeMinutes(pendingUndo.slot.timeMinutesOfDay)
             val result = snackbarHostState.showSnackbar(
@@ -140,14 +150,14 @@ fun DayEntryScreen(
     }
 
     fun requestNavigation(action: () -> Unit) {
-        if (uiState.hasUnsavedChanges) {
+        if (uiState.hasUnsavedChanges && !uiState.isViewOnly) {
             pendingNavigationAction = action
         } else {
             action()
         }
     }
 
-    BackHandler(enabled = uiState.hasUnsavedChanges) {
+    BackHandler(enabled = uiState.hasUnsavedChanges && !uiState.isViewOnly) {
         pendingNavigationAction = onBack
     }
 
@@ -175,9 +185,11 @@ fun DayEntryScreen(
                 dayAgeLabel = uiState.dayAgeLabel,
                 isBeforeBirthDate = uiState.isBeforeBirthDate,
                 hasUnsavedChanges = uiState.hasUnsavedChanges,
+                isViewOnly = uiState.isViewOnly,
                 windowInsets = dayOneTopAppBarWindowInsets(),
                 onBack = { requestNavigation(onBack) },
                 onSelectDate = { date -> requestNavigation { onSelectDate(date) } },
+                onToggleViewOnly = onToggleViewOnly,
                 onOpenSummary = { showShareDialog = true },
                 onSaveRecord = onSaveRecord,
             )
@@ -222,8 +234,19 @@ fun DayEntryScreen(
                 )
             }
 
+            RetainedAnimatedVisibility(
+                value = uiState.isViewOnly.takeIf { it },
+                enter = fadeIn(DayOneMotion.mediumTween()) + expandVertically(DayOneMotion.mediumTween()),
+                exit = fadeOut(DayOneMotion.exitTween()) + shrinkVertically(DayOneMotion.exitTween()),
+            ) {
+                ViewOnlyStatusBanner(
+                    modifier = Modifier.testTag(DAY_ENTRY_VIEW_ONLY_BANNER_TAG),
+                )
+            }
+
             FeedingSlotsSection(
                 slots = uiState.feedingSlots,
+                isViewOnly = uiState.isViewOnly,
                 onOpenAddSlot = onOpenAddSlot,
                 onOpenEditSlot = onOpenEditSlot,
                 onDeleteSlot = onDeleteSlot,
@@ -238,6 +261,7 @@ fun DayEntryScreen(
             DiapersSection(
                 urineCount = uiState.urineCount,
                 stoolCount = uiState.stoolCount,
+                isViewOnly = uiState.isViewOnly,
                 onUrineCountChange = onUrineCountChange,
                 onStoolCountChange = onStoolCountChange,
                 stoolGapWarningMessage = uiState.stoolGapWarningMessage,
@@ -257,7 +281,7 @@ fun DayEntryScreen(
         }
     }
 
-    if (uiState.isSlotDialogOpen && uiState.editingSlot != null) {
+    if (!uiState.isViewOnly && uiState.isSlotDialogOpen && uiState.editingSlot != null) {
         FeedingSlotDialog(
             initialSlot = uiState.editingSlot,
             existingSlots = uiState.feedingSlots,
@@ -332,9 +356,11 @@ private fun DayEntryTopBar(
     dayAgeLabel: String?,
     isBeforeBirthDate: Boolean,
     hasUnsavedChanges: Boolean,
+    isViewOnly: Boolean,
     windowInsets: WindowInsets,
     onBack: () -> Unit,
     onSelectDate: (LocalDate) -> Unit,
+    onToggleViewOnly: () -> Unit,
     onOpenSummary: () -> Unit,
     onSaveRecord: () -> Unit,
 ) {
@@ -476,6 +502,53 @@ private fun DayEntryTopBar(
             }
         },
         actions = {
+            val viewOnlyStyle = resolveDayOneInfoBannerStyle(MaterialTheme.dayOneColors.isDark)
+            // Keep CompactIconButton (Role.Button + explicit stateDescription, never toggleable)
+            // so existing assertions that DayEntryScreen has zero toggleable checkboxes stay valid.
+            CompactIconButton(
+                onClick = {
+                    haptic.performSegmentSwitch()
+                    onToggleViewOnly()
+                },
+                width = 48.dp,
+                height = 48.dp,
+                modifier = Modifier
+                    .testTag(DAY_ENTRY_VIEW_ONLY_BUTTON_TAG)
+                    .semantics {
+                        stateDescription = if (isViewOnly) {
+                            "Προβολή μόνο: Ενεργή"
+                        } else {
+                            "Προβολή μόνο: Ανενεργή"
+                        }
+                    },
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = if (isViewOnly) viewOnlyStyle.containerColor else Color.Transparent,
+                    border = if (isViewOnly) BorderStroke(1.dp, viewOnlyStyle.borderColor) else null,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Visibility,
+                            contentDescription = if (isViewOnly) {
+                                "Απενεργοποίηση προβολής μόνο"
+                            } else {
+                                "Ενεργοποίηση προβολής μόνο"
+                            },
+                            tint = if (isViewOnly) {
+                                viewOnlyStyle.iconTint
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                }
+            }
             CompactIconButton(
                 onClick = {
                     haptic.performSegmentSwitch()
@@ -494,7 +567,8 @@ private fun DayEntryTopBar(
             DayOneConfirmIconButton(
                 onClick = onSaveRecord,
                 contentDescription = "Αποθήκευση",
-                hasUnsavedChanges = hasUnsavedChanges,
+                enabled = !isViewOnly,
+                hasUnsavedChanges = if (isViewOnly) false else hasUnsavedChanges,
                 iconSize = 22.dp,
                 shape = CircleShape,
                 modifier = Modifier
@@ -504,6 +578,45 @@ private fun DayEntryTopBar(
             )
         },
     )
+}
+
+@Composable
+private fun ViewOnlyStatusBanner(
+    modifier: Modifier = Modifier,
+) {
+    val style = resolveDayOneInfoBannerStyle(MaterialTheme.dayOneColors.isDark)
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = style.containerColor,
+        border = BorderStroke(1.dp, style.borderColor),
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {
+                liveRegion = LiveRegionMode.Polite
+                stateDescription = "Λειτουργία προβολής μόνο ενεργή"
+            },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Visibility,
+                contentDescription = null,
+                tint = style.iconTint,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = "Προβολή μόνο — οι αλλαγές είναι απενεργοποιημένες.",
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                color = style.contentColor,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
 }
 
 @Composable

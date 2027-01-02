@@ -205,7 +205,7 @@ class EdgeToEdgeInsetsUiTest {
         composeRule.onNodeWithContentDescription("Πίσω στο ημερολόγιο").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Αποθήκευση").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Σύνοψη ημέρας").assertIsDisplayed()
-        composeRule.onNodeWithText("Χρονικά διαστήματα ταΐσματος")
+        composeRule.onNodeWithText("Έναρξη ταΐσματος")
             .performScrollTo()
             .assertIsDisplayed()
     }

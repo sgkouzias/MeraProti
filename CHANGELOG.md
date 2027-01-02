@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+## [1.2.12] - 2027-01-02
+
+- **Λειτουργία Προβολής μόνο (`view_only`) στην οθόνη καταγραφής (`DayEntryScreen`):** Προστέθηκε προσβάσιμο κουμπί/σύμβολο προβολής μόνο στο top bar (`DAY_ENTRY_VIEW_ONLY_BUTTON_TAG`, touch target `48dp × 48dp`, `Role.Button` με ρητά TalkBack `contentDescription`/`stateDescription` ώστε να μην εισάγεται toggleable checkbox) και διακριτικό status banner (`DAY_ENTRY_VIEW_ONLY_BANNER_TAG`). Όταν είναι ενεργό το `view_only`, αποκρύπτονται/απενεργοποιούνται τα κουμπιά επεξεργασίας/διαγραφής και «Προσθήκη ταΐσματος», οι μετρητές πανών (`-`/`+`), τα πεδία βάρους/ύψους, τα κουμπιά καθαρισμού μετρήσεων και το top-bar checkmark αποθήκευσης (ενώ εμφανίζονται read-only οι αποθηκευμένες σημειώσεις ταϊσμάτων), με αμυντικά guards και στο `DayEntryViewModel` και διατήρηση της κατάστασης σε `SavedStateHandle` / `ActivityScenario.recreate()`. Παραμένουν ενεργές η πλοήγηση (`←`, `<`, `>`), η σύνοψη/κοινοποίηση και το scroll.
+- **Μετονομασία κεφαλίδας ταϊσμάτων σε «Έναρξη ταΐσματος»:** Το label της ενότητας `FeedingSlotsSection` μετονομάστηκε από «Χρονικά διαστήματα ταΐσματος» σε **«Έναρξη ταΐσματος»** (διατηρώντας το badge πλήθους, τα `48dp` touch targets, το Snackbar «Διαγράφηκε τάισμα HH:mm · Αναίρεση» και αμετάβλητο το όνομα φύλλου `Χρονικά_Διαστήματα_Ταΐσματος` στα `.xlsx`/`.csv`/`.zip`).
+- **Έλεγχοι & έκδοση `1.2.12`:** Προστέθηκαν `DayEntryViewOnlyTest`, `V1212ViewOnlyModeUiTest` και `dayEntryViewOnlyModeSurvivesActivityRecreate` (μηδενικά `Thread.sleep`, ασφαλές Room teardown χωρίς disposable `dbExecutor`), ενημερώθηκε το `EdgeToEdgeInsetsUiTest`, επιβεβαιώθηκαν `testDebugUnitTest`, `lintDebug`, `lintRelease`, `compileDebugAndroidTestKotlin`, έγκυρα workflow YAMLs, `7/7` προστατευμένα `res/drawable*` `SHA-256` και μηδενικά προσωπικά ονόματα, και αναβαθμίστηκε η έκδοση σε `1.2.12` (`versionCode = 40`).
+
+**Full Changelog**: https://github.com/sgkouzias/MeraProti/compare/v1.2.11...v1.2.12
+
 ## [1.2.11] - 2027-01-02
 
 - **Σταθεροποίηση Room teardown & συγχρονισμού στα instrumented UI tests (Release #48):** Διορθώθηκε η ρίζα του crash `RejectedExecutionException` στο `androidx.room.TransactionExecutor.scheduleNext()` (που προέκυψε στο `V1210DuplicateFeedingTimeUiTest#newSlot_atDuplicateMinute_showsInlineTalkBackError_keepsDialogInput_andSavesOnFreeMinute` λόγω πρόωρου `dbExecutor.shutdown()` πριν το `database.close()`). Αφαιρέθηκε ο disposable per-test `ExecutorService` από τα `V1210DuplicateFeedingTimeUiTest`, `V126UiAndAccessibilityTest` και `DayEntrySmokeTest` (χρήση του default process-lifetime `ArchTaskExecutor` του Room), προστέθηκε `composeRule.runOnIdle { viewModelStore.clear() }` πριν το `database.close()`, και ενισχύθηκε ο ντετερμινιστικός συγχρονισμός σε `uiState` + `waitForIdle()` (μηδενικά `Thread.sleep`, ακέραια όλα τα assertions).

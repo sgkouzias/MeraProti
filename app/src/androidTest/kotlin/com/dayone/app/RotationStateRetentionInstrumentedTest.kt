@@ -30,6 +30,8 @@ import com.dayone.app.ui.calendar.CALENDAR_TOP_BAR_CHARTS_TAG
 import com.dayone.app.ui.calendar.CALENDAR_TOP_BAR_DATA_MANAGEMENT_TAG
 import com.dayone.app.ui.calendar.CALENDAR_TOP_BAR_PROFILE_TAG
 import com.dayone.app.ui.calendar.CALENDAR_TOP_BAR_THEME_TAG
+import com.dayone.app.ui.dayentry.DAY_ENTRY_VIEW_ONLY_BANNER_TAG
+import com.dayone.app.ui.dayentry.DAY_ENTRY_VIEW_ONLY_BUTTON_TAG
 import com.dayone.app.ui.dayentry.STOOL_GAP_WARNING_BANNER_TAG
 import com.dayone.app.ui.dayentry.STOOL_GAP_WARNING_TEXT_TAG
 import com.dayone.app.ui.datamanagement.DRIVE_SYNC_CREATE_BUTTON_TEXT_TAG
@@ -426,6 +428,34 @@ class RotationStateRetentionInstrumentedTest {
                 composeRule.onAllNodesWithTag(WELCOME_LOGO_CARD_TAG).fetchSemanticsNodes().isNotEmpty()
             }
             assertEquals(true, runBlocking { app.container.themePreferenceStore.getDarkThemeOverride() })
+        }
+    }
+
+    @Test
+    fun dayEntryViewOnlyModeSurvivesActivityRecreate() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithText("Σημερινή καταγραφή").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("Σημερινή καταγραφή").performClick()
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithTag(DAY_ENTRY_VIEW_ONLY_BUTTON_TAG).fetchSemanticsNodes().isNotEmpty()
+            }
+
+            composeRule.onNodeWithTag(DAY_ENTRY_VIEW_ONLY_BUTTON_TAG).performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag(DAY_ENTRY_VIEW_ONLY_BANNER_TAG).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag(DAY_ENTRY_VIEW_ONLY_BANNER_TAG).assertIsDisplayed()
+
+            scenario.recreate()
+
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithTag(DAY_ENTRY_VIEW_ONLY_BANNER_TAG).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag(DAY_ENTRY_VIEW_ONLY_BANNER_TAG).assertIsDisplayed()
+            composeRule.onNodeWithTag(DAY_ENTRY_VIEW_ONLY_BUTTON_TAG)
+                .assert(androidx.compose.ui.test.hasStateDescription("Προβολή μόνο: Ενεργή"))
         }
     }
 }

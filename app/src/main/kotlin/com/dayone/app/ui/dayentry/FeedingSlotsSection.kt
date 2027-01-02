@@ -43,8 +43,9 @@ import com.dayone.app.ui.theme.tabularNumbers
 import com.dayone.app.ui.util.GreekFormatters
 
 /**
- * Displays the chronological list of [FeedingSlot] entries for the selected day with add, edit,
- * and delete controls.
+ * Displays the chronological list of [FeedingSlot] entries for the selected day under the
+ * «Έναρξη ταΐσματος» header, hiding add/edit/delete controls and showing saved notes read-only
+ * when [isViewOnly] is enabled.
  */
 @Composable
 internal fun FeedingSlotsSection(
@@ -52,6 +53,7 @@ internal fun FeedingSlotsSection(
     onOpenAddSlot: () -> Unit,
     onOpenEditSlot: (FeedingSlot) -> Unit,
     onDeleteSlot: (Long) -> Unit,
+    isViewOnly: Boolean = false,
 ) {
     DayOneSectionCard {
         Column(
@@ -66,7 +68,7 @@ internal fun FeedingSlotsSection(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Χρονικά διαστήματα ταΐσματος",
+                    text = "Έναρξη ταΐσματος",
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f),
                 )
@@ -100,6 +102,7 @@ internal fun FeedingSlotsSection(
                             FeedingSlotRow(
                                 index = index,
                                 slot = slot,
+                                isViewOnly = isViewOnly,
                                 onEdit = { onOpenEditSlot(slot) },
                                 onDelete = { onDeleteSlot(slot.id) },
                             )
@@ -108,25 +111,27 @@ internal fun FeedingSlotsSection(
                 }
             }
 
-            OutlinedButton(
-                onClick = onOpenAddSlot,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "Προσθήκη ταΐσματος",
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    softWrap = false,
-                )
+            if (!isViewOnly) {
+                OutlinedButton(
+                    onClick = onOpenAddSlot,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Προσθήκη ταΐσματος",
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
             }
         }
     }
@@ -136,6 +141,7 @@ internal fun FeedingSlotsSection(
 private fun FeedingSlotRow(
     index: Int,
     slot: FeedingSlot,
+    isViewOnly: Boolean,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -212,38 +218,47 @@ private fun FeedingSlotRow(
                         )
                     }
                 }
-            }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(0.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CompactIconButton(
-                    onClick = onEdit,
-                    width = 48.dp,
-                    height = 48.dp,
-                    modifier = Modifier.testTag("feeding_slot_edit_${slot.id}"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Edit,
-                        contentDescription = "Επεξεργασία διαστήματος",
-                        modifier = Modifier.size(20.dp),
+                if (isViewOnly && slot.note.isNotBlank()) {
+                    Text(
+                        text = slot.note.trim(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                CompactIconButton(
-                    onClick = {
-                        haptic.performToggle(false)
-                        onDelete()
-                    },
-                    width = 48.dp,
-                    height = 48.dp,
-                    modifier = Modifier.testTag("feeding_slot_delete_${slot.id}"),
+            }
+            if (!isViewOnly) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(0.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = "Διαγραφή διαστήματος",
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(20.dp),
-                    )
+                    CompactIconButton(
+                        onClick = onEdit,
+                        width = 48.dp,
+                        height = 48.dp,
+                        modifier = Modifier.testTag("feeding_slot_edit_${slot.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = "Επεξεργασία διαστήματος",
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    CompactIconButton(
+                        onClick = {
+                            haptic.performToggle(false)
+                            onDelete()
+                        },
+                        width = 48.dp,
+                        height = 48.dp,
+                        modifier = Modifier.testTag("feeding_slot_delete_${slot.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Διαγραφή διαστήματος",
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
             }
         }
