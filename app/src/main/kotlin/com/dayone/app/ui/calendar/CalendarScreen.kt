@@ -237,6 +237,7 @@ fun CalendarScreen(
                         }
                     },
                     metrics = adaptiveMetrics,
+                    isActive = isActive,
                 )
 
                 MonthlySummaryCard(uiState = uiState, isDarkTheme = isDarkTheme)

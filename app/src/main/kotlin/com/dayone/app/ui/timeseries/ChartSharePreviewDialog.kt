@@ -44,17 +44,22 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dayone.app.ui.components.AutoSizeSingleLineText
 import com.dayone.app.ui.components.dayOnePrimaryCtaBorder
 import com.dayone.app.ui.components.dayOnePrimaryCtaButtonColors
+import com.dayone.app.ui.components.dayOneVerticalDismissSweep
 import com.dayone.app.ui.share.ChartShareInput
 import com.dayone.app.ui.share.DaySummaryShareManager
 import com.dayone.app.ui.share.RenderedChartSharePreview
 import com.dayone.app.ui.theme.performConfirm
+import com.dayone.app.ui.theme.performToggle
 import kotlinx.coroutines.launch
+
+internal const val CHART_SHARE_PREVIEW_DIALOG_TAG = "chart_share_preview_dialog"
 
 /**
  * Confirmation dialog displaying the exact rendered chart PNG before writing it to cache and
@@ -70,6 +75,7 @@ internal fun ChartSharePreviewDialog(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
+    val previewScrollState = rememberScrollState()
 
     var preview by remember(shareInput) { mutableStateOf<RenderedChartSharePreview?>(null) }
     var renderError by remember(shareInput) { mutableStateOf<String?>(null) }
@@ -99,6 +105,17 @@ internal fun ChartSharePreviewDialog(
         onDismissRequest = {
             if (!isWriting) onDismiss()
         },
+        modifier = Modifier
+            .testTag(CHART_SHARE_PREVIEW_DIALOG_TAG)
+            // Non-destructive preview overlay: allow swipe-down dismiss when idle and at scroll top.
+            .dayOneVerticalDismissSweep(
+                enabled = !isWriting,
+                canStartDismiss = { previewScrollState.value == 0 },
+                onDismiss = {
+                    haptic.performToggle(false)
+                    onDismiss()
+                },
+            ),
         shape = RoundedCornerShape(24.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
@@ -183,7 +200,7 @@ internal fun ChartSharePreviewDialog(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .verticalScroll(rememberScrollState())
+                                    .verticalScroll(previewScrollState)
                                     .padding(6.dp),
                             ) {
                                 Image(

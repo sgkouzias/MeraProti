@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.dayone.app.R
 import com.dayone.app.ui.components.AutoSizeSingleLineText
+import com.dayone.app.ui.components.dayOneHorizontalSweepNavigation
 import com.dayone.app.ui.theme.DayOneMotion
 import com.dayone.app.ui.theme.NightSunContainer
 import com.dayone.app.ui.theme.SunAmber
@@ -85,6 +86,8 @@ import com.dayone.app.ui.theme.performToggle
 import com.dayone.app.ui.theme.tabularNumbers
 import com.dayone.app.ui.util.GreekFormatters
 import java.time.LocalDate
+
+internal const val CALENDAR_MONTH_CARD_TAG = "calendar_month_card"
 
 /**
  * Renders the 7-column monthly calendar card with month navigation, unified tap/long-press/drag
@@ -106,6 +109,7 @@ internal fun ClassicMonthlyCalendarCard(
     onClearSelection: () -> Unit,
     onFutureDateTap: () -> Unit = {},
     metrics: CalendarAdaptiveMetrics = CalendarAdaptiveMetrics.CompactPortraitDefault,
+    isActive: Boolean = true,
 ) {
     val haptic = LocalHapticFeedback.current
     val currentIsSelectionMode by rememberUpdatedState(uiState.isSelectionMode)
@@ -137,7 +141,29 @@ internal fun ClassicMonthlyCalendarCard(
             MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = if (isDarkTheme) 0.dp else 1.dp),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(CALENDAR_MONTH_CARD_TAG)
+            // Horizontal month sweep respects the birth-month lower bound (canNavigatePreviousMonth),
+            // disables itself during multi-day drag selection or when hidden behind an overlay,
+            // protects system edge back gestures, and keeps < / > / Σήμερα controls visible.
+            .dayOneHorizontalSweepNavigation(
+                enabled = isActive && !uiState.isSelectionMode,
+                canSwipePrevious = uiState.canNavigatePreviousMonth,
+                canSwipeNext = true,
+                onSwipePrevious = {
+                    if (uiState.canNavigatePreviousMonth) {
+                        haptic.performSelectionTick()
+                        highlightTodayOnReturn = false
+                        onPreviousMonth()
+                    }
+                },
+                onSwipeNext = {
+                    haptic.performSelectionTick()
+                    highlightTodayOnReturn = false
+                    onNextMonth()
+                },
+            ),
     ) {
         Column(
             modifier = Modifier

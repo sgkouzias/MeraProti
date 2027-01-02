@@ -56,10 +56,12 @@ import com.dayone.app.ui.share.RenderedSummarySharePreview
 import com.dayone.app.ui.share.SummarySharePayload
 import com.dayone.app.ui.theme.dayOneAnimateContentSize
 import com.dayone.app.ui.theme.performConfirm
+import com.dayone.app.ui.theme.performToggle
 import kotlinx.coroutines.launch
 import java.io.File
 
 private const val PREVIEW_LOG_TAG = "SummarySharePreview"
+internal const val SUMMARY_SHARE_PREVIEW_DIALOG_TAG = "summary_share_preview_dialog"
 
 /**
  * Confirmation dialog displaying the exact rendered summary PNG before writing it to cache and
@@ -87,6 +89,7 @@ fun SummarySharePreviewDialog(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
+    val previewScrollState = rememberScrollState()
 
     val privacyOptions = remember(includeBabyName, includeNotes) {
         SummarySharePrivacyOptions(
@@ -135,6 +138,17 @@ fun SummarySharePreviewDialog(
         onDismissRequest = {
             if (!isWriting) onDismiss()
         },
+        modifier = Modifier
+            .testTag(SUMMARY_SHARE_PREVIEW_DIALOG_TAG)
+            // Non-destructive preview overlay: allow swipe-down dismiss when idle and at scroll top.
+            .dayOneVerticalDismissSweep(
+                enabled = !isWriting,
+                canStartDismiss = { previewScrollState.value == 0 },
+                onDismiss = {
+                    haptic.performToggle(false)
+                    onDismiss()
+                },
+            ),
         shape = RoundedCornerShape(24.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
@@ -236,7 +250,7 @@ fun SummarySharePreviewDialog(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .verticalScroll(rememberScrollState())
+                                    .verticalScroll(previewScrollState)
                                     .padding(6.dp),
                             ) {
                                 Image(

@@ -77,7 +77,11 @@ import com.dayone.app.ui.share.SummarySharePayload
 import com.dayone.app.ui.theme.DayOneMotion
 import com.dayone.app.ui.theme.dayOneAnimateContentSize
 import com.dayone.app.ui.theme.performConfirm
+import com.dayone.app.ui.theme.performToggle
 import com.dayone.app.ui.theme.tabularNumbers
+
+internal const val SUMMARY_SHARE_DIALOG_TAG = "summary_share_dialog"
+internal const val SUMMARY_SHARE_FORMAT_DIALOG_TAG = "summary_share_format_dialog"
 
 /**
  * Displays a formatted plain-text summary preview with clipboard copy and `ACTION_SEND` sharing.
@@ -145,12 +149,24 @@ fun SummaryShareDialog(
     var lastShareClickMs by remember { mutableLongStateOf(0L) }
     var showShareFormatDialog by rememberSaveable { mutableStateOf(false) }
     var showImagePreviewDialog by rememberSaveable { mutableStateOf(false) }
+    val previewScrollState = rememberScrollState()
     val displayText = remember(effectiveSummaryText, boldLineCount) {
         buildStyledSummaryText(effectiveSummaryText, boldLineCount)
     }
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier
+            .testTag(SUMMARY_SHARE_DIALOG_TAG)
+            // Safe vertical swipe-down dismiss for read-only preview overlay (only when at top).
+            .dayOneVerticalDismissSweep(
+                enabled = true,
+                canStartDismiss = { previewScrollState.value == 0 },
+                onDismiss = {
+                    haptic.performToggle(false)
+                    onDismiss()
+                },
+            ),
         shape = RoundedCornerShape(24.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
@@ -208,7 +224,7 @@ fun SummaryShareDialog(
                             style = baseStyle,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier
-                                .verticalScroll(rememberScrollState())
+                                .verticalScroll(previewScrollState)
                                 .padding(14.dp),
                         )
                     } else {
@@ -222,14 +238,14 @@ fun SummaryShareDialog(
                                 style = baseStyle,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier
-                                    .verticalScroll(rememberScrollState())
+                                    .verticalScroll(previewScrollState)
                                     .padding(14.dp),
                             )
                         } else {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .verticalScroll(rememberScrollState())
+                                    .verticalScroll(previewScrollState)
                                     .padding(14.dp),
                             ) {
                                 for (index in 0..lastSingleLineIndex) {
@@ -516,10 +532,22 @@ fun DaySummaryShareFormatDialog(
     onDismiss: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
+    val bodyScrollState = rememberScrollState()
     AlertDialog(
         onDismissRequest = {
             if (!isRenderingImage) onDismiss()
         },
+        modifier = Modifier
+            .testTag(SUMMARY_SHARE_FORMAT_DIALOG_TAG)
+            // Safe vertical swipe-down dismiss when chooser is idle and scrolled to top.
+            .dayOneVerticalDismissSweep(
+                enabled = !isRenderingImage,
+                canStartDismiss = { bodyScrollState.value == 0 },
+                onDismiss = {
+                    haptic.performToggle(false)
+                    onDismiss()
+                },
+            ),
         shape = RoundedCornerShape(24.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
@@ -552,7 +580,7 @@ fun DaySummaryShareFormatDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(bodyScrollState)
                     .dayOneAnimateContentSize(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {

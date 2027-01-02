@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -59,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -79,6 +81,7 @@ import com.dayone.app.ui.components.DayOneConfirmIconButton
 import com.dayone.app.ui.components.DayOneFeedbackBanner
 import com.dayone.app.ui.components.RetainedAnimatedVisibility
 import com.dayone.app.ui.components.SummaryShareDialog
+import com.dayone.app.ui.components.dayOneHorizontalSweepNavigation
 import com.dayone.app.ui.share.SummarySharePayload
 import com.dayone.app.ui.theme.DayOneMotion
 import com.dayone.app.ui.theme.SunAmber
@@ -97,6 +100,7 @@ internal const val DAY_ENTRY_FEEDBACK_BANNER_TAG = "day_entry_feedback_banner"
 internal const val DAY_ENTRY_SAVE_BUTTON_TAG = "day_entry_save_button"
 internal const val DAY_ENTRY_VIEW_ONLY_BUTTON_TAG = "day_entry_view_only_button"
 internal const val DAY_ENTRY_VIEW_ONLY_BANNER_TAG = "day_entry_view_only_banner"
+internal const val DAY_ENTRY_CONTENT_TAG = "day_entry_content"
 
 /**
  * Daily care entry screen for a single date, hosting feeding slots, breast-milk/supplement summary,
@@ -130,6 +134,16 @@ fun DayEntryScreen(
     var pendingNavigationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val layoutDirection = LocalLayoutDirection.current
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    val isImeVisible = WindowInsets.ime.getBottom(density) > 0
+    val canSwipeNextDay = uiState.date.isBefore(uiState.today)
+    // Allow horizontal day sweep during read-only view_only browsing too, but disable whenever the
+    // IME or any modal dialog is open so text entry and validation flows are never disturbed.
+    val isDaySweepEnabled = !isImeVisible &&
+        !uiState.isSlotDialogOpen &&
+        !showShareDialog &&
+        pendingNavigationAction == null
 
     val pendingUndo = uiState.pendingUndoDeletedSlot
     LaunchedEffect(pendingUndo?.eventId, uiState.isViewOnly) {
@@ -207,6 +221,25 @@ fun DayEntryScreen(
                 // so the system navigation bar height is not applied twice when the keyboard opens.
                 .consumeWindowInsets(PaddingValues(bottom = innerPadding.calculateBottomPadding()))
                 .imePadding()
+                .testTag(DAY_ENTRY_CONTENT_TAG)
+                // Deliberate horizontal sweep supplements (never replaces) visible < / > / ← buttons.
+                // Guards edge-to-edge system back, IME, open dialogs, unsaved weight/height drafts
+                // (via requestNavigation), and future dates, while leaving slots free of swipe-to-delete.
+                .dayOneHorizontalSweepNavigation(
+                    enabled = isDaySweepEnabled,
+                    canSwipePrevious = true,
+                    canSwipeNext = canSwipeNextDay,
+                    onSwipePrevious = {
+                        haptic.performSelectionTick()
+                        requestNavigation { onSelectDate(uiState.date.minusDays(1)) }
+                    },
+                    onSwipeNext = {
+                        if (canSwipeNextDay) {
+                            haptic.performSelectionTick()
+                            requestNavigation { onSelectDate(uiState.date.plusDays(1)) }
+                        }
+                    },
+                )
                 .verticalScroll(rememberScrollState())
                 .padding(
                     start = 16.dp,

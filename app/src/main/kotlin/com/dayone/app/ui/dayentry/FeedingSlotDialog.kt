@@ -231,6 +231,8 @@ internal fun FeedingSlotDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        // Intentionally omit swipe-down dismissal: this dialog holds user drafts and inline
+        // validation errors (ml > 500, duplicate HH:mm) that must never be lost accidentally.
         shape = RoundedCornerShape(24.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {

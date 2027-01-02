@@ -84,3 +84,13 @@
 ### Compatibility Shim & Κρίσιμα Invariants
 - **Legacy Route Shim:** Το `decodeDayOneRoute` στο `DayOneRoute.kt` δέχεται τόσο `"data_management"` όσο και το παλαιό token `"google_sheets_sync"` (από saved state εκδόσεων `<= v1.2.8`), αποδίδοντας και τα δύο στο `DayOneRoute.DataManagement`.
 - **Αμετάβλητα Invariants:** Ο διαχωρισμός του `meraproti-sync.json` από τα backup `.zip`, η εξαίρεση φωτογραφιών από sync, τα ελληνικά ονόματα φύλλων/στηλών (`Ημερήσια_Σύνοψη`, `Χρονικά_Διαστήματα_Ταΐσματος`), το Room schema (`v1`–`v7`), το `ml` disallow στον μητρικό θηλασμό και όλα τα security/CI gates παραμένουν πλήρως ανέπαφα.
+
+## 7. Κανόνες Ασφαλούς Πλοήγησης Sweep (`v1.2.13`)
+
+Η έκδοση `v1.2.13` (`versionCode = 41`) εισάγει το κοινό `ui/components/DayOneSweepGestures.kt` με συντηρητικά κατώφλια ώστε η πλοήγηση με sweep να λειτουργεί συμπληρωματικά χωρίς ακούσιες μεταβάσεις ή απώλεια δεδομένων:
+
+- **Κατώφλια οριζόντιου sweep (ημέρες / μήνες):** dead zone `40.dp` (σκληρό όριο ανεξαρτήτως ταχύτητας, ασφαλές για `fontScale 1.5f`), αναλογικό όριο απόστασης `20%` πλάτους clamped σε `64–96.dp`, ταχύτητα flick `450.dp/s` (ίδια φορά με `totalDx`), λόγος κυριαρχίας άξονα `1.6x` (άμεση παραχώρηση σε κάθετο scroll) και απόρριψη multi-touch.
+- **Προστασία Edge-to-Edge System Back & IME:** ζώνη αποκλεισμού άκρων `maxOf(24.dp, WindowInsets.systemGestures)` αριστερά/δεξιά· στο `DayEntryScreen` το sweep απενεργοποιείται όταν το πληκτρολόγιο (IME) ή κάποιος διάλογος είναι ανοιχτός, ενώ παραμένει ενεργό στο `view_only` για read-only περιήγηση. Διατηρούνται πάντα ορατά τα κουμπιά `<` / `>` / `←` και «Σήμερα».
+- **Αυστηρό όριο μήνα γέννησης (Birth-Month Clamp):** στο `CalendarScreen` (`ClassicMonthlyCalendarCard`) το sweep δεσμεύεται από το `canNavigatePreviousMonth` (χωρίς μετάβαση πριν από τον μήνα γέννησης) και απενεργοποιείται κατά τη λειτουργία πολλαπλής επιλογής ημερών (`isSelectionMode`) ή όταν η οθόνη δεν είναι ενεργή.
+- **Κάθετο swipe-down μόνο σε μη-καταστροφικές προεπισκοπήσεις:** ενεργό μέσω `PointerEventPass.Final` (dead zone `44.dp`, απόσταση `72.dp`, ταχύτητα `500.dp/s`, λόγος `1.6x`, μόνο όταν το scroll ξεκινά και παραμένει στο `0`) αποκλειστικά στα `SummaryShareDialog`, `DaySummaryShareFormatDialog`, `SummarySharePreviewDialog` και `ChartSharePreviewDialog`.
+- **Ρητές εξαιρέσεις:** **κανένα** swipe-to-delete στα slots ταΐσματος, **κανένα** swipe-down σε dialogs εισαγωγής/επικύρωσης (`FeedingSlotDialog`), σύγκρουσης ή καταστροφικού reset, καμία παρεμβολή στο οριζόντιο scroll/scrubbing των γραφημάτων ή στα πεδία με `imePadding()`, και **κανένα** sweep για εναλλαγή `view_only` ή θέματος.
