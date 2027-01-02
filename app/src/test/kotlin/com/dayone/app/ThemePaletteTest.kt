@@ -1,8 +1,10 @@
 package com.dayone.app
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import com.dayone.app.ui.calendar.resolveMonthlyMeasurementCardStyle
 import com.dayone.app.ui.theme.BrandGold
 import com.dayone.app.ui.theme.BrandLogoGold
 import com.dayone.app.ui.theme.BrandLogoGoldLight
@@ -343,6 +345,30 @@ class ThemePaletteTest {
             assertEquals(scheme.errorContainer, error.containerColor)
             assertEquals(scheme.onErrorContainer, error.contentColor)
             assertWcagAa("$themeName error banner text", error.contentColor, error.containerColor)
+        }
+    }
+
+    @Test
+    fun `monthly summary measurement card uses neutral navy-slate surface without heavy green and satisfies WCAG contrast`() {
+        listOf(
+            Triple("Light", false, DayOneLightExtendedColors),
+            Triple("Dark", true, DayOneDarkExtendedColors),
+        ).forEach { (themeName, isDark, ext) ->
+            val style = resolveMonthlyMeasurementCardStyle(isDarkTheme = isDark)
+            assertEquals(resolveDayOneInfoBannerStyle(isDark), style)
+            assertTrue(
+                "$themeName monthly measurement card must be navy-slate (blue >= green)",
+                style.containerColor.blue >= style.containerColor.green,
+            )
+            assertTrue("$themeName monthly card must not use weightContainer", style.containerColor != ext.weightContainer)
+            assertTrue("$themeName monthly card must not use NightSageContainer", style.containerColor != NightSageContainer)
+            assertTrue("$themeName monthly card must not use SoftSageContainer", style.containerColor != SoftSageContainer)
+            assertTrue("$themeName monthly card border must differ from container", style.borderColor != style.containerColor)
+            assertWcagAaa("$themeName monthly card primary text", style.contentColor, style.containerColor)
+            val compositedSubtitle = style.contentColor.copy(alpha = 0.85f).compositeOver(style.containerColor)
+            assertWcagAaa("$themeName monthly card subtitle text", compositedSubtitle, style.containerColor)
+            assertWcagAa("$themeName monthly card weight icon", ext.weight, style.containerColor)
+            assertWcagAa("$themeName monthly card height icon", ext.height, style.containerColor)
         }
     }
 

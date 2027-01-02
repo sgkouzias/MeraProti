@@ -35,7 +35,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +51,7 @@ import com.dayone.app.ui.components.DayOneSectionCard
 import com.dayone.app.ui.theme.DayOneMotion
 import com.dayone.app.ui.theme.dayOneAnimateContentSize
 import com.dayone.app.ui.theme.dayOneColors
+import com.dayone.app.ui.theme.resolveDayOneInfoBannerStyle
 import com.dayone.app.ui.theme.styleLeadingMetric
 import com.dayone.app.ui.theme.styleWeightGramsAndKg
 import com.dayone.app.ui.theme.tabularNumbers
@@ -190,15 +190,11 @@ internal fun SelectedDayDetailCard(
                     MeasurementBadgeChip(
                         visible = showWeightBadge,
                         text = "Καταγεγραμμένη ζύγιση",
-                        containerColor = MaterialTheme.dayOneColors.weightContainer,
-                        contentColor = MaterialTheme.dayOneColors.onWeightContainer,
                     )
 
                     MeasurementBadgeChip(
                         visible = showHeightBadge,
                         text = "Καταγεγραμμένη μέτρηση ύψους",
-                        containerColor = MaterialTheme.dayOneColors.heightContainer,
-                        contentColor = MaterialTheme.dayOneColors.onHeightContainer,
                     )
 
                     if (!isFuturePoint) {
@@ -233,9 +229,8 @@ internal fun SelectedDayDetailCard(
 private fun MeasurementBadgeChip(
     visible: Boolean,
     text: String,
-    containerColor: Color,
-    contentColor: Color,
 ) {
+    val style = resolveDayOneInfoBannerStyle(MaterialTheme.dayOneColors.isDark)
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(DayOneMotion.fastTween()) + expandVertically(DayOneMotion.fastTween()),
@@ -243,12 +238,13 @@ private fun MeasurementBadgeChip(
     ) {
         Surface(
             shape = RoundedCornerShape(10.dp),
-            color = containerColor,
+            color = style.containerColor,
+            border = BorderStroke(0.75.dp, style.borderColor),
         ) {
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelMedium.tabularNumbers(),
-                color = contentColor,
+                color = style.contentColor,
                 maxLines = 2,
                 softWrap = true,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),

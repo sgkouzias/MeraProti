@@ -1,5 +1,6 @@
 package com.dayone.app.ui.calendar
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,8 +23,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -34,16 +37,29 @@ import com.dayone.app.ui.components.DayOneSectionCard
 import com.dayone.app.ui.components.SummaryShareDialog
 import com.dayone.app.ui.components.trendIcon
 import com.dayone.app.ui.share.SummarySharePayload
+import com.dayone.app.ui.theme.DayOneBannerStyle
 import com.dayone.app.ui.theme.dayOneAnimateContentSize
 import com.dayone.app.ui.theme.dayOneColors
 import com.dayone.app.ui.theme.performConfirm
+import com.dayone.app.ui.theme.resolveDayOneInfoBannerStyle
 import com.dayone.app.ui.theme.styleLeadingMetric
 import com.dayone.app.ui.theme.tabularNumbers
 
+internal const val MONTHLY_SUMMARY_WEIGHT_TAG = "monthly_summary_weight"
+internal const val MONTHLY_SUMMARY_HEIGHT_TAG = "monthly_summary_height"
+
+/**
+ * Resolves the neutral/navy-slate surface, border, and contrast tokens shared by the
+ * weight and height summary cards inside [MonthlySummaryCard], matching DayEntry info banners.
+ */
+internal fun resolveMonthlyMeasurementCardStyle(isDarkTheme: Boolean): DayOneBannerStyle =
+    resolveDayOneInfoBannerStyle(isDarkTheme)
+
 /**
  * Displays monthly KPI cards (with «Ηλικία σήμερα» placed first on the left strictly in the
- * current month, replacing «Ημέρες»), latest weight, and a share trigger opening
- * [SummaryShareDialog] with the monthly header (`boldLineCount = 2`).
+ * current month, replacing «Ημέρες»), latest weight & height cards on unified neutral/navy-slate
+ * surfaces, and a share trigger opening [SummaryShareDialog] with the monthly header
+ * (`boldLineCount = 2`).
  */
 @Composable
 internal fun MonthlySummaryCard(
@@ -125,158 +141,40 @@ internal fun MonthlySummaryCard(
 
             val latestWeight = uiState.latestDisplayWeight
             if (latestWeight != null) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.dayOneColors.weightContainer.copy(
-                        alpha = if (isDarkTheme) 0.78f else 0.68f,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
-                            .dayOneAnimateContentSize(),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            uiState.latestWeightSubtitle?.let { weightSubtitle ->
-                                AutoSizeSingleLineText(
-                                    text = weightSubtitle,
-                                    style = MaterialTheme.typography.labelMedium.tabularNumbers().copy(
-                                        fontWeight = FontWeight.Normal,
-                                        lineHeight = 1.35.em,
-                                        letterSpacing = (-0.1).sp,
-                                    ),
-                                    color = MaterialTheme.dayOneColors.onWeightContainer.copy(alpha = 0.85f),
-                                    minFontSize = 10.sp,
-                                    maxFontSize = 12.sp,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                            uiState.latestWeightStyledText?.let { styledWeightText ->
-                                AutoSizeSingleLineText(
-                                    text = styledWeightText,
-                                    style = MaterialTheme.typography.titleMedium.tabularNumbers().copy(
-                                        lineHeight = 1.35.em,
-                                    ),
-                                    color = MaterialTheme.dayOneColors.onWeightContainer,
-                                    minFontSize = 13.sp,
-                                    maxFontSize = 16.sp,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        }
-
-                        val latestDelta = uiState.latestWeightDelta
-                        val styledDeltaText = uiState.latestWeightDeltaStyledText
-                        if (latestDelta != null && styledDeltaText != null) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            ) {
-                                Icon(
-                                    imageVector = latestDelta.trendIcon(),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.dayOneColors.onWeightContainer,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                AutoSizeSingleLineText(
-                                    text = styledDeltaText,
-                                    style = MaterialTheme.typography.labelSmall.tabularNumbers().copy(
-                                        lineHeight = 1.35.em,
-                                    ),
-                                    color = MaterialTheme.dayOneColors.onWeightContainer,
-                                    minFontSize = 9.5.sp,
-                                    maxFontSize = 12.sp,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
-                    }
+                val latestDelta = uiState.latestWeightDelta
+                val weightIconTint = if (latestDelta != null && latestDelta.primaryDeltaGrams < 0) {
+                    MaterialTheme.colorScheme.secondary
+                } else {
+                    MaterialTheme.dayOneColors.weight
                 }
+                MonthlyMeasurementSummaryCard(
+                    isDarkTheme = isDarkTheme,
+                    subtitle = uiState.latestWeightSubtitle,
+                    styledValue = uiState.latestWeightStyledText,
+                    deltaIcon = latestDelta?.trendIcon(),
+                    deltaIconTint = weightIconTint,
+                    styledDeltaText = uiState.latestWeightDeltaStyledText,
+                    modifier = Modifier.testTag(MONTHLY_SUMMARY_WEIGHT_TAG),
+                )
             }
 
             val latestHeight = uiState.latestDisplayHeight
             if (latestHeight != null) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.dayOneColors.heightContainer.copy(
-                        alpha = if (isDarkTheme) 0.78f else 0.68f,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("monthly_summary_height"),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
-                            .dayOneAnimateContentSize(),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            uiState.latestHeightSubtitle?.let { heightSubtitle ->
-                                AutoSizeSingleLineText(
-                                    text = heightSubtitle,
-                                    style = MaterialTheme.typography.labelMedium.tabularNumbers().copy(
-                                        fontWeight = FontWeight.Normal,
-                                        lineHeight = 1.35.em,
-                                        letterSpacing = (-0.1).sp,
-                                    ),
-                                    color = MaterialTheme.dayOneColors.onHeightContainer.copy(alpha = 0.85f),
-                                    minFontSize = 10.sp,
-                                    maxFontSize = 12.sp,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                            uiState.latestHeightStyledText?.let { styledHeightText ->
-                                AutoSizeSingleLineText(
-                                    text = styledHeightText,
-                                    style = MaterialTheme.typography.titleMedium.tabularNumbers().copy(
-                                        lineHeight = 1.35.em,
-                                    ),
-                                    color = MaterialTheme.dayOneColors.onHeightContainer,
-                                    minFontSize = 13.sp,
-                                    maxFontSize = 16.sp,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        }
-
-                        val latestHeightDelta = uiState.latestHeightDelta
-                        val styledHeightDeltaText = uiState.latestHeightDeltaStyledText
-                        if (latestHeightDelta != null && styledHeightDeltaText != null) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            ) {
-                                Icon(
-                                    imageVector = latestHeightDelta.trendIcon(),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.dayOneColors.onHeightContainer,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                AutoSizeSingleLineText(
-                                    text = styledHeightDeltaText,
-                                    style = MaterialTheme.typography.labelSmall.tabularNumbers().copy(
-                                        lineHeight = 1.35.em,
-                                    ),
-                                    color = MaterialTheme.dayOneColors.onHeightContainer,
-                                    minFontSize = 9.5.sp,
-                                    maxFontSize = 12.sp,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
-                    }
+                val latestHeightDelta = uiState.latestHeightDelta
+                val heightIconTint = if (latestHeightDelta != null && latestHeightDelta.primaryDeltaMm < 0) {
+                    MaterialTheme.colorScheme.secondary
+                } else {
+                    MaterialTheme.dayOneColors.height
                 }
+                MonthlyMeasurementSummaryCard(
+                    isDarkTheme = isDarkTheme,
+                    subtitle = uiState.latestHeightSubtitle,
+                    styledValue = uiState.latestHeightStyledText,
+                    deltaIcon = latestHeightDelta?.trendIcon(),
+                    deltaIconTint = heightIconTint,
+                    styledDeltaText = uiState.latestHeightDeltaStyledText,
+                    modifier = Modifier.testTag(MONTHLY_SUMMARY_HEIGHT_TAG),
+                )
             }
         }
     }
@@ -295,6 +193,89 @@ internal fun MonthlySummaryCard(
             ),
             onDismiss = { showPeriodShareDialog = false },
         )
+    }
+}
+
+@Composable
+private fun MonthlyMeasurementSummaryCard(
+    isDarkTheme: Boolean,
+    subtitle: String?,
+    styledValue: AnnotatedString?,
+    deltaIcon: ImageVector?,
+    deltaIconTint: Color,
+    styledDeltaText: AnnotatedString?,
+    modifier: Modifier = Modifier,
+) {
+    val style = resolveMonthlyMeasurementCardStyle(isDarkTheme)
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = style.containerColor,
+        border = BorderStroke(1.dp, style.borderColor),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .dayOneAnimateContentSize(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                subtitle?.let { text ->
+                    AutoSizeSingleLineText(
+                        text = text,
+                        style = MaterialTheme.typography.labelMedium.tabularNumbers().copy(
+                            fontWeight = FontWeight.Normal,
+                            lineHeight = 1.35.em,
+                            letterSpacing = (-0.1).sp,
+                        ),
+                        color = style.contentColor.copy(alpha = 0.85f),
+                        minFontSize = 10.sp,
+                        maxFontSize = 12.sp,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                styledValue?.let { value ->
+                    AutoSizeSingleLineText(
+                        text = value,
+                        style = MaterialTheme.typography.titleMedium.tabularNumbers().copy(
+                            lineHeight = 1.35.em,
+                        ),
+                        color = style.contentColor,
+                        minFontSize = 13.sp,
+                        maxFontSize = 16.sp,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            if (deltaIcon != null && styledDeltaText != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(
+                        imageVector = deltaIcon,
+                        contentDescription = null,
+                        tint = deltaIconTint,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    AutoSizeSingleLineText(
+                        text = styledDeltaText,
+                        style = MaterialTheme.typography.labelSmall.tabularNumbers().copy(
+                            lineHeight = 1.35.em,
+                        ),
+                        color = style.contentColor,
+                        minFontSize = 9.5.sp,
+                        maxFontSize = 12.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
     }
 }
 
