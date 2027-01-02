@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [1.2.7] - 2027-01-02
+
+- **Συμπαγής αρχική οθόνη (`WelcomeScreen`):** Μειώθηκε το κάθετο ύψος (πιο συμπαγές logo card `96–180 dp`, μικρότερα vertical gaps και κουμπιά ύψους `48–50 dp` χωρίς μείωση πλάτους) ώστε η επιλογή **«Διαχείριση Δεδομένων»** να παραμένει ορατή χωρίς υποχρεωτικό scroll σε κανονικό portrait (`fontScale 1.0f`), διατηρώντας `verticalScroll` ως ασφάλεια σε `fontScale 1.5f`, compact ύψος και landscape, καθώς και την ένδειξη «Τελευταίο τάισμα πριν από X» και τη συντόμευση «Τάισμα τώρα».
+- **Οπτική συνοχή στην καταγραφή (`DayEntryScreen`):** Αντικαταστάθηκαν οι βαριές πράσινες επιφάνειες με ουδέτερα/navy-slate surfaces και διακριτικά περιγράμματα — στα banners προηγούμενης μέτρησης (βάρος/ύψος) και στα delta pills (`PreviousMeasurementInfoBanner` / `MeasurementDeltaBanner`), στο κυκλικό checkmark αποθήκευσης του top bar (ήπιο container/border σε αποθηκευμένη κατάσταση), στο badge μητρικού θηλασμού και στο banner επιβεβαίωσης αποθήκευσης (όπου το πράσινο διατηρείται μόνο ως διακριτικό semantic accent σε εικονίδιο/border).
+- **Καθαρισμός κώδικα & ευθυγράμμιση τεκμηρίωσης:** Ενοποιήθηκαν τα κοινά components μέτρησης (`DayEntryMeasurementComponents.kt`), αφαιρέθηκαν αποδεδειγμένα αχρησιμοποίητα imports και wrappers (`renderDaySummaryCardBitmap`, `GreekFormatters.formatHeightSignedDelta`/`formatHeightDeltaCompact`), αντικαταστάθηκε ο έλεγχος `luminance()` με `MaterialTheme.dayOneColors.isDark`, προστέθηκαν σύντομα σχόλια invariants (insets/vertical budget/banner contrast) και ευθυγραμμίστηκε το `SECURITY.md` με τη 4-job σειρά του `release.yml`.
+- **Έλεγχοι & έκδοση `1.2.7`:** Προστέθηκαν/ενημερώθηκαν unit & instrumented UI tests (ορατότητα «Διαχείρισης Δεδομένων» χωρίς scroll σε `fontScale 1.0f`, `fontScale 1.5f`/landscape χωρίς αποκοπή, WCAG αντίθεση και απουσία βαριάς πράσινης κάρτας στα banners/checkmark), επιβεβαιώθηκαν `7/7` προστατευμένα `res/drawable*` `SHA-256` και μηδενικά προσωπικά ονόματα, και αναβαθμίστηκε η έκδοση σε `1.2.7` (`versionCode = 35`).
+
 ## [1.2.6] - 2027-01-01
 
 - **Πάνες χωρίς checkboxes & ανεξάρτητη αποθήκευση (P0):** Αφαιρέθηκαν τα checkboxes δίπλα από Ούρηση/Κένωση (η κατάσταση προκύπτει πλέον αποκλειστικά από `count > 0`, διατηρώντας τη μονογραμμή ειδοποίηση κενώσεων σε `LocalDate`) και αποσυνδέθηκε η άμεση αποθήκευση πάνας από τα drafts βάρους/ύψους στο `DayEntryViewModel`, ώστε άκυρο draft να μη μπλοκάρει ποτέ την αποθήκευση πάνας και κάθε αποτυχία να εμφανίζει σαφές μήνυμα σφάλματος χωρίς ψευδή count.

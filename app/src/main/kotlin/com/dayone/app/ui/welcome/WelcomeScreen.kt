@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
@@ -86,6 +87,7 @@ import com.dayone.app.ui.theme.WelcomeSecondaryButtonContainer
 import com.dayone.app.ui.theme.WelcomeSecondaryButtonIcon
 import com.dayone.app.ui.theme.dayOneSafeSystemWindowInsets
 
+internal const val WELCOME_ROOT_TAG = "welcome_root"
 internal const val WELCOME_LOGO_CARD_TAG = "welcome_logo_card"
 internal const val WELCOME_LOGO_IMAGE_TAG = "welcome_logo_image"
 internal const val WELCOME_LAST_FEEDING_TEXT_TAG = "welcome_last_feeding_text"
@@ -107,14 +109,20 @@ internal data class WelcomeLayoutMetrics(
     val buttonSpacing: Dp,
     val logoMinHeight: Dp,
     val logoMaxHeight: Dp,
+    val primaryButtonHeight: Dp,
+    val secondaryButtonHeight: Dp,
 )
 
 /**
- * Computes responsive padding, spacing, and logo height bounds from finite viewport dimensions.
+ * Computes responsive padding, spacing, button heights, and logo height bounds from finite
+ * viewport dimensions.
  *
- * Non-positive inputs are coerced to `0.dp`. The logo height is capped at `34%` of viewport
- * height within `[112.dp, 260.dp]` and bounded by the available horizontal content width (max
- * `360.dp`) so the square card never overflows or crops on narrow or compact-height screens.
+ * Vertical budget invariant: keeps all 5 entry actions (including «Διαχείριση Δεδομένων») visible
+ * without scrolling on normal portrait viewports at `fontScale 1.0f`, while `verticalScroll` stays
+ * enabled as a safety net for `fontScale 1.5f`, compact heights, and landscape viewports.
+ * Non-positive inputs are coerced to `0.dp`. The logo height is capped at `25%` of viewport
+ * height within `[96.dp, 180.dp]` and bounded by the available horizontal content width (max
+ * `360.dp`) so the square card never overflows or crops.
  */
 internal fun resolveWelcomeLayoutMetrics(
     availableWidth: Dp,
@@ -124,15 +132,17 @@ internal fun resolveWelcomeLayoutMetrics(
     val safeHeight = availableHeight.coerceAtLeast(0.dp)
     val isCompactHeight = safeHeight < 640.dp
     val contentHorizontalPadding = if (safeWidth < 340.dp) 16.dp else 24.dp
-    val contentVerticalPadding = if (isCompactHeight) 16.dp else 24.dp
-    val sectionSpacing = if (isCompactHeight) 12.dp else 18.dp
-    val buttonSpacing = if (isCompactHeight) 10.dp else 12.dp
+    val contentVerticalPadding = if (isCompactHeight) 10.dp else 14.dp
+    val sectionSpacing = if (isCompactHeight) 10.dp else 12.dp
+    val buttonSpacing = if (isCompactHeight) 8.dp else 9.dp
+    val primaryButtonHeight = if (isCompactHeight) 48.dp else 50.dp
+    val secondaryButtonHeight = 48.dp
     val contentMaxWidth = (safeWidth - contentHorizontalPadding * 2)
         .coerceAtLeast(0.dp)
         .coerceAtMost(360.dp)
-    val proportionalMaxHeight = (safeHeight * 0.34f).coerceIn(112.dp, 260.dp)
-    val logoMaxHeight = minOf(proportionalMaxHeight, contentMaxWidth.coerceAtLeast(112.dp))
-    val logoMinHeight = minOf(112.dp, logoMaxHeight)
+    val proportionalMaxHeight = (safeHeight * 0.25f).coerceIn(96.dp, 180.dp)
+    val logoMaxHeight = minOf(proportionalMaxHeight, contentMaxWidth.coerceAtLeast(96.dp))
+    val logoMinHeight = minOf(96.dp, logoMaxHeight)
 
     return WelcomeLayoutMetrics(
         contentHorizontalPadding = contentHorizontalPadding,
@@ -141,6 +151,8 @@ internal fun resolveWelcomeLayoutMetrics(
         buttonSpacing = buttonSpacing,
         logoMinHeight = logoMinHeight,
         logoMaxHeight = logoMaxHeight,
+        primaryButtonHeight = primaryButtonHeight,
+        secondaryButtonHeight = secondaryButtonHeight,
     )
 }
 
@@ -224,7 +236,8 @@ fun WelcomeScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(backgroundBrush),
+            .background(backgroundBrush)
+            .testTag(WELCOME_ROOT_TAG),
     ) {
         BoxWithConstraints(
             modifier = Modifier.fillMaxSize(),
@@ -268,7 +281,7 @@ fun WelcomeScreen(
             ) {
                 Surface(
                     onClick = onOpenCalendar,
-                    shape = RoundedCornerShape(28.dp),
+                    shape = RoundedCornerShape(24.dp),
                     shadowElevation = 0.dp,
                     border = BorderStroke(
                         width = 1.5.dp,
@@ -292,7 +305,7 @@ fun WelcomeScreen(
 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     AutoSizeSingleLineText(
                         text = calendarSubtitle,
@@ -301,7 +314,7 @@ fun WelcomeScreen(
                         color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center,
                         minFontSize = 12.sp,
-                        maxFontSize = 22.sp,
+                        maxFontSize = 20.sp,
                         stepSize = 0.5.sp,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -310,19 +323,21 @@ fun WelcomeScreen(
 
                     Text(
                         text = "Παρακολούθηση διατροφής, θηλασμών & ανάπτυξης από την πρώτη ημέρα",
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 13.sp,
+                            lineHeight = 17.sp,
+                        ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.widthIn(max = 320.dp),
+                        modifier = Modifier.widthIn(max = 340.dp),
                     )
 
-                    androidx.compose.foundation.layout.Row(
+                    Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .widthIn(max = 340.dp)
-                            .padding(top = 2.dp),
+                            .widthIn(max = 340.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Schedule,
@@ -357,8 +372,8 @@ fun WelcomeScreen(
                         borderWidth = 2.dp,
                         iconTint = palette.primaryIcon,
                         contentColor = palette.actionContent,
-                        minHeight = 52.dp,
-                        iconSize = 22.dp,
+                        minHeight = metrics.primaryButtonHeight,
+                        iconSize = 20.dp,
                         minFontSize = 11.sp,
                         maxFontSize = 16.sp,
                         testTag = WELCOME_QUICK_FEEDING_BUTTON_TAG,
@@ -373,8 +388,8 @@ fun WelcomeScreen(
                         borderWidth = 2.dp,
                         iconTint = palette.primaryIcon,
                         contentColor = palette.actionContent,
-                        minHeight = 56.dp,
-                        iconSize = 22.dp,
+                        minHeight = metrics.primaryButtonHeight,
+                        iconSize = 20.dp,
                         minFontSize = 11.sp,
                         maxFontSize = 16.sp,
                         testTag = WELCOME_CALENDAR_BUTTON_TAG,
@@ -389,8 +404,8 @@ fun WelcomeScreen(
                         borderWidth = 1.25.dp,
                         iconTint = palette.secondaryIcon,
                         contentColor = palette.actionContent,
-                        minHeight = 56.dp,
-                        iconSize = 21.dp,
+                        minHeight = metrics.secondaryButtonHeight,
+                        iconSize = 20.dp,
                         minFontSize = 11.sp,
                         maxFontSize = 15.sp,
                         testTag = WELCOME_TODAY_ENTRY_BUTTON_TAG,
@@ -405,7 +420,7 @@ fun WelcomeScreen(
                         borderWidth = 1.25.dp,
                         iconTint = palette.secondaryIcon,
                         contentColor = palette.actionContent,
-                        minHeight = 52.dp,
+                        minHeight = metrics.secondaryButtonHeight,
                         iconSize = 20.dp,
                         minFontSize = 10.sp,
                         maxFontSize = 15.sp,
@@ -421,7 +436,7 @@ fun WelcomeScreen(
                         borderWidth = 1.25.dp,
                         iconTint = palette.secondaryIcon,
                         contentColor = palette.actionContent,
-                        minHeight = 52.dp,
+                        minHeight = metrics.secondaryButtonHeight,
                         iconSize = 20.dp,
                         minFontSize = 10.sp,
                         maxFontSize = 15.sp,
@@ -459,7 +474,7 @@ private fun WelcomeActionButton(
             contentColor = contentColor,
         ),
         elevation = null,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = minHeight)

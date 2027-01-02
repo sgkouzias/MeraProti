@@ -4,7 +4,7 @@
 
 | Έκδοση | Κατάσταση υποστήριξης |
 | --- | --- |
-| `1.2.x` (τρέχουσα `1.2.5`, `main`) | Ενεργή υποστήριξη ασφάλειας |
+| `1.2.x` (τρέχουσα `1.2.7`, `main`) | Ενεργή υποστήριξη ασφάλειας |
 | Παλαιότερα builds (`com.dayone.app`) | Μη υποστηριζόμενα — συνιστάται μετάβαση σε `gr.meraproti.app` |
 
 ## Αναφορά ευπάθειας
@@ -27,7 +27,11 @@
 
 ## Επαλήθευση Release (Release Verification)
 
-- Το [`.github/workflows/release.yml`](.github/workflows/release.yml) εκτελεί στα release tags (`vX.Y.Z`) πρώτα το gating job `connected-tests` (έλεγχος αντιστοίχισης **tag–`versionName`**, `testDebugUnitTest`, `compileDebugAndroidTestKotlin`, `connectedDebugAndroidTest` σε emulator και upload διαγνωστικού report με `if: always()`) και μόνο εφόσον περάσει εκτελεί το `release` job (blocking `lintDebug` και `lintRelease`, `assembleRelease`, `apksigner verify --verbose --print-certs`, `bundleRelease`, `jarsigner -verify`, αυτόματη δημιουργία/έλεγχο/ανέβασμα `SHA256SUMS.txt` για APK & AAB, και δημοσίευση με `gh release create` για νέο release ή `gh release upload --clobber` μόνο αν το release υπάρχει ήδη).
+- Το [`.github/workflows/release.yml`](.github/workflows/release.yml) επιβάλλει στα release tags (`vX.Y.Z`) τη ρητή σειρά 4 jobs (`verify-build` → `connected-tests` → `build-release` → `publish-release`):
+  1. `verify-build`: έλεγχος αντιστοίχισης **tag–`versionName`**, `testDebugUnitTest`, blocking `lintDebug` και `lintRelease`, `compileDebugAndroidTestKotlin` και `assembleDebug`.
+  2. `connected-tests` (`needs: [verify-build]`): `connectedDebugAndroidTest` σε emulator με upload διαγνωστικού report (`if: always()`).
+  3. `build-release` (`needs: [verify-build, connected-tests]`, `contents: read`): `assembleRelease`, `apksigner verify --verbose --print-certs`, `bundleRelease`, `jarsigner -verify`, έλεγχος `mapping.txt` και δημιουργία/επαλήθευση `SHA256SUMS.txt` για APK & AAB.
+  4. `publish-release` (`needs: [verify-build, connected-tests, build-release]`, `contents: write`, μόνο σε tags `v*.*.*`): επανα-επαλήθευση `SHA256SUMS.txt` και δημοσίευση με `gh release create` (ή `gh release upload --clobber` αν το release υπάρχει ήδη).
 - Τα instrumented tests (`connectedDebugAndroidTest`, συμπεριλαμβανομένων των `FileProvider` URI grant/revoke checks) εκτελούνται τόσο στο [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml) όσο και ως υποχρεωτικό gate στο [`.github/workflows/release.yml`](.github/workflows/release.yml), με upload report (`app/build/reports/androidTests/connected/debug/` και `app/build/outputs/androidTest-results/connected/**/*.xml`) με `if: always()`.
 - Ο έλεγχος SHA-256 checksum (`SHA256SUMS.txt`), το SHA-256 fingerprint του πιστοποιητικού release και το device QA τεκμηριώνονται στα [`docs/release.md`](docs/release.md) και [`docs/qa-checklist.md`](docs/qa-checklist.md).
 

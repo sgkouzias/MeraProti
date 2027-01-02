@@ -165,3 +165,25 @@ val WelcomeSecondaryButtonContainer = BrandNavyDeep
 val WelcomeSecondaryButtonBorder = BrandGoldMuted
 val WelcomeSecondaryButtonIcon = BrandGoldSoft
 val WelcomeActionContent = BrandOnNavy
+
+// Neutral / navy-slate info banner tokens (previous weight/height measurement banners)
+val InfoBannerContainerLight = Color(0xFFF0F3F8)
+val InfoBannerOnContainerLight = Color(0xFF1E2D3D)
+val InfoBannerIconLight = BrandNavy
+val InfoBannerBorderLight = Color(0xFFC9D5E3)
+
+val InfoBannerContainerDark = Color(0xFF1E252E)
+val InfoBannerOnContainerDark = Color(0xFFE5ECF4)
+val InfoBannerIconDark = BrandNavyOnDark
+val InfoBannerBorderDark = Color(0xFF344354)
+
+// Subtle confirmation feedback banner tokens (neutral surface; sage green reserved for icon/border accent)
+val SuccessBannerContainerLight = CreamSurface
+val SuccessBannerOnContainerLight = CreamInk
+val SuccessBannerIconLight = SoftSage
+val SuccessBannerBorderLight = Color(0xFF5D967B)
+
+val SuccessBannerContainerDark = NightSurfaceHigh
+val SuccessBannerOnContainerDark = NightInk
+val SuccessBannerIconDark = CategoryWeightDark
+val SuccessBannerBorderDark = Color(0xFF4F8A6E)

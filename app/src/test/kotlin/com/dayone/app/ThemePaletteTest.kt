@@ -23,11 +23,13 @@ import com.dayone.app.ui.theme.DayOneDarkExtendedColors
 import com.dayone.app.ui.theme.DayOneLightColorScheme
 import com.dayone.app.ui.theme.DayOneLightExtendedColors
 import com.dayone.app.ui.theme.NightBackground
+import com.dayone.app.ui.theme.NightSageContainer
 import com.dayone.app.ui.theme.NightSurface
 import com.dayone.app.ui.theme.NightSurfaceHigh
 import com.dayone.app.ui.theme.NightSurfaceHighest
 import com.dayone.app.ui.theme.NightSurfaceLow
 import com.dayone.app.ui.theme.NightSurfaceLowest
+import com.dayone.app.ui.theme.SoftSageContainer
 import com.dayone.app.ui.theme.WelcomeActionContent
 import com.dayone.app.ui.theme.WelcomeDarkBackdropBottom
 import com.dayone.app.ui.theme.WelcomePrimaryButtonBorder
@@ -35,6 +37,9 @@ import com.dayone.app.ui.theme.WelcomePrimaryButtonContainer
 import com.dayone.app.ui.theme.WelcomeSecondaryButtonBorder
 import com.dayone.app.ui.theme.WelcomeSecondaryButtonContainer
 import com.dayone.app.ui.theme.calendarBrandTitleColors
+import com.dayone.app.ui.theme.resolveDayOneConfirmIconButtonStyle
+import com.dayone.app.ui.theme.resolveDayOneFeedbackBannerStyle
+import com.dayone.app.ui.theme.resolveDayOneInfoBannerStyle
 import com.dayone.app.ui.theme.resolveDayOnePrimaryCtaStyle
 import com.dayone.app.ui.welcome.resolveWelcomePalette
 import org.junit.Assert.assertEquals
@@ -250,6 +255,95 @@ class ThemePaletteTest {
         assertEquals(DayOneLightColorScheme.onPrimary, lightCta.contentColor)
         assertEquals(null, lightCta.borderColor)
         assertWcagAa("Light CTA text on primary", lightCta.contentColor, lightCta.containerColor)
+    }
+
+    @Test
+    fun `previous measurement info banners use neutral navy-slate surfaces with WCAG contrast`() {
+        listOf(
+            Triple("Light", false, DayOneLightExtendedColors),
+            Triple("Dark", true, DayOneDarkExtendedColors),
+        ).forEach { (themeName, isDark, ext) ->
+            val style = resolveDayOneInfoBannerStyle(isDarkTheme = isDark)
+            assertTrue(
+                "$themeName info banner must be navy-slate (blue >= green), not green",
+                style.containerColor.blue >= style.containerColor.green,
+            )
+            assertTrue("$themeName info banner must not use NightSageContainer", style.containerColor != NightSageContainer)
+            assertTrue("$themeName info banner must not use SoftSageContainer", style.containerColor != SoftSageContainer)
+            assertTrue("$themeName info banner must not use weightContainer", style.containerColor != ext.weightContainer)
+            assertTrue("$themeName info banner border must differ from container", style.borderColor != style.containerColor)
+            assertWcagAaa("$themeName info banner text", style.contentColor, style.containerColor)
+            assertWcagAa("$themeName info banner icon", style.iconTint, style.containerColor)
+        }
+    }
+
+    @Test
+    fun `saved confirm icon button uses neutral container and border without green fill`() {
+        listOf(
+            "Light" to false,
+            "Dark" to true,
+        ).forEach { (themeName, isDark) ->
+            val savedEnabled = resolveDayOneConfirmIconButtonStyle(
+                isDarkTheme = isDark,
+                hasUnsavedChanges = false,
+                enabled = true,
+            )
+            val scheme = if (isDark) DayOneDarkColorScheme else DayOneLightColorScheme
+            assertTrue("$themeName saved checkmark must not use tertiaryContainer", savedEnabled.containerColor != scheme.tertiaryContainer)
+            assertTrue("$themeName saved checkmark must not use NightSageContainer", savedEnabled.containerColor != NightSageContainer)
+            assertTrue("$themeName saved checkmark must not use SoftSageContainer", savedEnabled.containerColor != SoftSageContainer)
+            assertTrue("$themeName saved checkmark border must be positive", savedEnabled.borderWidth.value > 0f)
+            assertTrue("$themeName saved checkmark border must differ from container", savedEnabled.borderColor != savedEnabled.containerColor)
+            assertWcagAa("$themeName saved checkmark icon contrast", savedEnabled.contentColor, savedEnabled.containerColor)
+
+            val savedDisabled = resolveDayOneConfirmIconButtonStyle(
+                isDarkTheme = isDark,
+                hasUnsavedChanges = false,
+                enabled = false,
+            )
+            assertTrue("$themeName disabled saved checkmark must not use tertiaryContainer", savedDisabled.containerColor != scheme.tertiaryContainer)
+
+            val unsavedEnabled = resolveDayOneConfirmIconButtonStyle(
+                isDarkTheme = isDark,
+                hasUnsavedChanges = true,
+                enabled = true,
+            )
+            val expectedCta = resolveDayOnePrimaryCtaStyle(isDark)
+            assertEquals(expectedCta.containerColor, unsavedEnabled.containerColor)
+            assertEquals(expectedCta.contentColor, unsavedEnabled.contentColor)
+            if (isDark) {
+                assertEquals(BrandGold, unsavedEnabled.borderColor)
+            }
+        }
+    }
+
+    @Test
+    fun `success feedback banner keeps neutral surface and reserves green for icon and border accent`() {
+        listOf(
+            "Light" to false,
+            "Dark" to true,
+        ).forEach { (themeName, isDark) ->
+            val scheme = if (isDark) DayOneDarkColorScheme else DayOneLightColorScheme
+            val success = resolveDayOneFeedbackBannerStyle(isDarkTheme = isDark, isError = false)
+            assertTrue("$themeName success banner must not use tertiaryContainer", success.containerColor != scheme.tertiaryContainer)
+            assertTrue("$themeName success banner must not use NightSageContainer", success.containerColor != NightSageContainer)
+            assertTrue("$themeName success banner must not use SoftSageContainer", success.containerColor != SoftSageContainer)
+            assertTrue(
+                "$themeName success banner icon must carry green semantic accent",
+                success.iconTint.green > success.iconTint.red,
+            )
+            assertTrue(
+                "$themeName success banner border must carry green semantic accent",
+                success.borderColor.green > success.borderColor.red,
+            )
+            assertWcagAaa("$themeName success banner text", success.contentColor, success.containerColor)
+            assertWcagAa("$themeName success banner icon", success.iconTint, success.containerColor)
+
+            val error = resolveDayOneFeedbackBannerStyle(isDarkTheme = isDark, isError = true)
+            assertEquals(scheme.errorContainer, error.containerColor)
+            assertEquals(scheme.onErrorContainer, error.contentColor)
+            assertWcagAa("$themeName error banner text", error.contentColor, error.containerColor)
+        }
     }
 
     private fun assertWcagAaa(label: String, foreground: Color, background: Color) {

@@ -11,7 +11,6 @@ import com.dayone.app.domain.formatter.formatWeightGramsCompact as formatDomainW
 import com.dayone.app.domain.formatter.formatWeightKg as formatDomainWeightKg
 import com.dayone.app.domain.formatter.formatWeightKgCompact as formatDomainWeightKgCompact
 import com.dayone.app.domain.model.FeedingType
-import com.dayone.app.domain.model.HeightDeltaSummary
 import com.dayone.app.domain.model.TimeSeriesMetric
 import com.dayone.app.domain.model.TimeSeriesRange
 import com.dayone.app.domain.validation.DayOneValidator
@@ -94,10 +93,6 @@ object GreekFormatters {
     fun formatWeightGramsCompact(grams: Float): String = formatDomainWeightGramsCompact(grams)
 
     fun formatHeight(heightMm: Int): String = HeightFormatter.formatHeight(heightMm)
-
-    fun formatHeightSignedDelta(deltaMm: Int): String = HeightFormatter.formatSignedDelta(deltaMm)
-
-    fun formatHeightDeltaCompact(delta: HeightDeltaSummary): String = HeightFormatter.formatDeltaCompact(delta)
 
     fun formatStoolGapWarning(daysSince: Int): String? = StoolGapFormatter.formatDaysWithoutStool(daysSince)
 

@@ -2,45 +2,34 @@ package com.dayone.app.ui.dayentry
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.sp
-import com.dayone.app.ui.components.AutoSizeSingleLineText
 import com.dayone.app.ui.components.DayOneSectionCard
 import com.dayone.app.ui.components.trendIcon
 import com.dayone.app.ui.theme.dayOneAnimateContentSize
 import com.dayone.app.ui.theme.dayOneColors
-import com.dayone.app.ui.theme.styleWeightDelta
 import com.dayone.app.ui.theme.tabularNumbers
 import com.dayone.app.ui.util.GreekFormatters
+
+internal const val HEIGHT_PREVIOUS_INFO_BANNER_TAG = "height_previous_info_banner"
 
 /**
  * Height (length) entry section displaying carried-forward measurement banners, cm input with live
@@ -66,35 +55,11 @@ internal fun HeightSection(
 
             val carriedHeight = uiState.effectiveHeight
             if (!uiState.isActualHeightSavedToday && carriedHeight != null) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.dayOneColors.heightContainer.copy(alpha = 0.8f),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Info,
-                            contentDescription = null,
-                            tint = MaterialTheme.dayOneColors.onHeightContainer,
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Από προηγούμενη μέτρηση (${GreekFormatters.formatShortDate(carriedHeight.measuredOnDate)})",
-                                style = MaterialTheme.typography.labelLarge.tabularNumbers(),
-                                color = MaterialTheme.dayOneColors.onHeightContainer,
-                            )
-                            Text(
-                                text = "${GreekFormatters.formatHeight(carriedHeight.heightMm)} — Δεν έχει καταχωρηθεί νέα μέτρηση σήμερα.",
-                                style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
-                                color = MaterialTheme.dayOneColors.onHeightContainer,
-                            )
-                        }
-                    }
-                }
+                PreviousMeasurementInfoBanner(
+                    title = "Από προηγούμενη μέτρηση (${GreekFormatters.formatShortDate(carriedHeight.measuredOnDate)})",
+                    body = "${GreekFormatters.formatHeight(carriedHeight.heightMm)} — Δεν έχει καταχωρηθεί νέα μέτρηση σήμερα.",
+                    modifier = Modifier.testTag(HEIGHT_PREVIOUS_INFO_BANNER_TAG),
+                )
             }
 
             OutlinedTextField(
@@ -167,82 +132,22 @@ internal fun HeightSection(
                 val heightDeltaLabel = uiState.heightDeltaLabel
                 if (heightDelta != null && heightDeltaLabel != null) {
                     val isNegative = heightDelta.primaryDeltaMm < 0
-                    val containerColor = if (isNegative) {
-                        MaterialTheme.colorScheme.secondaryContainer
+                    val iconTint = if (isNegative) {
+                        MaterialTheme.colorScheme.secondary
                     } else {
-                        MaterialTheme.dayOneColors.heightContainer
+                        MaterialTheme.dayOneColors.height
                     }
-                    val contentColor = if (isNegative) {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    } else {
-                        MaterialTheme.dayOneColors.onHeightContainer
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = containerColor,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(
-                                imageVector = heightDelta.trendIcon(),
-                                contentDescription = null,
-                                tint = contentColor,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            val styledDelta = remember(heightDeltaLabel) {
-                                styleWeightDelta(heightDeltaLabel)
-                            }
-                            AutoSizeSingleLineText(
-                                text = styledDelta,
-                                style = MaterialTheme.typography.labelMedium.tabularNumbers().copy(
-                                    lineHeight = 1.35.em,
-                                ),
-                                color = contentColor,
-                                minFontSize = 9.5.sp,
-                                maxFontSize = 12.sp,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                }
-
-                val clearButtonAutoSize = remember {
-                    TextAutoSize.StepBased(
-                        minFontSize = 11.sp,
-                        maxFontSize = 14.sp,
-                        stepSize = 0.5.sp,
+                    MeasurementDeltaBanner(
+                        icon = heightDelta.trendIcon(),
+                        deltaLabel = heightDeltaLabel,
+                        iconTint = iconTint,
                     )
                 }
 
-                TextButton(
+                ClearMeasurementButton(
+                    label = "Καθαρισμός ύψους",
                     onClick = onClearTodayHeight,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Καθαρισμός ύψους",
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            lineHeight = 1.35.em,
-                        ),
-                        maxLines = 2,
-                        softWrap = true,
-                        overflow = TextOverflow.Ellipsis,
-                        autoSize = clearButtonAutoSize,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                }
+                )
             }
         }
     }

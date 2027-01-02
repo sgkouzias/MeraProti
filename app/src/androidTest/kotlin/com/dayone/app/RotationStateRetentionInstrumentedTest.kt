@@ -286,7 +286,7 @@ class RotationStateRetentionInstrumentedTest {
                     .getUnclippedBoundsInRoot()
                 assertTrue(
                     "Expected visible logo card ($phase): $logoBounds",
-                    logoBounds.bottom - logoBounds.top >= 111.5.dp,
+                    logoBounds.bottom - logoBounds.top >= 95.5.dp,
                 )
 
                 listOf(

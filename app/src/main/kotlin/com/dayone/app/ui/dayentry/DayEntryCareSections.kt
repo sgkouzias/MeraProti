@@ -38,7 +38,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -60,6 +59,7 @@ import com.dayone.app.ui.theme.buildMetricValueUnit
 import com.dayone.app.ui.theme.dayOneAnimateContentSize
 import com.dayone.app.ui.theme.dayOneColors
 import com.dayone.app.ui.theme.performSelectionTick
+import com.dayone.app.ui.theme.resolveDayOneFeedbackBannerStyle
 import com.dayone.app.ui.theme.styleLeadingMetric
 import com.dayone.app.ui.theme.tabularNumbers
 
@@ -114,15 +114,24 @@ internal fun MilkAndSupplementSection(
                         },
                         label = "breast_milk_status",
                     ) { recorded ->
+                        val successStyle = resolveDayOneFeedbackBannerStyle(
+                            isDarkTheme = MaterialTheme.dayOneColors.isDark,
+                            isError = false,
+                        )
                         val containerColor = if (recorded) {
-                            MaterialTheme.colorScheme.tertiaryContainer
+                            successStyle.containerColor
                         } else {
                             MaterialTheme.colorScheme.surfaceContainerHigh
                         }
                         val contentColor = if (recorded) {
-                            MaterialTheme.colorScheme.onTertiaryContainer
+                            successStyle.iconTint
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        val border = if (recorded) {
+                            BorderStroke(1.dp, successStyle.borderColor)
+                        } else {
+                            null
                         }
                         val statusDescription = if (recorded) {
                             "Μητρικός θηλασμός: Καταγράφηκε (αυτόματα από τα γεύματα ημέρας)"
@@ -132,6 +141,7 @@ internal fun MilkAndSupplementSection(
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = containerColor,
+                            border = border,
                             modifier = Modifier
                                 .size(30.dp)
                                 .semantics(mergeDescendants = true) {},

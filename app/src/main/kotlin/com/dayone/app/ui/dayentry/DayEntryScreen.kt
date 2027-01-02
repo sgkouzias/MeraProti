@@ -57,9 +57,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -77,6 +77,7 @@ import com.dayone.app.ui.share.SummarySharePayload
 import com.dayone.app.ui.theme.DayOneMotion
 import com.dayone.app.ui.theme.SunAmber
 import com.dayone.app.ui.theme.SunBright
+import com.dayone.app.ui.theme.dayOneColors
 import com.dayone.app.ui.theme.dayOneScaffoldWindowInsets
 import com.dayone.app.ui.theme.dayOneTopAppBarWindowInsets
 import com.dayone.app.ui.theme.performSegmentSwitch
@@ -84,6 +85,9 @@ import com.dayone.app.ui.theme.performSelectionTick
 import com.dayone.app.ui.theme.tabularNumbers
 import com.dayone.app.ui.util.GreekFormatters
 import java.time.LocalDate
+
+internal const val DAY_ENTRY_FEEDBACK_BANNER_TAG = "day_entry_feedback_banner"
+internal const val DAY_ENTRY_SAVE_BUTTON_TAG = "day_entry_save_button"
 
 /**
  * Daily care entry screen for a single date, hosting feeding slots, breast-milk/supplement summary,
@@ -187,6 +191,8 @@ fun DayEntryScreen(
                     top = innerPadding.calculateTopPadding(),
                     end = innerPadding.calculateEndPadding(layoutDirection),
                 )
+                // Android 15 edge-to-edge guard: consume bottom Scaffold inset before imePadding()
+                // so the system navigation bar height is not applied twice when the keyboard opens.
                 .consumeWindowInsets(PaddingValues(bottom = innerPadding.calculateBottomPadding()))
                 .imePadding()
                 .verticalScroll(rememberScrollState())
@@ -212,6 +218,7 @@ fun DayEntryScreen(
                     text = feedback.first,
                     isError = feedback.second,
                     onDismiss = onDismissFeedback,
+                    modifier = Modifier.testTag(DAY_ENTRY_FEEDBACK_BANNER_TAG),
                 )
             }
 
@@ -390,7 +397,7 @@ private fun DayEntryTopBar(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     if (isBirthDate) {
-                        val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                        val isDark = MaterialTheme.dayOneColors.isDark
                         val accentColor = if (isDark) SunBright else SunAmber
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -491,7 +498,8 @@ private fun DayEntryTopBar(
                 shape = CircleShape,
                 modifier = Modifier
                     .padding(end = 4.dp)
-                    .size(48.dp),
+                    .size(48.dp)
+                    .testTag(DAY_ENTRY_SAVE_BUTTON_TAG),
             )
         },
     )

@@ -38,7 +38,6 @@ import com.dayone.app.di.AppContainer
 import com.dayone.app.domain.formatter.BabyTitleFormatter
 import com.dayone.app.domain.formatter.LastFeedingFormatter
 import com.dayone.app.domain.model.BabyProfile
-import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.sync.DriveSyncCoordinator
 import com.dayone.app.ui.calendar.CalendarScreen
 import com.dayone.app.ui.calendar.CalendarViewModel

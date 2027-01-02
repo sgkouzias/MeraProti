@@ -110,6 +110,119 @@ fun resolveDayOnePrimaryCtaStyle(isDarkTheme: Boolean): DayOnePrimaryCtaStyle = 
     )
 }
 
+/**
+ * Resolved surface, text, icon, and border colors for neutral info and feedback banners.
+ */
+@Immutable
+data class DayOneBannerStyle(
+    val containerColor: Color,
+    val contentColor: Color,
+    val iconTint: Color,
+    val borderColor: Color,
+)
+
+/**
+ * Returns the neutral/navy-slate banner style used for carried-forward measurement info and
+ * delta banners, avoiding heavy saturated green cards on dark or cream surfaces.
+ */
+fun resolveDayOneInfoBannerStyle(isDarkTheme: Boolean): DayOneBannerStyle = if (isDarkTheme) {
+    DayOneBannerStyle(
+        containerColor = InfoBannerContainerDark,
+        contentColor = InfoBannerOnContainerDark,
+        iconTint = InfoBannerIconDark,
+        borderColor = InfoBannerBorderDark,
+    )
+} else {
+    DayOneBannerStyle(
+        containerColor = InfoBannerContainerLight,
+        contentColor = InfoBannerOnContainerLight,
+        iconTint = InfoBannerIconLight,
+        borderColor = InfoBannerBorderLight,
+    )
+}
+
+/**
+ * Returns the style for [com.dayone.app.ui.components.DayOneFeedbackBanner].
+ *
+ * Error banners retain Material error container semantics, whereas confirmation banners use a
+ * neutral surface and reserve sage green strictly for the icon and subtle border accent.
+ */
+fun resolveDayOneFeedbackBannerStyle(
+    isDarkTheme: Boolean,
+    isError: Boolean,
+): DayOneBannerStyle = if (isError) {
+    val scheme = if (isDarkTheme) DayOneDarkColorScheme else DayOneLightColorScheme
+    DayOneBannerStyle(
+        containerColor = scheme.errorContainer,
+        contentColor = scheme.onErrorContainer,
+        iconTint = scheme.onErrorContainer,
+        borderColor = scheme.error.copy(alpha = 0.45f),
+    )
+} else if (isDarkTheme) {
+    DayOneBannerStyle(
+        containerColor = SuccessBannerContainerDark,
+        contentColor = SuccessBannerOnContainerDark,
+        iconTint = SuccessBannerIconDark,
+        borderColor = SuccessBannerBorderDark,
+    )
+} else {
+    DayOneBannerStyle(
+        containerColor = SuccessBannerContainerLight,
+        contentColor = SuccessBannerOnContainerLight,
+        iconTint = SuccessBannerIconLight,
+        borderColor = SuccessBannerBorderLight,
+    )
+}
+
+/**
+ * Resolved container, icon, and border styling for [com.dayone.app.ui.components.DayOneConfirmIconButton].
+ */
+@Immutable
+data class DayOneConfirmIconButtonStyle(
+    val containerColor: Color,
+    val contentColor: Color,
+    val borderColor: Color,
+    val borderWidth: Dp,
+)
+
+/**
+ * Resolves the confirm-checkmark button style: unsaved changes highlight with the active primary
+ * CTA palette (`BrandNavy`/`BrandGold` in dark, `SunAmber` in light), while the saved/idle state
+ * uses a subtle neutral container and border in harmony with neighboring top-bar actions.
+ */
+fun resolveDayOneConfirmIconButtonStyle(
+    isDarkTheme: Boolean,
+    hasUnsavedChanges: Boolean,
+    enabled: Boolean,
+): DayOneConfirmIconButtonStyle {
+    if (hasUnsavedChanges) {
+        val ctaStyle = resolveDayOnePrimaryCtaStyle(isDarkTheme)
+        val defaultBorder = ctaStyle.borderColor
+            ?: DayOneLightColorScheme.primaryContainer.copy(alpha = 0.85f)
+        return DayOneConfirmIconButtonStyle(
+            containerColor = if (enabled) ctaStyle.containerColor else ctaStyle.containerColor.copy(alpha = 0.38f),
+            contentColor = if (enabled) ctaStyle.contentColor else ctaStyle.contentColor.copy(alpha = 0.72f),
+            borderColor = if (enabled) defaultBorder else defaultBorder.copy(alpha = 0.38f),
+            borderWidth = if (ctaStyle.borderColor != null) ctaStyle.borderWidth else 1.dp,
+        )
+    }
+    return if (isDarkTheme) {
+        DayOneConfirmIconButtonStyle(
+            containerColor = if (enabled) NightSurfaceHigh else NightSurfaceLow,
+            contentColor = if (enabled) NightMutedInk else NightMutedInk.copy(alpha = 0.45f),
+            borderColor = if (enabled) NightOutline else NightOutlineVariant,
+            borderWidth = 1.dp,
+        )
+    } else {
+        DayOneConfirmIconButtonStyle(
+            containerColor = if (enabled) CreamSurfaceLow else CreamSurfaceLow.copy(alpha = 0.6f),
+            contentColor = if (enabled) CreamMutedInk else CreamMutedInk.copy(alpha = 0.45f),
+            borderColor = if (enabled) CreamPaperGrid else CreamOutlineVariant,
+            borderWidth = 1.dp,
+        )
+    }
+}
+
 @Immutable
 data class DayOneExtendedColors(
     val isDark: Boolean,

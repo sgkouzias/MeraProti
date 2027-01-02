@@ -416,17 +416,6 @@ object DaySummaryCardRenderer {
     }
 
     /**
-     * Renders [input] onto an `ARGB_8888` [Bitmap] using Android Canvas and warm-linen MeraProti
-     * palette colors. Caller owns and should recycle the returned [Bitmap].
-     */
-    fun renderDaySummaryCardBitmap(
-        context: Context,
-        input: DayShareSummaryInput,
-        cardWidthPx: Int = DEFAULT_CARD_WIDTH_PX,
-        privacyOptions: SummarySharePrivacyOptions = SummarySharePrivacyOptions(),
-    ): Bitmap = renderSummaryCardBitmap(context, SummarySharePayload.Day(input), cardWidthPx, privacyOptions)
-
-    /**
      * Renders any [SummarySharePayload] (Day, Month, or Selected Dates) onto an `ARGB_8888` [Bitmap]
      * using Android Canvas, subtle header logo badge, and warm-linen MeraProti palette colors.
      * Caller owns and should recycle the returned [Bitmap].

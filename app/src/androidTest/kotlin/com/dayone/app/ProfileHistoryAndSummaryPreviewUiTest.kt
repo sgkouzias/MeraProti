@@ -51,6 +51,7 @@ import com.dayone.app.ui.welcome.WELCOME_BABY_PROFILE_BUTTON_TAG
 import com.dayone.app.ui.welcome.WELCOME_CALENDAR_BUTTON_TAG
 import com.dayone.app.ui.welcome.WELCOME_DATA_MANAGEMENT_BUTTON_TAG
 import com.dayone.app.ui.welcome.WELCOME_LOGO_CARD_TAG
+import com.dayone.app.ui.welcome.WELCOME_QUICK_FEEDING_BUTTON_TAG
 import com.dayone.app.ui.welcome.WELCOME_TODAY_ENTRY_BUTTON_TAG
 import com.dayone.app.ui.welcome.WelcomeScreen
 import org.junit.After
@@ -434,6 +435,7 @@ class ProfileHistoryAndSummaryPreviewUiTest {
 
         val isButton = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
         val actionLabels = listOf(
+            "Τάισμα τώρα",
             "Μηνιαίο ημερολόγιο",
             "Σημερινή καταγραφή",
             "Στοιχεία νεογνού",
@@ -458,14 +460,18 @@ class ProfileHistoryAndSummaryPreviewUiTest {
                 kotlin.math.abs((logoWidth - logoHeight).value) <= 1f,
             )
             assertTrue(
-                "Expected logo height in 112..260.dp ($label), got $logoHeight",
-                logoHeight >= 111.5.dp && logoHeight <= 260.5.dp,
+                "Expected logo height in 96..180.dp ($label), got $logoHeight",
+                logoHeight >= 95.5.dp && logoHeight <= 180.5.dp,
             )
             assertTrue(
                 "Expected logo inside viewport width ($label): right=${logoBounds.right}, max=${size.width}",
                 logoBounds.right <= size.width + 1.dp,
             )
 
+            val quickButton = composeRule.onNodeWithTag(WELCOME_QUICK_FEEDING_BUTTON_TAG)
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assert(isButton)
             val calendarButton = composeRule.onNodeWithTag(WELCOME_CALENDAR_BUTTON_TAG)
                 .performScrollTo()
                 .assertIsDisplayed()
@@ -483,15 +489,18 @@ class ProfileHistoryAndSummaryPreviewUiTest {
                 .assertIsDisplayed()
                 .assert(isButton)
 
+            val quickBounds = quickButton.getUnclippedBoundsInRoot()
             val calendarBounds = calendarButton.getUnclippedBoundsInRoot()
             val todayBounds = todayButton.getUnclippedBoundsInRoot()
             val profileBounds = profileButton.getUnclippedBoundsInRoot()
             val dataBounds = dataButton.getUnclippedBoundsInRoot()
 
-            assertTrue("Expected calendar min height >= 55.5.dp ($label)", calendarBounds.bottom - calendarBounds.top >= 55.5.dp)
-            assertTrue("Expected today min height >= 55.5.dp ($label)", todayBounds.bottom - todayBounds.top >= 55.5.dp)
-            assertTrue("Expected profile min height >= 51.5.dp ($label)", profileBounds.bottom - profileBounds.top >= 51.5.dp)
-            assertTrue("Expected data min height >= 51.5.dp ($label)", dataBounds.bottom - dataBounds.top >= 51.5.dp)
+            assertTrue("Expected quick-add min height >= 47.5.dp ($label)", quickBounds.bottom - quickBounds.top >= 47.5.dp)
+            assertTrue("Expected calendar min height >= 47.5.dp ($label)", calendarBounds.bottom - calendarBounds.top >= 47.5.dp)
+            assertTrue("Expected today min height >= 47.5.dp ($label)", todayBounds.bottom - todayBounds.top >= 47.5.dp)
+            assertTrue("Expected profile min height >= 47.5.dp ($label)", profileBounds.bottom - profileBounds.top >= 47.5.dp)
+            assertTrue("Expected data min height >= 47.5.dp ($label)", dataBounds.bottom - dataBounds.top >= 47.5.dp)
+            assertTrue("Expected calendar below quick-add ($label)", calendarBounds.top >= quickBounds.bottom)
             assertTrue("Expected today below calendar ($label)", todayBounds.top >= calendarBounds.bottom)
             assertTrue("Expected profile below today ($label)", profileBounds.top >= todayBounds.bottom)
             assertTrue("Expected data below profile ($label)", dataBounds.top >= profileBounds.bottom)
