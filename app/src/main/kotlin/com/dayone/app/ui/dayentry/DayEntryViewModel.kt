@@ -969,7 +969,7 @@ class DayEntryViewModel(
                 editingSlot = FeedingSlot(
                     id = 0L,
                     dayDate = state.date,
-                    timeMinutesOfDay = now.hour * 60 + now.minute,
+                    timeMinutesOfDay = DayOneValidator.toCanonicalMinuteOfDay(now),
                     feedingType = defaultType,
                     amountMl = null,
                     note = "",

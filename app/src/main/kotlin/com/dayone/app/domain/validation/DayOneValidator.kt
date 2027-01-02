@@ -8,6 +8,7 @@ import com.dayone.app.domain.model.allowsSupplementMl
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 
 enum class ValidationError {
@@ -23,6 +24,7 @@ enum class ValidationError {
     SLOT_AMOUNT_ML_TOO_HIGH,
     DAILY_SUPPLEMENT_ML_TOO_HIGH,
     INVALID_TIME_MINUTES,
+    DUPLICATE_SLOT_TIME,
     SLOT_NOTE_TOO_LONG,
     TOO_MANY_SLOTS_PER_DAY,
     BABY_NAME_TOO_LONG,
@@ -48,6 +50,17 @@ data class HeightJumpWarning(
 )
 
 /**
+ * Thrown by persistence layers when an active feeding slot already exists for [dayDate] at the
+ * exact minute-of-day [timeMinutesOfDay] (`HH:mm`).
+ */
+class DuplicateFeedingSlotTimeException(
+    val dayDate: LocalDate,
+    val timeMinutesOfDay: Int,
+) : IllegalArgumentException(
+    "Duplicate feeding slot time on $dayDate at minute $timeMinutesOfDay",
+)
+
+/**
  * Validates user-entered baby profile names, birth dates, feeding slots, and daily care records
  * before persistence, including local `ZoneId` future-timestamp guards.
  */
@@ -68,7 +81,7 @@ class DayOneValidator(
         val today = now.toLocalDate()
         return when {
             dayDate.isAfter(today) -> true
-            dayDate == today -> timeMinutesOfDay > now.hour * 60 + now.minute
+            dayDate == today -> timeMinutesOfDay > toCanonicalMinuteOfDay(now.toLocalTime())
             else -> false
         }
     }
@@ -111,7 +124,7 @@ class DayOneValidator(
         if (slot.dayDate.isAfter(today)) {
             return ValidationResult.Invalid(ValidationError.FUTURE_DATE_NOT_ALLOWED)
         }
-        if (slot.dayDate == today && slot.timeMinutesOfDay > now.hour * 60 + now.minute) {
+        if (slot.dayDate == today && slot.timeMinutesOfDay > toCanonicalMinuteOfDay(now.toLocalTime())) {
             return ValidationResult.Invalid(ValidationError.FUTURE_TIME_NOT_ALLOWED)
         }
         val amount = slot.amountMl
@@ -130,6 +143,31 @@ class DayOneValidator(
             return ValidationResult.Invalid(ValidationError.SLOT_NOTE_TOO_LONG)
         }
         return ValidationResult.Valid
+    }
+
+    /**
+     * Checks that no other active feeding slot in [existingSlots] occupies the same calendar day
+     * and exact minute (`HH:mm`) as [slot].
+     *
+     * During edits, [excludingSlotId] defaults to `slot.id` (when `> 0L`) so updating type, `ml`,
+     * or notes without changing the timestamp is allowed. Soft-deleted tombstones are expected to
+     * be filtered out by the caller before passing [existingSlots].
+     */
+    fun validateNoDuplicateSlotTime(
+        slot: FeedingSlot,
+        existingSlots: Iterable<FeedingSlot>,
+        excludingSlotId: Long? = slot.id.takeIf { it > 0L },
+    ): ValidationResult = if (
+        hasDuplicateSlotTime(
+            candidateDayDate = slot.dayDate,
+            candidateTimeMinutes = slot.timeMinutesOfDay,
+            existingSlots = existingSlots,
+            excludingSlotId = excludingSlotId,
+        )
+    ) {
+        ValidationResult.Invalid(ValidationError.DUPLICATE_SLOT_TIME)
+    } else {
+        ValidationResult.Valid
     }
 
     /** Validates the total daily supplement amount (`0..2000 ml`). */
@@ -268,5 +306,44 @@ class DayOneValidator(
         const val HEIGHT_JUMP_WARNING_INCREASE_MM = 150
         const val HEIGHT_JUMP_SHORT_INTERVAL_DAYS = 30L
         const val HEIGHT_JUMP_SHORT_INTERVAL_INCREASE_MM = 80
+
+        /**
+         * Converts [time] to the canonical minute-of-day (`0..1439`) truncated strictly to
+         * `HH:mm` granularity so seconds/nanoseconds never cause mismatches.
+         */
+        fun toCanonicalMinuteOfDay(time: LocalTime): Int {
+            val truncated = time.truncatedTo(ChronoUnit.MINUTES)
+            return truncated.hour * 60 + truncated.minute
+        }
+
+        /**
+         * Normalizes [timeMinutesOfDay] to the valid `0..1439` range (`HH:mm`), or returns `null`
+         * when out of bounds.
+         */
+        fun normalizeTimeMinutesOfDay(timeMinutesOfDay: Int): Int? =
+            timeMinutesOfDay.takeIf { it in MIN_TIME_MINUTES..MAX_TIME_MINUTES }
+
+        /**
+         * Single shared duplicate-timestamp check used across UI, use cases, DAO transactions, and
+         * repositories. Compares entries on the exact same [LocalDate] at `HH:mm` granularity.
+         *
+         * Invariant: when editing an existing slot (`id > 0L`), pass [excludingSlotId] so the slot
+         * never conflicts with itself. Deleted slots (tombstones) must already be excluded from
+         * [existingSlots] so soft-deleted or undone slots do not trigger false collisions.
+         */
+        fun hasDuplicateSlotTime(
+            candidateDayDate: LocalDate,
+            candidateTimeMinutes: Int,
+            existingSlots: Iterable<FeedingSlot>,
+            excludingSlotId: Long? = null,
+        ): Boolean {
+            val normalizedCandidate = normalizeTimeMinutesOfDay(candidateTimeMinutes) ?: return false
+            val excludedId = excludingSlotId?.takeIf { it > 0L }
+            return existingSlots.any { existing ->
+                existing.dayDate == candidateDayDate &&
+                    (excludedId == null || existing.id != excludedId) &&
+                    normalizeTimeMinutesOfDay(existing.timeMinutesOfDay) == normalizedCandidate
+            }
+        }
     }
 }

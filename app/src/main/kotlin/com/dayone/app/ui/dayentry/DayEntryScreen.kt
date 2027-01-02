@@ -260,6 +260,7 @@ fun DayEntryScreen(
     if (uiState.isSlotDialogOpen && uiState.editingSlot != null) {
         FeedingSlotDialog(
             initialSlot = uiState.editingSlot,
+            existingSlots = uiState.feedingSlots,
             onDismiss = onDismissSlotDialog,
             onConfirm = onSaveSlot,
             externalErrorMessage = uiState.slotDialogError,

@@ -13,6 +13,7 @@ import com.dayone.app.domain.model.DayRecord
 import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
 import com.dayone.app.domain.spreadsheet.ImportStrategy
+import com.dayone.app.domain.validation.DuplicateFeedingSlotTimeException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -330,5 +331,102 @@ class DayOneDaoRepositoryTest {
         assertEquals(d3, repository.observeLatestStoolDateBefore(d4).first())
         assertEquals(d3, repository.observeLatestStoolDateBefore(d5).first())
         assertEquals(d5, repository.observeLatestStoolDateBefore(d5.plusDays(1)).first())
+    }
+
+    @Test
+    fun repository_rejectsDuplicateActiveSlotTime_allowsEditSelfAndPostSoftDeleteReuse() = runTest {
+        val date = LocalDate.of(2026, 12, 19)
+        val nextDate = date.plusDays(1)
+
+        val slotA = repository.addFeedingSlot(
+            FeedingSlot(
+                dayDate = date,
+                timeMinutesOfDay = 9 * 60 + 30,
+                feedingType = FeedingType.BREAST,
+                note = "α",
+            ),
+        )
+        val slotB = repository.addFeedingSlot(
+            FeedingSlot(
+                dayDate = date,
+                timeMinutesOfDay = 11 * 60,
+                feedingType = FeedingType.SUPPLEMENT,
+                amountMl = 60,
+            ),
+        )
+
+        // Duplicate active add at 09:30 throws DuplicateFeedingSlotTimeException
+        var duplicateAddThrew = false
+        try {
+            repository.addFeedingSlot(
+                FeedingSlot(
+                    dayDate = date,
+                    timeMinutesOfDay = 9 * 60 + 30,
+                    feedingType = FeedingType.MIXED,
+                    amountMl = 30,
+                ),
+            )
+        } catch (_: DuplicateFeedingSlotTimeException) {
+            duplicateAddThrew = true
+        }
+        assertTrue(duplicateAddThrew)
+        assertEquals(2, repository.getSlotCountForDay(date))
+
+        // Self-update at 09:30 changing type/ml/note succeeds
+        repository.updateFeedingSlot(
+            FeedingSlot(
+                id = slotA,
+                dayDate = date,
+                timeMinutesOfDay = 9 * 60 + 30,
+                feedingType = FeedingType.MIXED,
+                amountMl = 45,
+                note = "ενημερωμένο",
+            ),
+        )
+
+        // Moving slotA onto slotB's exact minute (11:00) throws
+        var duplicateUpdateThrew = false
+        try {
+            repository.updateFeedingSlot(
+                FeedingSlot(
+                    id = slotA,
+                    dayDate = date,
+                    timeMinutesOfDay = 11 * 60,
+                    feedingType = FeedingType.MIXED,
+                    amountMl = 45,
+                ),
+            )
+        } catch (_: DuplicateFeedingSlotTimeException) {
+            duplicateUpdateThrew = true
+        }
+        assertTrue(duplicateUpdateThrew)
+
+        // Same minute on a different calendar date succeeds
+        val otherDayId = repository.addFeedingSlot(
+            FeedingSlot(
+                dayDate = nextDate,
+                timeMinutesOfDay = 9 * 60 + 30,
+                feedingType = FeedingType.BREAST,
+            ),
+        )
+        assertTrue(otherDayId > 0L)
+
+        // Soft-deleting slotA preserves the tombstone yet allows reusing 09:30 (Undo / re-add)
+        repository.deleteFeedingSlot(slotA)
+        val syncSnapshot = repository.getSyncDatabaseSnapshot("device-test")
+        assertTrue(syncSnapshot.feedings.any { it.meta.isDeleted && it.timeMinutesOfDay == 9 * 60 + 30 })
+
+        val reAddedId = repository.addFeedingSlot(
+            FeedingSlot(
+                dayDate = date,
+                timeMinutesOfDay = 9 * 60 + 30,
+                feedingType = FeedingType.SUPPLEMENT,
+                amountMl = 90,
+            ),
+        )
+        assertTrue(reAddedId > 0L)
+        assertEquals(2, repository.getSlotCountForDay(date))
+        assertEquals(150, repository.observeDayRecord(date).first()!!.supplementMl)
+        assertTrue(repository.observeDayRecord(date).first()!!.feedingSlots.any { it.id == slotB })
     }
 }

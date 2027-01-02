@@ -11,7 +11,11 @@ import com.dayone.app.data.local.entity.BabyProfileEntity
 import com.dayone.app.data.local.entity.DayRecordEntity
 import com.dayone.app.data.local.entity.DayRecordWithSlots
 import com.dayone.app.data.local.entity.FeedingSlotEntity
+import com.dayone.app.data.mapper.toDomain
+import com.dayone.app.domain.validation.DayOneValidator
+import com.dayone.app.domain.validation.DuplicateFeedingSlotTimeException
 import kotlinx.coroutines.flow.Flow
+import java.time.LocalDate
 
 @Dao
 interface DayOneDao {
@@ -140,6 +144,15 @@ interface DayOneDao {
     @Query("SELECT COUNT(*) FROM feeding_slots WHERE dayDate = :date AND deletedAtEpochMs IS NULL")
     suspend fun getSlotCountForDay(date: String): Int
 
+    @Query(
+        """
+        SELECT * FROM feeding_slots
+        WHERE dayDate = :date
+          AND deletedAtEpochMs IS NULL
+        """,
+    )
+    suspend fun getActiveFeedingSlotsForDay(date: String): List<FeedingSlotEntity>
+
     /**
      * Uses Room @Upsert (INSERT ... ON CONFLICT DO UPDATE) rather than REPLACE so that
      * updating a DayRecordEntity never deletes the row and never cascades onto feeding_slots.
@@ -195,6 +208,21 @@ interface DayOneDao {
 
     @Transaction
     suspend fun ensureDayAndInsertSlot(slot: FeedingSlotEntity): Long {
+        val candidateDate = LocalDate.parse(slot.dayDate)
+        // Atomic HH:mm uniqueness check inside the transaction guards against concurrent races;
+        // getActiveFeedingSlotsForDay excludes soft-deleted tombstones so deleted/undone slots
+        // never cause false duplicate collisions.
+        val activeSlots = getActiveFeedingSlotsForDay(slot.dayDate).map { it.toDomain() }
+        if (
+            DayOneValidator.hasDuplicateSlotTime(
+                candidateDayDate = candidateDate,
+                candidateTimeMinutes = slot.timeMinutesOfDay,
+                existingSlots = activeSlots,
+                excludingSlotId = null,
+            )
+        ) {
+            throw DuplicateFeedingSlotTimeException(candidateDate, slot.timeMinutesOfDay)
+        }
         insertDayIfAbsent(DayRecordEntity(date = slot.dayDate))
         val id = insertFeedingSlot(slot)
         syncDaySupplementMl(slot.dayDate)
@@ -206,6 +234,19 @@ interface DayOneDao {
 
     @Transaction
     suspend fun updateSlotAndSyncTotal(slot: FeedingSlotEntity) {
+        val candidateDate = LocalDate.parse(slot.dayDate)
+        // Self-exclude slot.id so edits changing only type/ml/note at the same HH:mm succeed.
+        val activeSlots = getActiveFeedingSlotsForDay(slot.dayDate).map { it.toDomain() }
+        if (
+            DayOneValidator.hasDuplicateSlotTime(
+                candidateDayDate = candidateDate,
+                candidateTimeMinutes = slot.timeMinutesOfDay,
+                existingSlots = activeSlots,
+                excludingSlotId = slot.id,
+            )
+        ) {
+            throw DuplicateFeedingSlotTimeException(candidateDate, slot.timeMinutesOfDay)
+        }
         updateFeedingSlot(slot)
         syncDaySupplementMl(slot.dayDate)
     }

@@ -504,6 +504,8 @@ internal class SpreadsheetValidationHelpers(
             "Το ημερήσιο σύνολο συμπληρώματος υπερβαίνει το όριο των ${DayOneValidator.MAX_DAILY_SUPPLEMENT_ML} ml ($context)."
         ValidationError.INVALID_TIME_MINUTES ->
             "Μη έγκυρη ώρα έναρξης στον πίνακα διαστημάτων ($context)."
+        ValidationError.DUPLICATE_SLOT_TIME ->
+            "Υπάρχει ήδη καταχώρηση ταΐσματος για αυτή την ακριβή ώρα ($context)."
         ValidationError.SLOT_NOTE_TOO_LONG ->
             "Η σημείωση στον πίνακα διαστημάτων υπερβαίνει τους ${DayOneValidator.MAX_SLOT_NOTE_LENGTH} χαρακτήρες ($context)."
         ValidationError.TOO_MANY_SLOTS_PER_DAY ->

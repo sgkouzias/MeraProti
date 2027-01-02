@@ -177,6 +177,8 @@ object GreekFormatters {
             "Το ημερήσιο σύνολο συμπληρώματος δεν μπορεί να υπερβαίνει τα ${DayOneValidator.MAX_DAILY_SUPPLEMENT_ML} ml."
         ValidationError.INVALID_TIME_MINUTES ->
             "Η ώρα ταΐσματος δεν είναι έγκυρη."
+        ValidationError.DUPLICATE_SLOT_TIME ->
+            "Υπάρχει ήδη καταχώρηση ταΐσματος για αυτή την ακριβή ώρα."
         ValidationError.SLOT_NOTE_TOO_LONG ->
             "Η σημείωση δεν μπορεί να υπερβαίνει τους ${DayOneValidator.MAX_SLOT_NOTE_LENGTH} χαρακτήρες."
         ValidationError.TOO_MANY_SLOTS_PER_DAY ->

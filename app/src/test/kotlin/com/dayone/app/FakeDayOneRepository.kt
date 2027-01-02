@@ -17,6 +17,8 @@ import com.dayone.app.domain.sync.SyncRecordMeta
 import com.dayone.app.domain.sync.SyncSnapshot
 import com.dayone.app.domain.sync.SyncUuidGenerator
 import com.dayone.app.domain.sync.SyncWeightRecord
+import com.dayone.app.domain.validation.DayOneValidator
+import com.dayone.app.domain.validation.DuplicateFeedingSlotTimeException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -374,10 +376,20 @@ open class FakeDayOneRepository(
 
     override suspend fun addFeedingSlot(slot: FeedingSlot): Long {
         val current = recordsState.value.toMutableMap()
+        val existing = current[slot.dayDate] ?: DayRecord(date = slot.dayDate)
+        if (
+            DayOneValidator.hasDuplicateSlotTime(
+                candidateDayDate = slot.dayDate,
+                candidateTimeMinutes = slot.timeMinutesOfDay,
+                existingSlots = existing.feedingSlots,
+                excludingSlotId = null,
+            )
+        ) {
+            throw DuplicateFeedingSlotTimeException(slot.dayDate, slot.timeMinutesOfDay)
+        }
         val assignedId = if (slot.id == 0L) nextSlotId++ else slot.id
         val inserted = slot.copy(id = assignedId)
         slotMetaById[assignedId] = SyncRecordMeta(SyncUuidGenerator.randomUuid(), 1L, deviceId)
-        val existing = current[slot.dayDate] ?: DayRecord(date = slot.dayDate)
         val updatedSlots = (existing.feedingSlots + inserted)
             .sortedWith(compareBy<FeedingSlot> { it.timeMinutesOfDay }.thenBy { it.orderIndex }.thenBy { it.id })
         current[slot.dayDate] = existing.copy(feedingSlots = updatedSlots)
@@ -389,6 +401,16 @@ open class FakeDayOneRepository(
     override suspend fun updateFeedingSlot(slot: FeedingSlot) {
         val current = recordsState.value.toMutableMap()
         val existing = current[slot.dayDate] ?: return
+        if (
+            DayOneValidator.hasDuplicateSlotTime(
+                candidateDayDate = slot.dayDate,
+                candidateTimeMinutes = slot.timeMinutesOfDay,
+                existingSlots = existing.feedingSlots,
+                excludingSlotId = slot.id,
+            )
+        ) {
+            throw DuplicateFeedingSlotTimeException(slot.dayDate, slot.timeMinutesOfDay)
+        }
         val prevMeta = slotMetaById[slot.id]
         slotMetaById[slot.id] = SyncRecordMeta(
             uuid = prevMeta?.uuid ?: SyncUuidGenerator.randomUuid(),

@@ -54,6 +54,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -78,14 +83,18 @@ import java.time.LocalTime
 import java.util.Locale
 
 internal val FEEDING_ML_PRESETS = listOf(30, 60, 90, 120)
+internal const val FEEDING_SLOT_TIME_ERROR_TAG = "feeding_slot_time_error"
+internal const val FEEDING_SLOT_HOUR_INPUT_TAG = "feeding_slot_hour_input"
+internal const val FEEDING_SLOT_MINUTE_INPUT_TAG = "feeding_slot_minute_input"
 
 /**
  * Modal dialog for creating or editing a [FeedingSlot], featuring exact hour/minute steppers,
  * a clock picker, feeding type chips, optional `ml` with `30/60/90/120` preset chips (hidden and
  * cleared via `rememberSaveable` whenever [FeedingType.BREAST] is selected so prior values never
- * resurrect after rotation), inline validation that keeps the dialog open with user input intact,
- * a multiline wrapping note field, future-timestamp guards (local `ZoneId`), and `Close`/`Check`
- * action buttons reflecting [hasFeedingSlotUnsavedChanges].
+ * resurrect after rotation), inline exact-minute (`HH:mm`) duplicate validation with edit
+ * self-exclusion (`initialSlot.id > 0L`) and TalkBack semantics that keep the dialog open with
+ * user input intact, a multiline wrapping note field, future-timestamp guards (local `ZoneId`),
+ * and `Close`/`Check` action buttons reflecting [hasFeedingSlotUnsavedChanges].
  */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -93,6 +102,7 @@ internal fun FeedingSlotDialog(
     initialSlot: FeedingSlot,
     onDismiss: () -> Unit,
     onConfirm: (timeMinutes: Int, type: FeedingType, amountMlRaw: String, note: String) -> Unit,
+    existingSlots: List<FeedingSlot> = emptyList(),
     clock: Clock = Clock.systemDefaultZone(),
     externalErrorMessage: String? = null,
     onClearExternalError: () -> Unit = {},
@@ -129,13 +139,25 @@ internal fun FeedingSlotDialog(
     }
 
     LaunchedEffect(hourState) {
+        var isFirstEmission = true
         snapshotFlow { hourState.text.toString() }.collect { text ->
             text.toIntOrNull()?.takeIf { it in 0..23 }?.let { hour = it }
+            if (isFirstEmission) {
+                isFirstEmission = false
+            } else {
+                onClearExternalError()
+            }
         }
     }
     LaunchedEffect(minuteState) {
+        var isFirstEmission = true
         snapshotFlow { minuteState.text.toString() }.collect { text ->
             text.toIntOrNull()?.takeIf { it in 0..59 }?.let { minute = it }
+            if (isFirstEmission) {
+                isFirstEmission = false
+            } else {
+                onClearExternalError()
+            }
         }
     }
 
@@ -155,11 +177,28 @@ internal fun FeedingSlotDialog(
     val isTimeValid = parsedHour != null && parsedMinute != null
     val nowDateTime = LocalDateTime.now(clock)
     val today = nowDateTime.toLocalDate()
-    val nowMinutes = nowDateTime.hour * 60 + nowDateTime.minute
+    val nowMinutes = DayOneValidator.toCanonicalMinuteOfDay(nowDateTime.toLocalTime())
     val selectedMinutes = (parsedHour ?: hour) * 60 + (parsedMinute ?: minute)
     val isFutureDate = initialSlot.dayDate.isAfter(today)
     val isFutureTime = !isFutureDate && initialSlot.dayDate == today && selectedMinutes > nowMinutes
     val isTimestampAllowed = !isFutureDate && !isFutureTime
+    val duplicateTimeErrorText = GreekFormatters.validationErrorMessage(ValidationError.DUPLICATE_SLOT_TIME)
+    // Self-exclude initialSlot.id during edits (id > 0L) so changing only type/ml/note is allowed.
+    val isDuplicateTime = isTimeValid && DayOneValidator.hasDuplicateSlotTime(
+        candidateDayDate = initialSlot.dayDate,
+        candidateTimeMinutes = selectedMinutes,
+        existingSlots = existingSlots,
+        excludingSlotId = initialSlot.id.takeIf { it > 0L },
+    )
+    val isExternalDuplicateError = externalErrorMessage == duplicateTimeErrorText
+    val timeErrorText: String? = when {
+        !isTimeValid -> "Εισάγετε έγκυρη ώρα (00–23) και λεπτά (00–59)"
+        isFutureDate -> "Δεν επιτρέπεται καταχώρηση σε μελλοντική ημερομηνία."
+        isFutureTime -> "Δεν επιτρέπεται καταχώρηση σε μελλοντική ώρα."
+        isDuplicateTime -> duplicateTimeErrorText
+        isExternalDuplicateError -> externalErrorMessage
+        else -> null
+    }
     val isNoteTooLong = note.trim().length > DayOneValidator.MAX_SLOT_NOTE_LENGTH
     val amountMlError: String? = if (allowsSupplementMl && amountMlRaw.isNotBlank()) {
         val parsed = amountMlRaw.trim().toIntOrNull()
@@ -178,7 +217,8 @@ internal fun FeedingSlotDialog(
     val effectiveAmountMlError = amountMlError
         ?: externalErrorMessage?.takeIf { allowsSupplementMl && it.contains("ml", ignoreCase = true) }
     val nonMlExternalError = externalErrorMessage?.takeUnless {
-        allowsSupplementMl && it.contains("ml", ignoreCase = true)
+        (allowsSupplementMl && it.contains("ml", ignoreCase = true)) ||
+            it == duplicateTimeErrorText
     }
     val hasUnsavedChanges = hasFeedingSlotUnsavedChanges(
         initialSlot = initialSlot,
@@ -274,7 +314,7 @@ internal fun FeedingSlotDialog(
                     TimeUnitStepper(
                         label = "Ώρα",
                         state = hourState,
-                        isError = parsedHour == null || isFutureTime,
+                        isError = parsedHour == null || isFutureDate || isFutureTime || isDuplicateTime || isExternalDuplicateError,
                         onMinus = { setExactTime((currentHour + 23) % 24, currentMinute) },
                         onPlus = {
                             val nextHour = (currentHour + 1) % 24
@@ -282,12 +322,14 @@ internal fun FeedingSlotDialog(
                                 setExactTime(nextHour, currentMinute)
                             }
                         },
+                        inputTestTag = FEEDING_SLOT_HOUR_INPUT_TAG,
+                        errorDescription = timeErrorText,
                         modifier = Modifier.weight(1f),
                     )
                     TimeUnitStepper(
                         label = "Λεπτά",
                         state = minuteState,
-                        isError = parsedMinute == null || isFutureTime,
+                        isError = parsedMinute == null || isFutureDate || isFutureTime || isDuplicateTime || isExternalDuplicateError,
                         onMinus = { setExactTime(currentHour, (currentMinute + 59) % 60) },
                         onPlus = {
                             val nextMinute = (currentMinute + 1) % 60
@@ -295,24 +337,32 @@ internal fun FeedingSlotDialog(
                                 setExactTime(currentHour, nextMinute)
                             }
                         },
+                        inputTestTag = FEEDING_SLOT_MINUTE_INPUT_TAG,
+                        errorDescription = timeErrorText,
                         modifier = Modifier.weight(1f),
                     )
                 }
 
-                Text(
-                    text = when {
-                        !isTimeValid -> "Εισάγετε έγκυρη ώρα (00–23) και λεπτά (00–59)"
-                        isFutureDate -> "Δεν επιτρέπεται καταχώρηση σε μελλοντική ημερομηνία."
-                        isFutureTime -> "Δεν επιτρέπεται καταχώρηση σε μελλοντική ώρα."
-                        else -> "Πληκτρολογήστε, πατήστε ±1 ή αγγίξτε την ώρα για ρολόι"
-                    },
-                    style = MaterialTheme.typography.labelSmall.tabularNumbers(),
-                    color = if (isTimeValid && isTimestampAllowed) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.error
-                    },
-                )
+                if (timeErrorText != null) {
+                    Text(
+                        text = timeErrorText,
+                        style = MaterialTheme.typography.labelSmall.tabularNumbers(),
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier
+                            .testTag(FEEDING_SLOT_TIME_ERROR_TAG)
+                            .semantics {
+                                liveRegion = LiveRegionMode.Polite
+                                error(timeErrorText)
+                                contentDescription = "Σφάλμα ώρας: $timeErrorText"
+                            },
+                    )
+                } else {
+                    Text(
+                        text = "Πληκτρολογήστε, πατήστε ±1 ή αγγίξτε την ώρα για ρολόι",
+                        style = MaterialTheme.typography.labelSmall.tabularNumbers(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
 
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
@@ -465,14 +515,14 @@ internal fun FeedingSlotDialog(
         },
         confirmButton = {
             DayOneConfirmIconButton(
-                enabled = isTimeValid && isTimestampAllowed && !isNoteTooLong,
+                enabled = isTimeValid && isTimestampAllowed && !isDuplicateTime && !isNoteTooLong,
                 hasUnsavedChanges = hasUnsavedChanges,
                 contentDescription = "Αποθήκευση",
                 iconSize = 22.dp,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.size(width = 56.dp, height = 48.dp),
                 onClick = {
-                    if (amountMlError != null) {
+                    if (amountMlError != null || isDuplicateTime) {
                         return@DayOneConfirmIconButton
                     }
                     val finalHour = parsedHour ?: hour
@@ -480,7 +530,7 @@ internal fun FeedingSlotDialog(
                     val finalMinutes = finalHour * 60 + finalMinute
                     val freshNow = LocalDateTime.now(clock)
                     val freshToday = freshNow.toLocalDate()
-                    val freshNowMinutes = freshNow.hour * 60 + freshNow.minute
+                    val freshNowMinutes = DayOneValidator.toCanonicalMinuteOfDay(freshNow.toLocalTime())
                     val stillAllowed = !initialSlot.dayDate.isAfter(freshToday) &&
                         (initialSlot.dayDate != freshToday || finalMinutes <= freshNowMinutes)
                     if (stillAllowed) {
@@ -515,7 +565,18 @@ internal fun FeedingSlotDialog(
         val clockNow = LocalDateTime.now(clock)
         val isPickedFuture = initialSlot.dayDate.isAfter(clockNow.toLocalDate()) ||
             (initialSlot.dayDate == clockNow.toLocalDate() &&
-                pickedMinutes > clockNow.hour * 60 + clockNow.minute)
+                pickedMinutes > DayOneValidator.toCanonicalMinuteOfDay(clockNow.toLocalTime()))
+        val isPickedDuplicate = DayOneValidator.hasDuplicateSlotTime(
+            candidateDayDate = initialSlot.dayDate,
+            candidateTimeMinutes = pickedMinutes,
+            existingSlots = existingSlots,
+            excludingSlotId = initialSlot.id.takeIf { it > 0L },
+        )
+        val clockPickerErrorText = when {
+            isPickedFuture -> "Δεν επιτρέπεται επιλογή μελλοντικής ώρας."
+            isPickedDuplicate -> duplicateTimeErrorText
+            else -> null
+        }
         AlertDialog(
             onDismissRequest = { showClockPicker = false },
             shape = RoundedCornerShape(24.dp),
@@ -527,18 +588,23 @@ internal fun FeedingSlotDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     TimePicker(state = timePickerState)
-                    if (isPickedFuture) {
+                    if (clockPickerErrorText != null) {
                         Text(
-                            text = "Δεν επιτρέπεται επιλογή μελλοντικής ώρας.",
+                            text = clockPickerErrorText,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.semantics {
+                                liveRegion = LiveRegionMode.Polite
+                                error(clockPickerErrorText)
+                                contentDescription = "Σφάλμα ώρας: $clockPickerErrorText"
+                            },
                         )
                     }
                 }
             },
             confirmButton = {
                 Button(
-                    enabled = !isPickedFuture,
+                    enabled = !isPickedFuture && !isPickedDuplicate,
                     onClick = {
                         setExactTime(timePickerState.hour, timePickerState.minute)
                         showClockPicker = false
@@ -572,6 +638,8 @@ private fun TimeUnitStepper(
     onMinus: () -> Unit,
     onPlus: () -> Unit,
     modifier: Modifier = Modifier,
+    inputTestTag: String? = null,
+    errorDescription: String? = null,
 ) {
     val haptic = LocalHapticFeedback.current
     val borderColor = if (isError) {
@@ -638,7 +706,17 @@ private fun TimeUnitStepper(
                             ),
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics {
+                                    contentDescription = label
+                                    if (isError && errorDescription != null) {
+                                        error(errorDescription)
+                                    }
+                                }
+                                .then(
+                                    if (inputTestTag != null) Modifier.testTag(inputTestTag) else Modifier,
+                                ),
                         )
                     }
                 }

@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+## [1.2.10] - 2027-01-02
+
+- **Αποτροπή διπλότυπων ταϊσμάτων στην ίδια ακριβώς ώρα (`HH:mm`):** Προστέθηκε ενιαίος κανόνας σύγκρισης ώρας σε επίπεδο λεπτού (`DayOneValidator.toCanonicalMinuteOfDay`, `normalizeTimeMinutesOfDay`, `hasDuplicateSlotTime`, `validateNoDuplicateSlotTime`) και τυποποιημένη εξαίρεση `DuplicateFeedingSlotTimeException` με εξαίρεση του τρέχοντος slot κατά την επεξεργασία (`editingSlotId` / `id > 0L`) και εξαίρεση των soft-deleted tombstones (`deletedAtEpochMs IS NULL`).
+- **Προστασία σε δύο επίπεδα & συμβατότητα Undo/πάνας:**
+  1. **UI / Dialog (`DayEntryScreen` & `FeedingSlotDialog`):** Άμεσο inline error κάτω από τα πεδία ώρας (`FEEDING_SLOT_TIME_ERROR_TAG`) με TalkBack semantics (`LiveRegionMode.Polite`, `error`, `contentDescription`), διατήρηση του διαλόγου ανοιχτού και της εισόδου/τύπου/preset `ml`/σημείωσης, καθώς και αποτροπή επιλογής διπλότυπης ώρας στο `TimePicker`.
+  2. **Domain / UseCase / Room `@Transaction`:** Σειριοποίηση μεταλλάξεων μέσω `Mutex` στο `ManageFeedingSlotUseCase` (`addSlot`, `updateSlot`, `restoreSlot`) και ατομικός έλεγχος ενεργών εγγραφών στο `DayOneDao` (`ensureDayAndInsertSlot` / `updateSlotAndSyncTotal`), χωρίς να επηρεάζονται το `meraproti-sync.json`, η επαναφορά `.zip`, η ανεξάρτητη αποθήκευση πάνας ή το Snackbar «Αναίρεση».
+- **Έλεγχοι & έκδοση `1.2.10`:** Προστέθηκαν στοχευμένα unit & instrumented tests (`DuplicateFeedingSlotTimeTest`, `DayOneDaoRepositoryTest`, `V1210DuplicateFeedingTimeUiTest`) με μηδενικά `Thread.sleep`, ενημερώθηκε η τεκμηρίωση/KDoc (ουδέτερα λεκτικά, ευθυγράμμιση 4-job `release.yml`), επιβεβαιώθηκαν `7/7` προστατευμένα `res/drawable*` `SHA-256`, έγκυρα workflow YAMLs και μηδενικά προσωπικά ονόματα, και αναβαθμίστηκε η έκδοση σε `1.2.10` (`versionCode = 38`).
+
+**Full Changelog**: https://github.com/sgkouzias/MeraProti/compare/v1.2.9...v1.2.10
+
 ## [1.2.9] - 2027-01-02
 
 - **Μετονομασία & διάσπαση του `GoogleSheetsSync` σε «Διαχείριση Δεδομένων»:** Τα αρχεία και οι τύποι μετονομάστηκαν και χωρίστηκαν σε σαφείς ευθύνες (`DataManagementScreen`, `DataManagementUiState`, `DataManagementViewModel`, `DataManagementSections`, `DataManagementResetDialogs`, `CloudSyncCard`, `CloudSyncCoordinator`, `SyncMergeEngine`, `ArchiveBackupManager`, `ArchiveBackupGateway`, `SpreadsheetExportFormatter`, `SpreadsheetHistoryUseCase`, πακέτα `ui.datamanagement` και `domain.spreadsheet`), διατηρώντας συμβατότητα παλαιών saved-state tokens (`"google_sheets_sync"` → `DayOneRoute.DataManagement`).
