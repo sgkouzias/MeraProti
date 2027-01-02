@@ -52,9 +52,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.LocalDate
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 
 /**
  * Instrumented Compose UI tests verifying v1.2.10 exact-minute (`HH:mm`) duplicate feeding slot
@@ -73,27 +70,25 @@ class V1210DuplicateFeedingTimeUiTest {
 
     private lateinit var database: DayOneDatabase
     private lateinit var repository: DayOneRepositoryImpl
-    private lateinit var dbExecutor: ExecutorService
     private lateinit var viewModelStore: ViewModelStore
 
     @Before
     fun setUp() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        dbExecutor = Executors.newSingleThreadExecutor()
         viewModelStore = ViewModelStore()
+        // Use Room's default process-lifetime ArchTaskExecutor so TransactionExecutor.scheduleNext()
+        // never hits a RejectedExecutionException from shutting down a disposable per-test pool.
         database = Room.inMemoryDatabaseBuilder(context, DayOneDatabase::class.java)
             .allowMainThreadQueries()
-            .setQueryExecutor(dbExecutor)
-            .setTransactionExecutor(dbExecutor)
             .build()
         repository = DayOneRepositoryImpl(database.dayOneDao())
     }
 
     @After
     fun tearDown() {
-        viewModelStore.clear()
-        dbExecutor.shutdown()
-        dbExecutor.awaitTermination(5, TimeUnit.SECONDS)
+        // Wait for Compose idle and cancel ViewModel Room collectors on the main thread before
+        // closing Room (whose write lock waits for any in-flight transaction to finish cleanly).
+        composeRule.runOnIdle { viewModelStore.clear() }
         database.close()
     }
 
@@ -200,8 +195,11 @@ class V1210DuplicateFeedingTimeUiTest {
         dialogSave.assertIsEnabled().performClick()
 
         composeRule.waitUntil(timeoutMillis = 5_000L) {
-            runBlocking { repository.getSlotCountForDay(testDate) == 2 }
+            !viewModel.uiState.value.isSlotDialogOpen &&
+                viewModel.uiState.value.feedingSlots.size == 2
         }
+        composeRule.waitForIdle()
+        assertEquals(2, runBlocking { repository.getSlotCountForDay(testDate) })
         assertFalse(viewModel.uiState.value.isSlotDialogOpen)
         val added = runBlocking {
             repository.observeDayRecord(testDate).first()!!.feedingSlots.first { it.timeMinutesOfDay == 9 * 60 + 31 }
@@ -263,11 +261,19 @@ class V1210DuplicateFeedingTimeUiTest {
         dialogSave.assertIsEnabled().performClick()
 
         composeRule.waitUntil(timeoutMillis = 5_000L) {
-            runBlocking {
-                val updated = repository.observeDayRecord(testDate).first()!!.feedingSlots.first { it.id == slotAId }
-                updated.feedingType == FeedingType.MIXED && updated.amountMl == 60
-            }
+            !viewModel.uiState.value.isSlotDialogOpen &&
+                viewModel.uiState.value.feedingSlots.any {
+                    it.id == slotAId &&
+                        it.feedingType == FeedingType.MIXED &&
+                        it.amountMl == 60
+                }
         }
+        composeRule.waitForIdle()
+        val updated = runBlocking {
+            repository.observeDayRecord(testDate).first()!!.feedingSlots.first { it.id == slotAId }
+        }
+        assertEquals(FeedingType.MIXED, updated.feedingType)
+        assertEquals(60, updated.amountMl)
         assertFalse(viewModel.uiState.value.isSlotDialogOpen)
     }
 
@@ -298,8 +304,11 @@ class V1210DuplicateFeedingTimeUiTest {
         composeRule.onNodeWithText("Αναίρεση").assertIsDisplayed().performClick()
 
         composeRule.waitUntil(timeoutMillis = 5_000L) {
-            runBlocking { repository.getSlotCountForDay(testDate) == 1 }
+            viewModel.uiState.value.feedingSlots.size == 1 &&
+                viewModel.uiState.value.pendingUndoDeletedSlot == null
         }
+        composeRule.waitForIdle()
+        assertEquals(1, runBlocking { repository.getSlotCountForDay(testDate) })
         val restored = runBlocking { repository.observeDayRecord(testDate).first()!!.feedingSlots.single() }
         assertEquals(9 * 60 + 30, restored.timeMinutesOfDay)
         assertEquals(90, restored.amountMl)
@@ -314,8 +323,10 @@ class V1210DuplicateFeedingTimeUiTest {
             .performClick()
 
         composeRule.waitUntil(timeoutMillis = 5_000L) {
-            runBlocking { repository.observeDayRecord(testDate).first()?.urineCount == 1 }
+            viewModel.uiState.value.urineCount == 1
         }
+        composeRule.waitForIdle()
+        assertEquals(1, runBlocking { repository.observeDayRecord(testDate).first()?.urineCount })
         assertEquals("99999", viewModel.uiState.value.weightGramsText)
         assertEquals(1, runBlocking { repository.getSlotCountForDay(testDate) })
     }

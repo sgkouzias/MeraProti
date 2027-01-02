@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+## [1.2.11] - 2027-01-02
+
+- **Σταθεροποίηση Room teardown & συγχρονισμού στα instrumented UI tests (Release #48):** Διορθώθηκε η ρίζα του crash `RejectedExecutionException` στο `androidx.room.TransactionExecutor.scheduleNext()` (που προέκυψε στο `V1210DuplicateFeedingTimeUiTest#newSlot_atDuplicateMinute_showsInlineTalkBackError_keepsDialogInput_andSavesOnFreeMinute` λόγω πρόωρου `dbExecutor.shutdown()` πριν το `database.close()`). Αφαιρέθηκε ο disposable per-test `ExecutorService` από τα `V1210DuplicateFeedingTimeUiTest`, `V126UiAndAccessibilityTest` και `DayEntrySmokeTest` (χρήση του default process-lifetime `ArchTaskExecutor` του Room), προστέθηκε `composeRule.runOnIdle { viewModelStore.clear() }` πριν το `database.close()`, και ενισχύθηκε ο ντετερμινιστικός συγχρονισμός σε `uiState` + `waitForIdle()` (μηδενικά `Thread.sleep`, ακέραια όλα τα assertions).
+- **Διατήρηση προστασίας διπλότυπης ώρας ταΐσματος (`HH:mm`):** Παραμένει πλήρως ανέπαφος ο έλεγχος αποτροπής διπλότυπων ταϊσμάτων σε UI (`FeedingSlotDialog` inline error με TalkBack semantics) και domain/use case/Room `@Transaction` (self-exclusion κατά το edit, soft-delete/Undo Snackbar συμβατότητα, ανεξάρτητη αποθήκευση πάνας), καθώς το σφάλμα του Release #48 αφορούσε αποκλειστικά το teardown του executor στο test (όλα τα assertions του guard είχαν περάσει).
+- **Έλεγχοι & έκδοση `1.2.11`:** Επαληθεύτηκαν `testDebugUnitTest`, `lintDebug`, `lintRelease`, `compileDebugAndroidTestKotlin`, έγκυρα workflow YAMLs, `7/7` προστατευμένα `res/drawable*` `SHA-256`, μηδενικά προσωπικά ονόματα και μηδενικά `Thread.sleep`, και αναβαθμίστηκε η έκδοση σε `1.2.11` (`versionCode = 39`).
+
+**Full Changelog**: https://github.com/sgkouzias/MeraProti/compare/v1.2.9...v1.2.11
+
 ## [1.2.10] - 2027-01-02
 
 - **Αποτροπή διπλότυπων ταϊσμάτων στην ίδια ακριβώς ώρα (`HH:mm`):** Προστέθηκε ενιαίος κανόνας σύγκρισης ώρας σε επίπεδο λεπτού (`DayOneValidator.toCanonicalMinuteOfDay`, `normalizeTimeMinutesOfDay`, `hasDuplicateSlotTime`, `validateNoDuplicateSlotTime`) και τυποποιημένη εξαίρεση `DuplicateFeedingSlotTimeException` με εξαίρεση του τρέχοντος slot κατά την επεξεργασία (`editingSlotId` / `id > 0L`) και εξαίρεση των soft-deleted tombstones (`deletedAtEpochMs IS NULL`).

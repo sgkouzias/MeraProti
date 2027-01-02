@@ -64,9 +64,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.LocalDate
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -81,27 +78,25 @@ class DayEntrySmokeTest {
 
     private lateinit var database: DayOneDatabase
     private lateinit var repository: DayOneRepositoryImpl
-    private lateinit var dbExecutor: ExecutorService
     private lateinit var viewModelStore: ViewModelStore
 
     @Before
     fun setUp() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        dbExecutor = Executors.newSingleThreadExecutor()
         viewModelStore = ViewModelStore()
+        // Use Room's default process-lifetime ArchTaskExecutor so TransactionExecutor.scheduleNext()
+        // never hits a RejectedExecutionException from shutting down a disposable per-test pool.
         database = Room.inMemoryDatabaseBuilder(context, DayOneDatabase::class.java)
             .allowMainThreadQueries()
-            .setQueryExecutor(dbExecutor)
-            .setTransactionExecutor(dbExecutor)
             .build()
         repository = DayOneRepositoryImpl(database.dayOneDao())
     }
 
     @After
     fun tearDown() {
-        viewModelStore.clear()
-        dbExecutor.shutdown()
-        dbExecutor.awaitTermination(5, TimeUnit.SECONDS)
+        // Wait for Compose idle and cancel ViewModel Room collectors on the main thread before
+        // closing Room so in-flight transactions complete cleanly.
+        composeRule.runOnIdle { viewModelStore.clear() }
         database.close()
     }
 
